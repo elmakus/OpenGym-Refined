@@ -90,11 +90,11 @@ function floorPlan(prior: Prior, floor: number, bounds: [number, number], cfg: E
     const sets = Math.max(count(entry.planned?.sets || 1), Number(entry.target?.sets) || 1)
     if (!allRequired(entry, sets, goal)) continue
     if (goal < max) goal++
-    else if (sets < cap) { extra++; goal = min }
+    else if (sets < cap) { extra++; goal = min; capped = false }
     else capped = true
   }
   const reps = goal * repStep(cfg), sets = count(cfg.sets || 1)
-  return capped ? { sets, reps, why: ['{0} sets of {1}. Time to add weight or try a harder variation.', sets, reps] } : { sets, reps }
+  return capped && sets >= cap ? { sets, reps, why: ['{0} sets of {1}. Time to add weight or try a harder variation.', sets, reps] } : { sets, reps }
 }
 
 export function adpPrescription(S: State, cfg: ExerciseCfg, first: boolean, cap: number): Prescription {

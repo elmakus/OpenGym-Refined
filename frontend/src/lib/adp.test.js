@@ -177,6 +177,18 @@ it('walks the minimum assistance goal on all prescribed rows only, then grows se
   expect(open(S, { ...help, sets: 8 }).sets).toHaveLength(8)
 })
 
+it('shows floor cap advice only for a capped plan, until the next set increase resets the goal', () => {
+  const S = state([], pins)
+  const six = { ...help, sets: 6, repsMin: 9 }
+  const three = { ...six, sets: 3 }
+  train(S, atFloor(6), six)
+  expect(train(S, atFloor(6), six).plan.why[0]).toContain('harder variation')
+  expect(open(S, three).plan.why).toBeUndefined()
+  const next = train(S, atFloor(3), three)
+  expect(next.target).toMatchObject({ sets: 4, reps: 9 })
+  expect(open(S, six).plan.why).toBeUndefined()
+})
+
 it('holds through partial, mixed or fatigued floor days and restarts after leaving or changing floor', () => {
   const S = state([], pins)
   expect(train(S, atFloor(4)).target.reps).toBe(7)
