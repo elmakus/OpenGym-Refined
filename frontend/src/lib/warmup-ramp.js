@@ -151,14 +151,13 @@ export function autoRungs({ work, kg, bar = 0, compound = false, bw = false, ass
  * warm-up, and a warm-up at the work weight is a work set. A per-side lift gets L/R rows with the
  * rung's reps on each side. `grid` and `floor` as warmup-snap.js reads them.
  */
-export function rungRows(rungs, { work, grid, floor = 0, perSide = false }) {
+export function rungRows(rungs, { work, grid, floor = 0, perSide = false, assisted = false }) {
   const out = []
   let last = -1
   for (const rung of rungs) {
-    const w = rungWeight(rung, work, grid, floor)
+    const w = rungWeight(rung, work, grid, floor, assisted)
     const body = rung.wp === 0 && !rung.wb
-    if (!body && (!(w > 0) || w >= work)) continue
-    if (w <= last) continue
+    if (!assisted && ((!body && (!(w > 0) || w >= work)) || w <= last)) continue
     last = w
     const row = { w, r: rung.r, done: false, phase: 'warmup', warmup: true, ...(rung.wb ? { wb: true } : { wp: rung.wp }) }
     out.push(perSide ? makeSideSet({ ...row, r: rung.r * 2 }) : row)
@@ -181,9 +180,10 @@ export function warmupBlock(S, cfg, rows, { grid, floor = 0, unit = 'kg' } = {})
   const source = warmupSource(S, cfg)
   if (source.kind !== 'auto' && source.kind !== 'own') return null
   const work = workLoadOf(rows)
-  if (!(work > 0)) return []
+  const assisted = isAssisted(cfg)
+  if (!(work > 0) && !(assisted && rows.find(r => !isWarmupRow(r))?.w === 0)) return []
   const perSide = isPerSide(cfg)
-  if (source.kind === 'own') return rungRows(source.rows, { work, grid, floor, perSide })
+  if (source.kind === 'own') return rungRows(source.rows, { work, grid, floor, perSide, assisted })
   const kg = unit === 'lb' ? work * LB_KG : work
   // A dip belt or a vest ("weighted" equipment) adds load to the body, so it warms up like a
   // loaded bodyweight lift: the body alone first.

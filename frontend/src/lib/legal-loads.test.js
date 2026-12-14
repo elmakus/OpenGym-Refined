@@ -1,0 +1,124 @@
+import { expect, it } from 'vitest'
+import { cleanWeights, withStack, stackOf, parseWeightList, stackFromStep, stackCountTo, rowsOnOwned } from './dumbbells.ts'
+import { loadChoices, rowLoad, inventoryFor } from './plates.ts'
+
+const a = { id: '0017' }
+const cfg = { id: '2330', inc: 2.5 }
+const stack = (weights, id = a.id) => ({ stackWeights: withStack({}, id, weights) })
+
+it('accepts explicit help zero only, preserves physical list and filters by frozen mass', () => {
+  expect(cleanWeights([false, '', null, true, ' ', -1, NaN, Infinity, undefined, 0, '5'], true)).toEqual([0, 5])
+  expect(cleanWeights([0.0001], true)).toEqual([])
+  expect(stackFromStep(NaN, 5, 3, true)).toEqual([])
+  expect(parseWeightList('0; 2,5; -2; 0  6', true, true)).toEqual([0, 2.5, 6])
+  expect(stackFromStep(0, 5, stackCountTo(0, 5, 15, true), true)).toEqual([0, 5, 10, 15])
+  const S = stack([0, 5, 10, 25, 75, 80, 100])
+  const c = loadChoices(S, a, 80)
+  expect(c.list).toEqual([0, 5, 10, 25, 75])
+  expect(c.valid(0)).toBe(true)
+  expect(c.valid(null)).toBe(false)
+  expect(c.valid(80)).toBe(false)
+  expect(c.step(10, 1)).toBe(25)
+  expect(c.step(10, -1)).toBe(5)
+  expect(c.step(null, 1)).toBe(0)
+  expect(stackOf(S, a.id)).toEqual([0, 5, 10, 25, 75, 80, 100])
+  const none = loadChoices(stack([80, 85]), a, 80)
+  expect(none.list).toEqual([])
+  expect(none.nearest(45)).toBeNull()
+  expect(none.valid(0)).toBe(false)
+})
+
+it('enforces irregular loads independently of prescription direction', () => {
+  const c = loadChoices(stack([5, 10, 15, 20, 30, 80]), a, 80)
+  expect(c.step(15, -1)).toBe(10)
+  expect(c.step(15, 1)).toBe(20)
+  expect(c.valid(12.5)).toBe(false)
+  expect(c.valid(0)).toBe(false)
+  expect(c.nearest(25, 15, 1)).toBe(20)
+  expect(c.nearest(12.5, 20, -1)).toBe(15)
+  expect(c.nearest(11, 10, 1)).toBe(15)
+  expect(c.nearest(0, 5, -1)).toBe(5)
+  expect(c.conservative(26)).toBe(30)
+  expect(c.conservative(35)).toBeNull()
+  const ordinary = loadChoices(stack([25, 40], cfg.id), cfg)
+  expect(ordinary.conservative(20)).toBeNull()
+  expect(ordinary.nearest(20)).toBe(25)
+})
+
+it('uses configured plates only and matches rowLoad on odd inventories with non-greedy fits', () => {
+  const id = '0025'
+  expect(loadChoices({}, { id }).list).toBeNull()
+  for (const kind of ['pairs', 'single']) {
+    const S = { plates: { kg: { 4: 1, 3: 2, 0.25: 1 } }, barWeights: { [id]: 12.5 }, loadKind: { [id]: { kind } } }
+    const choices = loadChoices(S, { id })
+    for (let w = 12.5; w < 35; w += 0.25) {
+      expect(choices.valid(w)).toBe(rowLoad(kind, w, 12.5, inventoryFor(S)).missing === 0)
+    }
+    expect(choices.list[0]).toBe(12.5)
+    expect(choices.step(12.5, 1)).toBe(kind === 'pairs' ? 13 : 12.75)
+    expect(choices.valid(24.5)).toBe(true)
+  }
+})
+
+it('keeps bell units, manual blanks and completed sides intact, and retains native unconfigured increments', () => {
+  const S = { dumbbells: { kg: { weights: [5, 7.5, 10] } } }
+  for (const dbLoad of ['each', 'total']) {
+    expect(loadChoices(S, { id: '0289', dbLoad }).list).toEqual(dbLoad === 'each' ? [5, 7.5, 10] : [10, 15, 20])
+  }
+  const half = { w: 4, sides: { L: { done: true, w: 4 }, R: { w: 4 } } }
+  expect(rowsOnOwned([{ w: null }, half], [5, 10])).toEqual([{ w: null }, half])
+  const native = loadChoices({}, cfg)
+  expect(native.valid(32)).toBe(true)
+  expect(native.step(32, 1)).toBe(34.5)
+  expect(native.nearest(53.75, 50, 1)).toBe(52.5)
+  expect(native.nearest(110, 50, 1)).toBe(110)
+  expect(loadChoices({}, a, 80).step(79, 1)).toBe(79)
+})
+
+import { buildSessionEntries } from './session-start.js'
+import { liveReramp } from './history/warmups.ts'
+import { weightLadder } from './live-adjust.js'
+
+it('keeps the native prescription and opening rows on the same legal plate load', () => {
+  const S = { unit: 'kg', workouts: [], plates: { kg: { 10: 2, 5: 2, 2.5: 2 } } }
+  const cfg = { id: '0025', sets: 3, reps: 5, weight: 77.5 }
+  const [e] = buildSessionEntries(S, { id: 'r', prog: 'off', ex: [cfg] })
+  expect(e.sets.map(row => row.w)).toEqual([75, 75, 75])
+  expect(e.target.weight).toBe(75)
+  expect(cfg.weight).toBe(77.5)
+})
+
+it('keeps native work and count warmups legal even when the assistance stack has no usable pin', () => {
+  const open = (pins, weight) => buildSessionEntries({
+    ...stack(pins), active: { mass: 80 }, workouts: [],
+  }, { id: 'r', ex: [{ ...a, weight, warmupSets: 2, sets: 1, reps: 10, prog: 'off', side: true }] })[0]
+  for (const row of open([80, 85], 30).sets) {
+    expect(row).toMatchObject({ w: null, sides: { L: { w: null }, R: { w: null } } })
+  }
+  const e = open([5, 30, 40, 45, 50, 60], 35)
+  expect(e.sets.map(r => r.w)).toEqual([60, 50, 40])
+  expect(e.target.weight).toBe(40)
+})
+
+it('opens count and Own assistance ramps on non-harder pins and preserves their reps and facts', () => {
+  const S = { ...stack([0, 5, 15, 30, 40, 45, 55, 80]), active: { mass: 80 }, workouts: [] }
+  const build = extras => buildSessionEntries(S, { id: 'r', ex: [{ ...a, sets: 1, reps: 10, weight: 30, prog: 'off', ...extras }] })[0].sets
+  expect(build({ warmupSets: 2 }).map(r => r.w)).toEqual([45, 40, 30])
+  const own = { warmup: 'own', warmupRows: [{ wp: 50, r: 7 }, { wp: 75, r: 4 }] }
+  const rows = build(own)
+  expect(rows.map(r => [r.w, r.r])).toEqual([[45, 7], [40, 4], [30, 10]])
+  const work = [{ ...rows[0], w: 55, edited: true }, rows[1], { ...rows[2], w: 0 }]
+  expect(liveReramp(work, loadChoices(S, a).ramp, 0, true).map(r => r.w)).toEqual([55, 5, 0])
+  const clamped = build({ ...own, weight: 45 })
+  expect(clamped[0].w).toBe(55)
+  expect(build({ warmup: 'auto' })).toHaveLength(1)
+  expect(weightLadder(S, a, 45).v).toEqual([0, 5, 15, 30, 40, 45, 55])
+})
+
+it('preserves logged warmup limbs and handles native assistance steps below body mass', () => {
+  const warm = { phase: 'warmup', w: 10, sides: { L: { w: 10, done: true }, R: { w: 10 } } }
+  const step = loadChoices({}, { ...a, inc: 5 }, 80).ramp
+  expect(liveReramp([warm, { w: 40 }], step, 0, true)[0]).toBe(warm)
+  expect(liveReramp([{ warmup: true }, { w: 60 }], step, 0, true)[0].w).toBe(75)
+  expect(liveReramp([{ warmup: true }, { w: 0 }], step, 0, true)[0].w).toBe(5)
+})

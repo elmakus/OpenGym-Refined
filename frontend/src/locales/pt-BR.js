@@ -4,6 +4,19 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  "A Live Update by the clock on Android 16, a regular notification before that. Tap to open the workout.": "No Android 16, uma atualização ao vivo ao lado do relógio. Nas versões anteriores, uma notificação normal. Toque para abrir o treino.",
+  "Ask when I leave the gym": "Perguntar quando eu sair da academia",
+  "Choose an exercise with the same measurement and a compatible target.": "Escolha um exercício com a mesma medida e um objetivo compatível.",
+  "Choose three different rep exercises with a common range.": "Escolha três exercícios diferentes com a mesma faixa de repetições.",
+  "Complete the previous set first.": "Complete primeiro a série anterior.",
+  "Enter a duration.": "Informe a duração.",
+  "Enter a positive rep count.": "Informe um número de repetições maior que zero.",
+  "Enter an available weight.": "Informe um peso disponível.",
+  "No set for {0} minutes. Your workout is still open.": "Faz {0} minutos que você não faz uma série. O treino continua aberto.",
+  "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "Experimente pegadas semelhantes e a sequência com assistência → peso corporal → com carga. Você escolhe a ordem. As séries, a faixa de repetições e o descanso são os mesmos.",
+  "Your workout is still open. Check the profile and available storage.": "O treino continua aberto. Confira o perfil e o espaço disponível.",
+  "Your workout stays open until you save or discard it.": "O treino fica aberto até você salvar ou descartar.",
+  "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "{0} com {1}–{2} repetições entra em conflito com {3}. Altere a faixa ou o grupo de exercícios.",
   // --- Community: someone else's routine or exercise says it is community-made (Discord 12-11) ---
   "Made by someone in the community, not by a coach. Train within your limits.": "Feito por alguém da comunidade, não por um treinador. Treine dentro dos seus limites.",
   // --- Home: change today's plan in rotation mode (#1974) ---

@@ -35,6 +35,10 @@ export interface SessionSection {
 
 /** How buildSets builds an exercise's rows (lib/history/build-sets.ts). */
 export interface BuildOptions {
+  /** When present, bypass every history seed. Null is an empty load draft. */
+  openingLoad?: number | null
+  /** Resolve a native seed before building the warm-ups that depend on it. */
+  suggested?: (w: number) => number | null
   /** The exercise's loading step for warm-up rungs: a number, the dumbbells owned, or a plate grid. */
   step?: WarmupStep
   /** The routine the rows are for: its own last session comes first (#216). */

@@ -32,6 +32,13 @@ describe('upcomingSets', () => {
 })
 
 describe('buildLiveActivity', () => {
+  it('distinguishes a blank load from confirmed zero and preserves the actual assistance pin', () => {
+    const target = w => L.buildLiveActivity(S({ id: 'first', start: 1000, cur: 0,
+      entries: [entry('0017', [set({ w })])] }, { stackWeights: { '0017': { weights: [0, 6.125] } } })).state.cur.target
+    expect(target(null)).not.toContain('0×')
+    expect(target(0)).toContain('0×8')
+    expect(target(6.125)).toContain('6.125×8')
+  })
   const A = { id: 'w1', name: 'Push', start: 1000, cur: 0, entries: [entry('0025', [set({ done: true }), set({ w: 62.5 }), set()]), entry('c9', [set()], { target: { name: 'Cable thing', mode: 'reps' } })] }
 
   it('shows the set to do now, the few after it, and how far along the session is', () => {
@@ -418,7 +425,12 @@ describe('startLiveActivitySync', () => {
     stop()
   })
 
+  const startOnSecond = () => {
+    state.active.entries = [entry('0025', [set()]), entry('0043', [set()])]
+    state.active.cur = 1
+  }
   it('the answer to a tap only the page can draw goes out with no timer at all (a hidden page\'s timers are late)', async () => {
+    startOnSecond()
     let queue = [], hear = null
     L._setLivePluginForTest({
       ...plugin(),
@@ -429,24 +441,26 @@ describe('startLiveActivitySync', () => {
     const stop = await L.startLiveActivitySync({ useStore, useUI })
     await vi.runAllTimersAsync()
     expect(calls).toHaveLength(1)
-    // The workout screen's Add set: the store changes in the same breath, as the real one does.
-    const unbind = L.bindLiveActions({ addSet: () => {
-      const prev = state; state = { ...state, active: { ...state.active, entries: [entry('0025', [set(), set(), set()])] } }
+    // The workout screen's Previous exercise: the store changes in the same breath, as the real one does.
+    const unbind = L.bindLiveActions({ next: cur => {
+      const prev = state; state = { ...state, active: { ...state.active, cur } }
       storeSubs.forEach(fn => fn({ S: state }, { S: prev }))
     } })
     await vi.advanceTimersByTimeAsync(0)
-    queue = [{ id: 'add-1', type: 'addSet', wid: 'w1', exId: '0025', entryIdx: 0, at: 5 }]
+    queue = [{ id: 'prev-1', type: 'prev', fromEntryIdx: 1, wid: 'w1', at: 5 }]
     hear()
     // Promises only: not one millisecond of timer time passes.
     for (let i = 0; i < 20; i++) await Promise.resolve()
     expect(calls.map(c => c[0])).toEqual(['update', 'ack', 'update'])
-    expect(calls[2][2].total).toBe(3)
+    expect(calls[2][2].total).toBe(2)
+    expect(state.active.cur).toBe(0)
     // And the timer the change had set is gone: nothing goes out a second time.
     await vi.runAllTimersAsync()
     expect(calls.filter(c => c[0] === 'update')).toHaveLength(2)
     unbind(); stop()
   })
   it('a send already waiting for the drain carries the tap, and no second one goes beside it', async () => {
+    startOnSecond()
     let queue = []
     const seens = []
     L._setLivePluginForTest({
@@ -458,8 +472,8 @@ describe('startLiveActivitySync', () => {
     })
     const stop = await L.startLiveActivitySync({ useStore, useUI })
     await vi.runAllTimersAsync()
-    const unbind = L.bindLiveActions({ addSet: () => {
-      const prev = state; state = { ...state, active: { ...state.active, entries: [entry('0025', [set(), set(), set()])] } }
+    const unbind = L.bindLiveActions({ next: cur => {
+      const prev = state; state = { ...state, active: { ...state.active, cur } }
       storeSubs.forEach(fn => fn({ S: state }, { S: prev }))
     } })
     await vi.advanceTimersByTimeAsync(0)
@@ -467,22 +481,24 @@ describe('startLiveActivitySync', () => {
     // An ordinary change is on its way out (its timer fired) when the tap lands in its drain.
     const prev = state; state = { ...state, active: { ...state.active, name: 'Pull' } }
     storeSubs.forEach(fn => fn({ S: state }, { S: prev }))
-    queue = [{ id: 'add-2', type: 'addSet', wid: 'w1', exId: '0025', entryIdx: 0, at: 5 }]
+    queue = [{ id: 'prev-2', type: 'prev', fromEntryIdx: 1, wid: 'w1', at: 5 }]
     await vi.advanceTimersByTimeAsync(300)
     for (let i = 0; i < 20; i++) await Promise.resolve()
     expect(calls).toHaveLength(2)
-    expect(calls[1][2]).toMatchObject({ name: 'Pull', total: 3 })
-    expect(seens[1]).toEqual(['add-2'])
+    expect(calls[1][2]).toMatchObject({ name: 'Pull', total: 2 })
+    expect(state.active.cur).toBe(0)
+    expect(seens[1]).toEqual(['prev-2'])
     await vi.runAllTimersAsync()
     expect(calls).toHaveLength(2)
     unbind(); stop()
   })
-  // The workout screen's Log set and Add set, changing the store in the same breath as the real ones.
+  // The workout screen's Log set and Previous exercise, changing the store in the same breath as the real ones.
   const screen = () => {
-    const change = sets => { const prev = state; state = { ...state, active: { ...state.active, entries: [entry('0025', sets(prev.active.entries[0].sets))] } }; storeSubs.forEach(fn => fn({ S: state }, { S: prev })) }
-    return { setDone: (_idx, setIdx) => change(sets => sets.map((s, i) => (i === setIdx ? { ...s, done: true } : s))), addSet: () => change(sets => [...sets, set()]) }
+    const change = sets => { const prev = state; state = { ...state, active: { ...state.active, entries: [entry('0025', sets(prev.active.entries[0].sets)), prev.active.entries[1]] } }; storeSubs.forEach(fn => fn({ S: state }, { S: prev })) }
+    return { setDone: (_idx, setIdx) => change(sets => sets.map((s, i) => (i === setIdx ? { ...s, done: true } : s))), next: cur => { state.active.cur = cur; change(sets => sets) } }
   }
   it('a tap announced while a drain is still running gets a drain of its own right after, with no timer', async () => {
+    startOnSecond()
     let queue = [], hear = null, letGo = null
     L._setLivePluginForTest({
       ...plugin(),
@@ -499,24 +515,26 @@ describe('startLiveActivitySync', () => {
     expect(calls).toHaveLength(1)
     const unbind = L.bindLiveActions(screen())
     await vi.advanceTimersByTimeAsync(0)
-    // Log set (the phone drew it), and its drain has read the queue when Add set comes in.
+    // Log set (the phone drew it), and its drain has read the queue when Previous exercise comes in.
     queue = [{ id: 'log-1', type: 'setDone', wid: 'w1', exId: '0025', entryIdx: 0, setIdx: 0, at: 5 }]
     hear()
     for (let i = 0; i < 20; i++) await Promise.resolve()
     expect(letGo).toBeTypeOf('function')
-    queue = [...queue, { id: 'add-1', type: 'addSet', wid: 'w1', exId: '0025', entryIdx: 0, at: 6 }]
+    queue = [...queue, { id: 'prev-1', type: 'prev', fromEntryIdx: 1, wid: 'w1', at: 6 }]
     hear()
     letGo()
     // Promises only: the second tap is not left for the 300 ms the first one's change set.
     for (let i = 0; i < 40; i++) await Promise.resolve()
     expect(queue).toEqual([])
     expect(calls).toHaveLength(2)
-    expect(calls[1][2]).toMatchObject({ done: 1, total: 3 })
+    expect(calls[1][2]).toMatchObject({ done: 1, total: 2 })
+    expect(state.active.cur).toBe(0)
     await vi.runAllTimersAsync()
     expect(calls).toHaveLength(2)
     unbind(); stop()
   })
   it('that answer, turned down for a tap that came in behind it, goes again at once and not from a timer', async () => {
+    startOnSecond()
     let queue = [], hear = null
     const seens = []
     L._setLivePluginForTest({
@@ -526,7 +544,7 @@ describe('startLiveActivitySync', () => {
       addListener: async (_name, fn) => { hear = fn; return { remove () {} } },
       // What the native side does: a tap the state does not have keeps the state out.
       update: async arg => {
-        // Log set lands just as the answer to Add set is on its way.
+        // Log set lands just as the answer to Previous exercise is on its way.
         if (seens.length === 1) queue = [{ id: 'log-2', type: 'setDone', wid: 'w1', exId: '0025', entryIdx: 0, setIdx: 0, at: 7 }]
         seens.push(arg.seen)
         const stale = queue.some(e => !arg.seen.includes(e.id))
@@ -539,11 +557,12 @@ describe('startLiveActivitySync', () => {
     expect(calls).toHaveLength(1)
     const unbind = L.bindLiveActions(screen())
     await vi.advanceTimersByTimeAsync(0)
-    queue = [{ id: 'add-1', type: 'addSet', wid: 'w1', exId: '0025', entryIdx: 0, at: 5 }]
+    queue = [{ id: 'prev-1', type: 'prev', fromEntryIdx: 1, wid: 'w1', at: 5 }]
     hear()
     for (let i = 0; i < 40; i++) await Promise.resolve()
     expect(calls.map(c => c[0])).toEqual(['update', 'stale', 'update'])
-    expect(calls[2][2]).toMatchObject({ done: 1, total: 3 })
+    expect(calls[2][2]).toMatchObject({ done: 1, total: 2 })
+    expect(state.active.cur).toBe(0)
     expect(seens[2]).toEqual(['log-2'])
     await vi.runAllTimersAsync()
     expect(calls).toHaveLength(3)

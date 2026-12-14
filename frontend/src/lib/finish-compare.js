@@ -2,9 +2,12 @@
 // previous session of the same exercise, and what the next session will open at. "Next" has no
 // rule of its own: it is buildPlannedEntry, the same call Start makes, run on the state right
 // after this workout was saved, so the summary cannot promise a number the next session won't.
-import { isWarmupRow, isFailureSet, dropsOf } from './workout-model.ts'
+import { isWarmupRow, isFailureSet, isSideSet, dropsOf } from './workout-model.ts'
 import { buildPlannedEntry } from './session-start.js'
-import { workoutAt, modeOf, burstRepsOf } from './history.ts'
+import { actual, compatible, eligible, helps, meaningOf, massAt, ordinaryWork } from './work-evidence.ts'
+import { adpHistory, adpResults } from './adp.ts'
+import { materialize } from './exercise-groups.ts'
+import { workoutAt, modeOf, burstRepsOf, repStep, isBw } from './history.ts'
 import { setBandsOf } from './bands.js'
 
 const workSets = entry => (Array.isArray(entry?.sets) ? entry.sets : [])
@@ -49,6 +52,42 @@ export function trendOf(today, last) {
   return dr ? Math.sign(dr) : 0
 }
 
+// Partial work belongs on Today even when it supplies no comparison anchor.
+function performed(e) {
+  return ordinaryWork(e.sets).flatMap(row => {
+    if (!isSideSet(row)) return actual(row) || []
+    return ['L', 'R'].flatMap(side => {
+      const a = actual(row, side)
+      return a ? { ...a, side } : []
+    })
+  })
+}
+
+function comparePlan(st, w, e, routine, cfg) {
+  const today = performed(e)
+  if (!today.length) return null
+  const changed = cfg && cfg.id !== e.id
+  const anchor = !changed && adpResults(st, e, w)?.anchor
+  const prior = anchor && adpHistory({ ...st, active: w }, e).find(p => compatible(p.entry, e))?.entry
+  const sign = helps(meaningOf(e)) ? -1 : 1
+  const last = prior ? performed(prior) : null
+  const prev = prior && actual(ordinaryWork(prior.sets)[0])
+  const trend = prev ? Math.sign(sign * (anchor.w - prev.w) || anchor.r - prev.r) : null
+  let next = null
+  if (cfg && eligible(w, e)) {
+    const start = Math.max(Date.now(), (w.completedAt ?? w.end ?? 0) + 1)
+    const active = { start, mass: massAt(st, { start }) }
+    const { target } = buildPlannedEntry({ ...st, active }, cfg, routine)
+    const weight = isBw(target) ? null : target.weight
+    const change = anchor && weight != null ? sign * (weight - anchor.w) : null
+    if (weight != null || changed) next = {
+      id: cfg.id, w: weight, sets: target.sets, r: target.reps / repStep(target), side: !!target.side,
+      kind: change == null ? null : change > 0 ? 'up' : change < 0 ? 'down' : 'hold',
+    }
+  }
+  return { id: e.id, today, last, trend, next, adp: e.planned?.policy === 'adp' }
+}
+
 /**
  * Rows for the summary of `w`, read from `st` (which already holds `w`). Cardio is left out (it
  * has its own block, finishCardio).
@@ -64,6 +103,16 @@ export function finishCompare(st, w) {
     if (!entry?.id || seen.has(entry.id)) continue
     const mode = modeOf(entry.target || entry)
     if (mode !== 'reps' && mode !== 'time') continue
+    const rid = entry.rid ?? w.routineId
+    const routine = rid && materialize(st, (st.routines || []).find(r => r.id === rid))
+    const cfg = routine && !routine.excludeFromProgression && !entry.noProg && !w.noProg && !entry.sessionOnly
+      ? (routine.ex || []).find(c => entry.group
+        ? JSON.stringify(c?.group?.context) === JSON.stringify(entry.group.context) : c?.id === entry.id) : null
+    if (entry.planned?.policy === 'adp' || (entry.group && cfg && cfg.id !== entry.id)) {
+      const row = comparePlan(st, w, entry, routine, cfg)
+      if (row) { rows.push(row); seen.add(entry.id) }
+      continue
+    }
     const today = workSets(entry)
     const holds = holdSets(entry)
     if (!today.length && !holds.length) continue
@@ -76,9 +125,6 @@ export function finishCompare(st, w) {
       if (holds.length && !lastHolds) { const sets = holdSets(prev); if (sets.length) lastHolds = sets }
     }
     let next = null, nextHold = null
-    const routine = entry.rid ? (st.routines || []).find(r => r.id === entry.rid) : null
-    const cfg = routine && !routine.excludeFromProgression && !entry.noProg && !w.noProg
-      ? (routine.ex || []).find(c => c?.id === entry.id) : null
     if (cfg && modeOf(cfg) === 'time') {
       // What Start will put in the first hold's row, and whether the plan moved it.
       try {

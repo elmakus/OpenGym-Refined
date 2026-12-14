@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { DEF, useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
-import { finishWorkout, holdsLine, workoutDetailSheet } from './sheets.jsx'
+import { finishWorkoutNow, holdsLine, workoutDetailSheet } from './sheets.jsx'
 import { EXDB } from './lib/exercises-data.js'
 import { isHold } from './lib/exercises.ts'
 
@@ -14,13 +14,13 @@ const clone = v => JSON.parse(JSON.stringify(v))
 const HOLD = EXDB.find(e => isHold(e.id) && e.bp !== 'cardio').id
 const LIFT = EXDB.find(e => e.bp !== 'cardio' && e.eq === 'barbell').id
 const mounted = []
-function topSheet() {
+async function topSheet() {
   const sheet = useUI.getState().sheets.at(-1)
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
   mounted.push(root)
-  act(() => root.render(sheet.render(() => useUI.getState().closeSheet(sheet.id))))
+  await act(async () => root.render(sheet.render(() => useUI.getState().closeSheet(sheet.id))))
   return host
 }
 const hold = (sec, more = {}) => ({ sec, w: 0, done: true, ...more })
@@ -55,13 +55,13 @@ describe('timed holds in the finish summary', () => {
       .toBe('L 0:30, 0:30  ·  R 0:30, 0:25')
   })
 
-  it('a session of planks shows them, with last time and what the next session opens at', () => {
+  it('a session of planks shows them, with last time and what the next session opens at', async () => {
     const routine = { id: 'r1', name: 'Core', prog: 'time', ex: [cfg] }
     const before = { id: 'w0', d: '2026-11-08', start: new Date(2026, 10, 8, 18).getTime(), end: new Date(2026, 10, 8, 18, 20).getTime(), name: 'Core', routineIds: ['r1'],
       entries: [{ id: HOLD, rid: 'r1', target: { ...cfg }, sets: [hold(45), hold(40), hold(30)] }] }
     install([{ id: HOLD, rid: 'r1', target: { ...cfg }, sets: [hold(45), hold(45), hold(45)] }], { routines: [routine], workouts: [before] })
-    act(() => finishWorkout())
-    const host = topSheet()
+    act(() => finishWorkoutNow())
+    const host = await topSheet()
     const box = block(host)
     expect(box, 'the block is there for a holds-only session').toBeTruthy()
     const lines = [...box.querySelectorAll('.item .small')].map(n => n.textContent)
@@ -71,32 +71,32 @@ describe('timed holds in the finish summary', () => {
     expect(box.querySelector('[aria-label="Up on last time"]')).toBeTruthy()
   })
 
-  it('a first plank without a routine: today only, marked First time', () => {
+  it('a first plank without a routine: today only, marked First time', async () => {
     install([{ id: HOLD, target: { ...cfg }, sets: [hold(45), hold(45)] }])
-    act(() => finishWorkout())
-    const box = block(topSheet())
+    act(() => finishWorkoutNow())
+    const box = block(await topSheet())
     expect([...box.querySelectorAll('.item .small')].map(n => n.textContent)).toEqual(['Today: 0:45, 0:45'])
     expect(box.textContent).toContain('First time')
   })
 
-  it('per side and mixed: sides are named, and reps and holds of one exercise share its row', () => {
+  it('per side and mixed: sides are named, and reps and holds of one exercise share its row', async () => {
     install([
       { id: HOLD, target: { ...cfg, side: true, sets: 1 }, sets: [hold(30, { side: 'L' }), hold(25, { side: 'R' })] },
       { id: LIFT, target: { id: LIFT, sets: 3, reps: 5, weight: 60, mode: 'reps' }, sets: [{ w: 60, r: 5, done: true }, { w: 60, r: 5, done: true }, hold(20, { w: 60 })] },
     ])
-    act(() => finishWorkout())
-    const rows = [...block(topSheet()).querySelectorAll('.item')].map(n => n.querySelector('.small').textContent)
+    act(() => finishWorkoutNow())
+    const rows = [...block(await topSheet()).querySelectorAll('.item')].map(n => n.querySelector('.small').textContent)
     expect(rows).toEqual(['Today: L 0:30  ·  R 0:25', 'Today: 60 kg × 5, 5  ·  60 kg × 0:20'])
   })
 
-  it('History detail names the side of a per-side hold too', () => {
+  it('History detail names the side of a per-side hold too', async () => {
     const w = { id: 'w1', d: '2026-11-08', start: new Date(2026, 10, 8, 18).getTime(), end: new Date(2026, 10, 8, 18, 20).getTime(), name: 'Core', vol: 0, prs: [], routineIds: [],
       entries: [{ id: HOLD, target: { ...cfg, side: true, sets: 1 }, sets: [hold(30, { side: 'L' }), hold(25, { side: 'R' })] }] }
     const st = clone(DEF)
     Object.assign(st, { unit: 'kg', routines: [], workouts: [w], active: null })
     useStore.setState({ S: st, user: null })
     act(() => { workoutDetailSheet(w) })
-    const sets = [...topSheet().querySelectorAll('.wd-set')].map(n => n.textContent)
+    const sets = [...(await topSheet()).querySelectorAll('.wd-set')].map(n => n.textContent)
     expect(sets).toEqual(['L 0:30', 'R 0:25'])
   })
 })

@@ -1,8 +1,31 @@
 import { supersetUnits, unitOf } from './history.ts'
-import { hasCompletedWork } from './workout-model.ts'
+import { setSpanAt } from './history/row-edit.ts'
+import { isWarmupRow, hasCompletedWork } from './workout-model.ts'
 
 function hasLoggedSet(entry) {
   return Array.isArray(entry?.sets) && entry.sets.some(hasCompletedWork)
+}
+
+export function canSwap(entry, index, work) {
+  return !!entry && !entry.group && work?.owner?.idx !== index && !hasLoggedSet(entry) &&
+    !entry.sets.some(row => row.planSec != null)
+}
+
+// Preserve a set's own rest by ordinal within its phase, including timed L/R spans.
+function keepSetRest(from, to) {
+  for (const warm of [true, false]) {
+    const prev = from.filter(r => isWarmupRow(r) === warm)
+    const next = to.filter(r => isWarmupRow(r) === warm)
+    for (let i = 0, j = 0; i < prev.length && j < next.length;) {
+      const a = setSpanAt(prev, i)[1], b = setSpanAt(next, j)[1]
+      for (let n = 0; n < b; n++) {
+        const rest = prev[i + Math.min(n, a - 1)].restSec
+        if (rest != null) next[j + n].restSec = rest
+      }
+      i += a
+      j += b
+    }
+  }
 }
 
 /**
@@ -19,9 +42,11 @@ export function swapActiveExercise(active, index, replacement, {
   if (!active || !Array.isArray(active.entries) || !replacement || index < 0 || index >= active.entries.length) return null
 
   const current = active.entries[index]
+  if (current.group || current.sets?.some(row => row.planSec != null)) return null
   if (!hasLoggedSet(current)) {
+    if (replacement.sessionOnly) keepSetRest(current.sets, replacement.sets)
     const metadata = Object.fromEntries(Object.entries(current).filter(([key]) => (
-      !['id', 'target', 'plan', 'planned', 'carried', 'sets', 'sg'].includes(key)
+      !['id', 'target', 'plan', 'planned', 'deload', 'carried', 'sets', 'sg'].includes(key)
     )))
     active.entries[index] = {
       ...metadata, ...replacement, ...(current.sg ? { sg: current.sg } : {}),

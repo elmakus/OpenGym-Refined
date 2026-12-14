@@ -1,6 +1,9 @@
 import { supersetMeta } from './superset-meta.js'
 // Pure decisions for the active-workout superset flow. Keeping these independent of React and
 // the stores makes the uneven-round and re-check rules explicit and directly testable.
+import { setSpanAt } from './history/row-edit.ts'
+import { supersetUnits } from './history/supersets.ts'
+import { pyramidRestFor } from './pyramid.js'
 import { isWarmupRow } from './workout-model.ts'
 
 const hasWork = (entries, idx) => !!entries[idx]?.sets?.some(set => !set.done)
@@ -239,6 +242,63 @@ export function supersetGapRest(entries, unit, fromIdx) {
   const step = supersetFlowStep(entries, unit, fromIdx)
   if (!step || step.unitDone || step.roundDone || step.nextIdx == null) return 0
   return supersetGapFor(entries, unit)
+}
+
+export const SWITCH_SIDES_SEC = 10
+
+// Decide once on the just-ticked state. The timer and the saved evidence both
+// use these seconds, even if the timer gets shortened, extended or skipped.
+function completionRest(S, idx, i) {
+  const { entries } = S.active
+  const e = entries[idx], row = e.sets[i]
+  const [start, span] = setSpanAt(e.sets, i)
+  const own = ownSetRest(e.sets[start])
+  const units = supersetUnits(entries)
+  const unit = units.find(u => u.includes(idx))
+  const step = supersetFlowStep(entries, unit, idx)
+  const unitDone = step ? step.unitDone : !hasWork(entries, idx)
+  const nextUnit = unitDone ? nextUnfinishedUnit(entries, units, idx) : null
+  const work = restSecFor(entries, unit, S.restSec, { idx, sec: pyramidRestFor(e.target, e.sets, i) })
+  const transition = nextUnit ? transitionRestFor(entries, unit, S.nextRestSec) : null
+  const restAfter = own ?? transition ?? warmupRestSecFor(e, i, work, S.warmupRestSec)
+  const timed = span === 2
+  if (!row.done || (timed && !e.sets[start + (i === start ? 1 : 0)].done)) {
+    const pause = sideRestFor(e.target, { timed, restAfter, switchSec: SWITCH_SIDES_SEC, ownSec: timed ? null : own })
+    return { switching: true, seconds: pause, stop: timed && e.target?.sideRestOff === true }
+  }
+  const within = step && !unitDone && !step.roundDone
+  const gap = within && supersetGapRest(entries, unit, idx)
+  const seconds = within ? (gap ? own ?? gap : 0) : restAfter
+  const kind = within ? 'work' : restKindAfter({ row, unitDone, superset: !!step })
+  return { seconds, kind, unit, unitDone, nextUnit, workoutDone: unitDone && !nextUnit, step }
+}
+
+// An undone completion is still a boundary. A recheck cannot establish a new
+// reliable interval, nor should another set bridge the old one.
+export function recordCompletion(S, idx, i, side, at = Date.now()) {
+  const A = S.active, sets = A.entries[idx].sets, row = sets[i]
+  const [start, span] = setSpanAt(sets, i)
+  if (!(side ? row.sides[side].done : row.done)) {
+    const rows = sets.slice(start, start + span)
+    const wasComplete = side ? row.sides[side === 'L' ? 'R' : 'L'].done : rows.every(r => r === row || r.done)
+    if (!A.editingWorkoutId && wasComplete && rows.every(r => Number.isFinite(r.at))) {
+      (row.undoneAt ??= []).push(Math.max(...rows.map(r => r.at)))
+    }
+    for (const r of rows) {
+      delete r.plannedRest
+      delete r.nextAt
+    }
+    delete row.at
+    return null
+  }
+  if (A.editingWorkoutId) return null
+  row.at = side && row.done && row.at ? Math.max(row.at, at) : at
+  const flow = completionRest(S, idx, i)
+  if (!flow.switching && !A.backfill) {
+    const last = span === 2 && sets[start].at > sets[start + 1].at ? sets[start] : span === 2 ? sets[start + 1] : row
+    last.plannedRest = flow.seconds
+  }
+  return flow
 }
 
 /**

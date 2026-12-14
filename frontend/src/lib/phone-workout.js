@@ -21,9 +21,7 @@
 //
 // When the workout is finished, the session saves it to Apple Health (once: AppleHealthPlugin skips
 // its own post-hoc write for it); discarded, it is dropped (also a session iOS handed back after a
-// crash, whose workout is gone by then). AirPods taken out only pause readings. A workout nobody
-// finishes: forgotten-phone.js hands the session a deadline (the end of the "Still training?" grace),
-// so it ends by itself even while the page sleeps.
+// crash, whose workout is gone by then). AirPods taken out only pause readings.
 import { MOBILE, nativePlatform } from './mobile.js'
 import { sanitizeHr, cleanSamples } from './heart-rate.js'
 import { isSideSet } from './workout-model.ts'

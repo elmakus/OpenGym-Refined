@@ -163,12 +163,12 @@ describe('applying the Coach’s changes to the workout in progress', () => {
     expect(swappedFromAssisted.target.intensifier).toBeUndefined()
     expect(swappedFromAssisted.target.warmup).toBeUndefined()
     expect(swappedFromAssisted.target.warmupRows).toBeUndefined()
-    expect(swappedFromAssisted.target.weight).toBe(0)
+    expect(swappedFromAssisted.target.weight).toBeNull()
     expect(swappedFromAssisted.sets.filter(isWarmupRow)).toHaveLength(0)
     expect(swappedFromAssisted.sets.map(r => [r.w, r.r, r.drops])).toEqual([
-      [0, 10, undefined],
-      [0, 10, undefined],
-      [0, 10, undefined],
+      [null, 10, undefined],
+      [null, 10, undefined],
+      [null, 10, undefined],
     ])
   })
 

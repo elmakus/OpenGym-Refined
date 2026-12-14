@@ -3,12 +3,14 @@
 // to identical entries, or the two paths drift apart the first time a prescription rule changes.
 // Imports both history.js and progression.js (which itself imports history.js); nothing in
 // either imports this file, so there is no cycle.
+import { materialize } from './exercise-groups.ts'
+import { resistanceOf, unweighted } from './work-evidence.ts'
 import { buildSets, applyIntensifierPlan, modeOf, barFloor, isBw, isPerSide, lastEntryFor, insertWarmupRow, bandClimbReps } from './history.ts'
 import { isWarmupRow, isSideSet, syncSideAggregate } from './workout-model.ts'
 import { nextPrescription, applyPrescription, defaultIncrement, weightIncrement, plannedOf, deloadTo, DELOAD_FACTOR, sessionsFor } from './progression.ts'
-import { dropGrid } from './plates.ts'
+import { dropGrid, loadChoices } from './plates.ts'
 import { backoffStepOf, applyBackoff, backoffPctOf, backoffRepsOf, applyBackoffReps } from './backoff.js'
-import { dbLoadFor, dbLoadOf, historyAs, ownedFloor, ownedWeightsFor, rowsOnOwned, withMeaning } from './dumbbells.ts'
+import { dbLoadFor, dbLoadOf, historyAs, ownedWeightsFor, rowsOnOwned, withMeaning } from './dumbbells.ts'
 import { isAssisted } from './exercises.ts'
 import { sessionHistory } from './backfill.js'
 import { programmeSlot, pctWeight, programmeStatus } from './programmes.js'
@@ -102,14 +104,14 @@ export function buildPlannedEntry(stored, cfg, routine, opts) {
   return inExUnit(stored, cfg, (st, c) => planEntry(st, c, routine, opts))
 }
 
-function planEntry(stored, cfg, routine, { noProg = false } = {}) {
+function planEntry(stored, cfg, routine, { noProg = false, first = routine?.ex?.[0]?.id === cfg.id } = {}) {
   // What a dumbbell weight means for this exercise today (lib/dumbbells.js): the history it
   // progresses from is read in that meaning, so a switch from "40 total" to per bell opens at
   // 20, not at 40 a hand. Only a switch between the two explicit meanings converts anything.
   const meaning = dbLoadFor(stored, cfg)
   const st = historyAs(stored, cfg.id, meaning)
   // `plan` is kept on the entry purely so the workout can explain the number it chose.
-  let plan = noProg ? { policy: 'off', kind: 'off' } : nextPrescription(st, cfg, routine)
+  let plan = noProg ? { policy: 'off', kind: 'off' } : nextPrescription(st, cfg, routine, first)
   // The warm-up ramp and the prescription snap to the exercise's own increment (1.25 kg
   // plates exist), not the unit default; a timed exercise's `inc` is seconds, so it keeps the
   // default for its optional load.
@@ -132,7 +134,7 @@ function planEntry(stored, cfg, routine, { noProg = false } = {}) {
     const n = deloadSets(cfg.sets)
     plan = {
       policy: plan.policy, kind: 'deloadweek', sets: n,
-      ...(lastW > 0 ? { weight: lastW } : plan.weight != null && plan.kind !== 'up' ? { weight: plan.weight } : cfg.weight > 0 ? { weight: cfg.weight } : {}),
+      ...(lastW != null ? { weight: lastW } : plan.weight != null && plan.kind !== 'up' ? { weight: plan.weight } : cfg.weight > 0 ? { weight: cfg.weight } : {}),
       ...(cfg.reps > 0 ? { reps: cfg.reps } : {}),
       why: ['Deload week: {0} of {1} sets, same weight. Lighter on purpose.', n, Math.max(1, cfg.sets || 1)],
       prog: { deload: true },
@@ -140,14 +142,21 @@ function planEntry(stored, cfg, routine, { noProg = false } = {}) {
   }
   // What the rows are built from: the routine's own, with a deload week's fewer sets, or the
   // sets a training-max rule asks for (5/3/1's three, intensification's own).
-  const rowCfg = cycle || (tmRule && plan.sets > 0) ? { ...cfg, sets: plan.sets } : cfg
+  // The routine editor's initial zero is a placeholder. A real zero can
+  // still come from a prescription, completed history or the live input.
+  const resistance = modeOf(cfg) === 'reps' && resistanceOf(cfg)
+  const blank = resistance && !unweighted(resistance) && !(cfg.weight > 0)
+  const rowCfg = { ...cfg, weight: blank ? null : cfg.weight ?? 0, ...(cycle || (tmRule && plan.sets > 0) ? { sets: plan.sets } : {}) }
   const policyKind = plan.kind
   if (slot) plan = programmePlan(st, cfg, plan, slot, step)
   const planReps = !startsFromLast(st) || plan.kind === 'programme'
   const fromLast = !noProg && policyKind === 'off' && !slot && startsFromLast(st)
   // Warm-ups ramp over the dumbbells you own when the profile lists them (issue #376): a rung
   // lands on the heaviest bell under it, never on a weight in between that no rack holds.
-  const ramp = (modeOf(cfg) === 'reps' && ownedWeightsFor(st, cfg)) || step
+  const loads = loadChoices(st, cfg)
+  const ramp = loads.ramp
+  const owned = loads.list
+  if (plan.weight != null && !loads.valid(plan.weight)) plan = { ...plan, weight: loads.suggested(plan.weight) }
   // Back-off sets step down from the top set by the exercise's own step (lib/backoff.js).
   const backoffStep = !tmRule && modeOf(cfg) === 'reps' && backoffStepOf(cfg, st.unit) ? step : 0
   // Or at a share of the top set (backoff.js backoffPctOf), with reps of their own when the plan
@@ -161,27 +170,27 @@ function planEntry(stored, cfg, routine, { noProg = false } = {}) {
   // A generated or saved warm-up block (lib/warmup-ramp.js) is built last too, from the weight the
   // first work set really opens at, on the active gym's plates and dumbbells.
   const block = !warmCarry && ['auto', 'own'].includes(warmupSource(st, cfg).kind)
-  const buildOpts = { step: ramp, rid: routine?.id, useTarget: policyKind === 'off' && !fromLast, planReps, fromLast }
+  const buildOpts = { step: ramp, suggested: loads.suggested, rid: routine?.id, useTarget: policyKind === 'off' && !fromLast, planReps, fromLast }
+  if (plan.policy === 'adp') buildOpts.openingLoad = plan.weight ?? null
   // Bands that go up start the reps again from the bottom (history.js seedBands): the heavier band
   // is this session's progress, not one rep more on top of it.
   const climbReps = plan.reps != null ? bandClimbReps(st, rowCfg, buildOpts) : 0
   if (climbReps) plan = { ...plan, reps: climbReps, rowReps: undefined, why: undefined }
   // On the gym's own bells or stack: history or the confirmed weight may hold a load this rack lacks.
-  const owned = modeOf(cfg) === 'reps' ? ownedWeightsFor(st, cfg) : null
   const built = rowsOnOwned(applyPrescription(buildSets(st, warmCarry || block ? { ...rowCfg, warmupSets: 0 } : rowCfg, buildOpts), plan, ramp, barFloor(st, cfg.id), isAssisted(cfg)), owned)
   const stepped = withAmrap(backoffStep ? applyBackoff(built, backoffStep, backoffPct, backoffPct ? dropGrid(st, cfg) : null) : built, plan.rowAmrap)
   const rows = backoffReps ? applyBackoffReps(stepped, backoffReps) : stepped
   const shaped = applyIntensifierPlan(rows, cfg, dropGrid(st, cfg))
   const sets = warmCarry ? withCarriedWarmups(shaped, warmCarry, modeOf(cfg), cfg, ramp, barFloor(st, cfg.id))
-    : block ? withWarmupBlock(st, cfg, shaped, { grid: dropGrid(st, cfg), floor: barFloor(st, cfg.id), unit: st.unit })
+    : block ? withWarmupBlock(st, cfg, shaped, { grid: ramp, floor: barFloor(st, cfg.id), unit: st.unit })
       : shaped
   // `preType` is the routine editor's memory of the slot before a routine type (lib/circuit.js), not a target.
-  const { preType: _preType, ...target } = cfg
+  const { preType: _preType, group, ...target } = cfg
   // Stamped on the session, so the meaning it was logged with stays with it (dumbbells.js).
   if (meaning !== 'as') target.dbLoad = meaning
   // The target says what the rows open at, so it sits on the same rack (rowsOnOwned above).
-  if (owned && plan.weight > 0) plan = { ...plan, weight: ownedFloor(owned, plan.weight) }
-  if (plan.weight != null) target.weight = plan.weight
+  if (blank || plan.policy === 'adp' || plan.weight != null) target.weight = plan.weight ?? null
+  if ((owned || isAssisted(cfg)) && !loads.valid(target.weight)) target.weight = sets.find(s => !isWarmupRow(s))?.w ?? null
   if (plan.reps != null) target.reps = plan.reps
   if (plan.sec != null) target.sec = plan.sec
   if (plan.sets != null) target.sets = plan.sets
@@ -223,7 +232,12 @@ function planEntry(stored, cfg, routine, { noProg = false } = {}) {
     && stepped.some(s => !isWarmupRow(s) && s.r !== cfg.reps)
   // `planned` is what the routine asked for, kept apart from the target the prescription moved,
   // so the next session can tell an edited plan from a progressed one (nextPrescription).
-  return { target, plan, sets, planned: plannedOf(cfg), ...(carried ? { carried: true } : {}), ...(slot?.deload || cycle ? { deload: true } : {}) }
+  const planned = plannedOf(cfg)
+  if (resistance) Object.assign(planned, { first, policy: plan.policy, resistance })
+  // A stall deload still counts toward the native policy's next session.
+  const deloadWeek = slot?.deload || cycle
+  return { target, plan, sets, planned, ...(group ? { group } : {}), ...(carried ? { carried: true } : {}),
+    ...(deloadWeek || plan.kind === 'deload' ? { deload: true } : {}), ...(deloadWeek ? { noProg: true } : {}) }
 }
 
 // A training-max rule's AMRAP rows (5/3/1's last set of weeks 1 to 3): taken to failure, at least
@@ -294,10 +308,10 @@ export function plannedConfigOf(entry) {
   const out = { ...(entry?.target || {}) }
   const planned = entry?.planned
   if (!planned) return out
-  for (const key of ['sets', 'reps', 'repsMin', 'sec']) {
+  for (const key of ['sets', 'reps', 'repsMin', 'repsMax', 'sec']) {
     if (planned[key] != null) out[key] = planned[key]
     // A plan with no range has no bottom to keep.
-    else if (key === 'repsMin') delete out.repsMin
+    else if (key === 'repsMin' || key === 'repsMax') delete out[key]
   }
   // The training max the plan named, not the one the session ran on (a cycle may have raised it);
   // none when the plan named none and the TM is the session's own stamp. The week, the phase and
@@ -333,10 +347,10 @@ export const builtOutOfProgression = (entry, routine) => entry?.noProg === true 
  * for dumbbell bench does not start you at an empty bar. Read from before the session's day when
  * it is logged into the past (sessionHistory).
  */
-export function buildSessionEntry(st, id, cfg, routine, slot) {
+export function buildSessionEntry(st, id, cfg, routine, slot, first) {
   const full = { ...cfg, id }
   const past = sessionHistory(st)
-  if (routine) return buildPlannedEntry(past, full, routine, { noProg: builtOutOfProgression(slot, routine) })
+  if (routine) return buildPlannedEntry(past, full, routine, { noProg: builtOutOfProgression(slot, routine), first })
   return inExUnit(st, full, v => freestyleEntry(v, id, viewTarget(st, id, cfg)))
 }
 
@@ -359,13 +373,13 @@ function freestyleEntry(st, id, cfg) {
 // stamps `entry.rid`, so the single-routine and combined paths share this builder unchanged; it
 // only reads the routine's id, to start each exercise from that routine's own history (#216).
 export function buildSessionEntries(st, r) {
+  r = materialize(st, r)
   // The prescription is applied as the session is built, so you walk up to the bar with the
   // right weight already on the screen instead of being told about it afterwards.
   const noProg = r?.excludeFromProgression === true
-  const entries = (r ? r.ex : []).map(cfg => {
-    const { deload, ...built } = buildPlannedEntry(st, cfg, r, { noProg })
-    // A programme's deload week stays out of progression, as a deload routine does.
-    return { id: cfg.id, sg: cfg.sg, ...built, ...(noProg || deload ? { noProg: true } : {}) }
+  const entries = (r ? r.ex : []).map((cfg, i) => {
+    const built = buildPlannedEntry(st, cfg, r, { noProg, first: i === 0 })
+    return { id: cfg.id, sg: cfg.sg, ...built, ...(noProg ? { noProg: true } : {}) }
   })
   // The rows a coach or planner set for this routine on this day (#972, lib/session-targets.js),
   // in place of the prescription's; the routine and its targets stay what they built.

@@ -1,0 +1,194 @@
+import { expect, it } from 'vitest'
+import { changeSet, mayLog, weightLocked, hiddenReps, completion, toggleLogged, repStepValue } from './live-logging.ts'
+import { buildSessionEntries } from './session-start.js'
+import { withStack } from './dumbbells.ts'
+import { reRoundOpenSets } from './gym-inventory.ts'
+import { loadChoices } from './plates.ts'
+import { makeSideSet } from './workout-model.ts'
+import { buildCompletedWorkout } from './finish-workout.ts'
+
+const row = (w = 20, r = 8) => ({ w, r, done: false })
+const entry = (sets, target = {}) => ({ id: '2330', target, sets })
+const state = e => ({ hideSuggestedReps: true, active: { id: 'a', d: '2026-08-03', entries: [e], start: 10000 }, workouts: [], routines: [], unit: 'kg' })
+
+it('keeps native work without an external load loggable, including after clearing optional added weight', () => {
+  const S = { ...state(), hideSuggestedReps: false }
+  for (const id of ['0857', '0271', '0653', '0011', '0652']) {
+    const [e] = buildSessionEntries(S, { prog: 'adp', ex: [{ id, sets: 2, reps: 8 }] })
+    expect(e.planned.policy).toBe('linear')
+    expect(e.sets[0].w).toBe(0)
+    expect(toggleLogged(S, e, 0)).toBe(true)
+    changeSet(S, e, 1, 'w', 5)
+    changeSet(S, e, 1, 'w', null)
+    expect(toggleLogged(S, e, 1)).toBe(true)
+    expect(e.sets[1].w).toBe(0)
+  }
+})
+
+it('locks work by unit on resume and after Undo, leaving warmups and later facts available', () => {
+  const e = entry([{ ...row(), warmup: true }, row(), row(), row()])
+  const s = state(e)
+  expect(mayLog(e, 1)).toBe(true)
+  expect(changeSet(s, e, 2, 'r', 3)).toBe(false)
+  expect(completion(s, e, 2).error).toBe('order')
+  s.hideSuggestedReps = false
+  toggleLogged(s, e, 1)
+  toggleLogged(s, e, 2)
+  toggleLogged(s, e, 1)
+  const restored = structuredClone(e)
+  expect(restored.sets.map((_, i) => mayLog(restored, i))).toEqual([true, true, true, false])
+  expect(changeSet(s, restored, 2, 'r', 17)).toBe(true)
+  expect(restored.sets[2]).toMatchObject({ done: true, r: 17 })
+  expect(changeSet(s, restored, 2, 'r', 0)).toBe(false)
+})
+
+it.each(['L', 'R'])('shares work and warmup weights until either side (%s) is done', first => {
+  const other = first === 'R' ? 'L' : 'R'
+  const e = entry([{ ...makeSideSet(row()), warmup: true }, makeSideSet(row()), makeSideSet(row())], { side: true })
+  const s = { ...state(e), hideSuggestedReps: false, stackWeights: withStack({}, e.id, [20, 37, 41]) }
+  for (const i of [0, 1]) {
+    expect(changeSet(s, e, i, 'w', 30, first)).toBe(false)
+    expect(changeSet(s, e, i, 'w', 37, first)).toBe(true)
+    expect(e.sets[i].sides[other].w).toBe(37)
+    toggleLogged(s, e, i, first)
+    expect(weightLocked(e, i)).toBe(true)
+    expect(changeSet(s, e, i, 'w', 41, other)).toBe(false)
+    changeSet(s, e, i, 'r', 11, other)
+    expect(e.sets[i].sides[first]).toMatchObject({ w: 37, r: 4, done: true })
+    expect(mayLog(e, 2, 'L')).toBe(false)
+    toggleLogged(s, e, i, other)
+    expect(mayLog(e, 2, 'L')).toBe(i === 1)
+    toggleLogged(s, e, i, first)
+    expect(weightLocked(e, i)).toBe(true)
+    toggleLogged(s, e, i, other)
+    expect(weightLocked(e, i)).toBe(false)
+  }
+})
+
+it('treats timed L/R holds as one unit even right first, with independent seconds', () => {
+  const e = entry(['L','R','L','R'].map(side => ({ side, sec: 30, w: 0 })), { mode: 'time', side: true })
+  const s = state(e)
+  changeSet(s, e, 1, 'w', 5)
+  toggleLogged(s, e, 1)
+  expect(mayLog(e, 3)).toBe(false)
+  expect(changeSet(s, e, 0, 'w', 2)).toBe(false)
+  changeSet(s, e, 0, 'sec', 15)
+  expect(e.sets.slice(0, 2)).toMatchObject([{ sec: 15, w: 5 }, { sec: 30, w: 5, done: true }])
+  toggleLogged(s, e, 0)
+  expect(mayLog(e, 3)).toBe(true)
+  toggleLogged(s, e, 0)
+  expect(mayLog(e, 2)).toBe(false)
+})
+
+it('starts timed pairs together even if an earlier limb was undone before saving', () => {
+  const cfg = { id: '2330', mode: 'time', side: true, sec: 30, sets: 2, prog: 'time' }
+  const prev = entry([5, 5, 10, 10].map((w, i) => ({ side: i % 2 ? 'R' : 'L', sec: 30, w, done: i !== 0 })), cfg)
+  const s = state(prev)
+  s.workouts = [buildCompletedWorkout({ ...s.active, exposureStart: 10000 }, { end: 20000 })]
+  const [next] = buildSessionEntries(s, { ex: [cfg] })
+  expect(next.sets.map(x => x.w)).toEqual([5, 5, 10, 10])
+})
+
+it('does not prescribe harder or unavailable warm-ups after a change of stack or body mass', () => {
+  const recheck = (id, pins, mass = 80) => {
+    const s = state({ id, target: { id, reps: 10 }, sets: [
+      { ...row(50), warmup: true, edited: true },
+      { ...row(45), warmup: true, wp: 50 },
+      { ...row(30), done: true },
+    ] })
+    s.active.mass = mass
+    s.stackWeights = withStack(s, id, pins)
+    reRoundOpenSets(s)
+    return s.active.entries[0].sets.map(r => r.w)
+  }
+  expect(recheck('0017', [40, 55])).toEqual([50, 55, 30])
+  expect(recheck('0017', [5, 10])).toEqual([50, null, 30])
+  expect(recheck('0017', [80, 90])).toEqual([50, null, 30])
+  expect(recheck('0017', [], 30)).toEqual([50, null, 30])
+  expect(recheck('2330', [40, 55])).toEqual([50, null, 30])
+})
+
+it('keeps a timed hold unweighted until a legal optional load is chosen', () => {
+  const cfg = { id: '0289', mode: 'time', side: true, sec: 30, sets: 2, warmupSets: 1 }
+  const s = { ...state(), dumbbells: { kg: { weights: [5, 10] } } }
+  const [e] = buildSessionEntries(s, { ex: [cfg] })
+  s.active.entries = [e]
+  expect(e.sets.map(r => r.w)).toEqual([0, 0, 0, 0, 0])
+  expect(loadChoices(s, cfg).step(5, -1)).toBe(0)
+  expect(changeSet(s, e, 2, 'w', 6)).toBe(false)
+  changeSet(s, e, 2, 'w', 5)
+  changeSet(s, e, 2, 'w', null)
+  expect(e.sets[1].w).toBe(0)
+  changeSet(s, e, 2, 'w', 10)
+  expect(toggleLogged(s, e, 2)).toBe(true)
+  s.dumbbells.kg.weights = [5, 8]
+  reRoundOpenSets(s)
+  expect(s.active.entries[0].sets.map(r => r.w)).toEqual([0, 10, 10, 8, 8])
+  expect(completion(s, s.active.entries[0], 1).error).toBe('load')
+})
+
+it('hides suggestions, rejects the first blank and zero, copies only the last actual and restores its seed on Undo', () => {
+  const e = entry([{ ...row(10, 7), warmup: true, done: true }, row(0), row(15), row(40)])
+  const s = state(e)
+  expect(completion(s, e, 1).error).toBe('reps')
+  changeSet(s, e, 1, 'r', 0)
+  expect(completion(s, e, 1).error).toBe('reps')
+  changeSet(s, e, 1, 'r', 26)
+  toggleLogged(s, e, 1)
+  expect(completion(s, e, 2)).toEqual({ copy: 26 })
+  toggleLogged(s, e, 2)
+  changeSet(s, e, 1, 'r', 4)
+  expect(e.sets[2]).toMatchObject({ done: true, w: 15, r: 26 })
+  const saved = buildCompletedWorkout(s.active, { end: 20000 })
+  expect(saved.entries[0].sets[2]).not.toHaveProperty('repOrigin')
+  expect(saved.entries[0].sets[2]).not.toHaveProperty('repSeed')
+  toggleLogged(s, e, 2)
+  expect(hiddenReps(s, e, e.sets[2])).toBe(true)
+  expect(e.sets[2].r).toBe(8)
+  toggleLogged(s, e, 1)
+  expect(hiddenReps(s, e, e.sets[1])).toBe(false)
+  e.sets[1].done = e.sets[2].done = true
+  e.sets[2].r = 0
+  expect(completion(s, e, 3).error).toBe('reps')
+})
+
+it('copies only from the matching side and never overwrites a reveal', () => {
+  const e = entry([makeSideSet(row(35)), makeSideSet(row(35))], { side: true })
+  const s = state(e)
+  for (const k of ['L','R']) {
+    changeSet(s, e, 0, 'r', k === 'R' ? 16 : 10, k)
+    toggleLogged(s, e, 0, k)
+    expect(hiddenReps(s, e, e.sets[0], e.sets[0].sides[k])).toBe(false)
+  }
+  toggleLogged(s, e, 1, 'R')
+  expect(e.sets[1].sides.R.r).toBe(16)
+  expect(completion(s, e, 1, 'L')).toEqual({ copy: 10 })
+  changeSet(s, e, 1, 'r', 7, 'L', 'revealed')
+  toggleLogged(s, e, 1, 'L')
+  toggleLogged(s, e, 1, 'L')
+  expect(e.sets[1].sides.L).toMatchObject({ r: 7, done: false, repOrigin: 'revealed' })
+})
+
+it('reveals the per-ordinal Forecast on either direction, preserves the seed on fallback, and respects actual deload', () => {
+  const e = entry([row(35), row(35)])
+  const s = state(e)
+  s.workouts = [{ end: 5000, entries: [entry([{ ...row(35, 13), done: true }])] }]
+  for (const d of [-1, 1]) expect(repStepValue(s, e, 0, d)).toEqual([13, 'revealed'])
+  expect(repStepValue(s, e, 1, -1)).toEqual([8, 'revealed'])
+  changeSet(s, e, 0, 'r', 13, undefined, 'revealed')
+  expect(repStepValue(s, e, 0, -1)).toEqual([12, 'manual'])
+  e.noProg = true
+  expect(hiddenReps(s, e, e.sets[1])).toBe(true)
+  e.deload = true
+  expect(hiddenReps(s, e, e.sets[1])).toBe(false)
+})
+
+it('does not turn a blank first load into zero or an inventory minimum, initializes a prescribed ramp on entry', () => {
+  const s = { ...state(null), stackWeights: withStack({}, '2330', [10, 20, 35]) }
+  const [e] = buildSessionEntries(s, { id: 'r', ex: [{ id: '2330', sets: 2, reps: 8, weight: 0, warmup: 'own', warmupRows: [{ wp: 50, r: 6 }] }] })
+  s.active.entries = [e]
+  expect(e.sets[0].w).toBeNull()
+  expect(completion(s, e, 0).error).toBe('load')
+  expect(changeSet(s, e, 0, 'w', 35)).toBe(true)
+  expect(e.sets.map(r => r.w)).toEqual([10, 35, 35])
+})

@@ -299,7 +299,7 @@ describe('the superset card after a rating', () => {
   // Exercise ⋯ → Move up: the unit changes place and the marker's index follows it. Not a move,
   // so an on-screen row stays where it is.
   it('moving the marker\'s unit up or down does not scroll', async () => {
-    await mount([lifted('0001'), lifted('0025', 'g'), lifted('0043', 'g')], 1, {}, () => rowsAt(400))
+    await mount([lifted('0001'), lifted('0025', 'g'), lifted('0043', 'g')], 1, { backfill: { durationMin: 60 } }, () => rowsAt(400))
     const seen = watchScrolls()
     // Through the exercise's own ⋯ menu, as a thumb does it: the move records the marker's new
     // index itself, which is what tells it apart from a real move.

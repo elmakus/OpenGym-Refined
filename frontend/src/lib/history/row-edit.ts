@@ -55,8 +55,11 @@ export function cascadeWeight(rows: SetRow[], from: number, value: number | null
     // How many work sets below the edited one this row sits, done or not: a logged set in
     // between still holds its place in the sequence.
     k++
+    const [start, span] = setSpanAt(next, j)
+    if (span > 1 && next.slice(start, start + span).some(r => r.done || r.weightOrigin === WEIGHT_ORIGIN_MANUAL)) continue
     if (sides) {
       if (!isSideSet(row)) continue
+      if (!side && [row.sides.L, row.sides.R].some(r => r.done || r.weightOrigin === WEIGHT_ORIGIN_MANUAL || !inherits(r.w))) continue
       let out: SetRow = row
       for (const key of sides) out = setSideWeight(out, key)
       next[j] = out
@@ -83,7 +86,7 @@ export function setSpanAt(rows: SetRow[], i: number): [number, number] {
 // above it like any inherited row) and the drop/burst sub-rows, which belong to the set that was
 // actually done, and so does the set's form video (lib/set-videos.js). Weight, reps, time,
 // speed, effort, the warm-up phase, a pyramid's Max and the side layout all come along.
-const NOT_COPIED = ['done', 'at', 'planSec', 'weightOrigin', 'type', 'drops', 'clusters', 'media']
+const NOT_COPIED = ['done', 'at', 'plannedRest', 'nextAt', 'undoneAt', 'workIndex', 'floor', 'repOrigin', 'repSeed', 'planSec', 'weightOrigin', 'type', 'drops', 'clusters', 'media']
 const bare = (src: SetRow): SetRow => {
   const out = { ...src }
   for (const k of NOT_COPIED) delete out[k]

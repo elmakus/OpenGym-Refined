@@ -17,24 +17,28 @@
 // So a session that fell apart can never advance the load as though it had succeeded.
 
 import { modeOf, repStep, rerampWarmups, isBw, isPerSide, entryExcluded, entryRoutineId, lastAcrossRoutines, restPauseGoal } from './history.ts'
-import { EXIDX, isAssisted, isLoadedEq, defaultIncrement } from './exercises.ts'
+import { isAssisted, isLoadedEq, defaultIncrement, weightIncrement } from './exercises.ts'
+import { resistanceOf, unweighted } from './work-evidence.ts'
 import { isWarmupRow, isSideSet, syncSideAggregate, makeSideSet, isRestPauseSet } from './workout-model.ts'
+import { snapWeight, addStep, loadChoices } from './plates.ts'
+import { adpPrescription } from './adp.ts'
 import { normalizeRepRange } from './rep-range.js'
 import { nextRung } from './ladders.js'
 import { gymSplitView } from './gym-split.js'
 import { isPyramid } from './pyramid.js'
 import { backoffAt, backoffPctOf } from './backoff.js'
-import { ownedWeightsFor, ownedKindFor, ownedUp, ownedDeload, ownedAround } from './dumbbells.ts'
+import { ownedKindFor, ownedUp, ownedDeload, ownedAround } from './dumbbells.ts'
 import { best1RM } from './onerm.ts'
 import { isTmPolicy, wendlerPrescription, accumulationPrescription, wendlerWeekNext } from './training-max.ts'
+import type { WarmupStep } from '../types/history.ts'
 import type { Entry, Routine, SetRow, State } from '../types/model.ts'
 import type { DeloadCandidate, ExerciseCfg, Planned, Prescription, ProgPolicy, Session, SessionRead, Why } from '../types/training.ts'
 
-export const POLICIES: ProgPolicy[] = ['off', 'linear', 'greyskull', 'double', 'steady', 'triple', 'undulating', 'density', 'ladder', 'time', 'wendler', 'accumulation']
+export const POLICIES: ProgPolicy[] = ['off', 'linear', 'adp', 'greyskull', 'double', 'steady', 'triple', 'undulating', 'density', 'ladder', 'time', 'wendler', 'accumulation']
 
 // Which policies can sensibly drive which logging mode.
 export const POLICIES_FOR: Record<string, string[]> & { reps: string[]; time: string[]; cardio: string[] } = {
-  reps: ['off', 'linear', 'greyskull', 'double', 'steady', 'triple', 'undulating', 'density', 'ladder', 'wendler', 'accumulation'],
+  reps: ['off', 'linear', 'adp', 'greyskull', 'double', 'steady', 'triple', 'undulating', 'density', 'ladder', 'wendler', 'accumulation'],
   time: ['off', 'time'],
   cardio: ['off']
 }
@@ -45,6 +49,7 @@ export const ROUTINE_POLICIES: string[] = POLICIES_FOR.reps.filter(p => !isTmPol
 export const POLICY_NAME: Record<ProgPolicy, string> = {
   off: 'No automatic progression',
   linear: 'Linear progression',
+  adp: 'Asymmetric double progression (ADP)',
   greyskull: 'Greyskull LP',
   double: 'Double progression',
   triple: 'Triple progression',
@@ -58,6 +63,7 @@ export const POLICY_NAME: Record<ProgPolicy, string> = {
 }
 export const POLICY_DESC: Record<ProgPolicy, string> = {
   off: 'Targets stay where you set them.',
+  adp: 'Adjust the load from actual reps. Only the first work set can lower it.',
   linear: 'Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.',
   greyskull: 'Two straight sets plus a final set taken to failure. Beat the target on that set and the weight goes up (twice as much if you double the reps). One failure resets 10 %.',
   double: 'Work up through a rep range at the same weight. Reach the top of the range in every set and the weight goes up, reps back to the bottom.',
@@ -103,12 +109,8 @@ export function deloadTarget1RM(weight: unknown, reps: unknown, factor: unknown 
 
 // The default load step lives in exercises.js (it reads only the catalogue), so history.js can
 // use it too without importing this module; re-exported here, where every caller looks for it.
-export { defaultIncrement }
-// Resolve the load step for reps-mode weight controls and progression. Timed exercises use
-// `inc` for seconds, so their optional weight column must not call this helper.
-export function weightIncrement(cfg: ExerciseCfg | null | undefined, unit?: string): number {
-  return cfg && cfg.inc! > 0 ? cfg.inc! : defaultIncrement(cfg?.id, unit)
-}
+export { defaultIncrement, weightIncrement }
+export { stepPlaces, roundToStep, snapWeight, addStep, stepWeight } from './plates.ts'
 export const DEFAULT_SEC_INCREMENT = 5
 // Where adding another set of push-ups stops being progress and starts being a way to spend
 // an evening. Past this the honest advice is load or a harder variation (issue #33).
@@ -117,7 +119,7 @@ export const MAX_BW_SETS = 6
 // The profile's rule for a reps exercise whose routine sets none (Settings → Fine-tuning,
 // `S.progDefault`): linear, the way the app always behaved, unless the lifter picked another.
 // Someone who sets every weight by hand picks Off once instead of in every routine.
-export const profileRule = (S: State | null | undefined): string => (ROUTINE_POLICIES.includes(S?.progDefault!) ? S!.progDefault! : 'linear')
+export const profileRule = (S: Partial<State> | null | undefined): string => (ROUTINE_POLICIES.includes(S?.progDefault!) ? S!.progDefault! : 'linear')
 
 // The policy in force for one exercise: its own override, else the routine's default, else
 // the mode's default: for reps the profile's (`fallback`, profileRule above), linear without one.
@@ -129,44 +131,11 @@ export function policyFor(cfg: ExerciseCfg | null | undefined, routine?: Pick<Ro
   const pick: string = (cfg && cfg.prog) || (routine && routine.prog) || (m === 'reps' ? fallback || 'linear' : 'off')
   // A training-max rule needs a TM of the lift's own: one a routine or the profile names is not followed.
   if (isTmPolicy(pick) && !(cfg && cfg.prog === pick)) return 'off'
+  if (pick === 'adp' && m === 'reps' && unweighted(resistanceOf(cfg || {}))) return 'linear'
   return allowed.includes(pick) ? pick : 'off'
 }
 
 const round1 = (v: number): number => Math.round(v * 10) / 10
-// The places a step needs: one at least, three at most. A 0.25 kg step lands on .25 and .75,
-// which one place stored as .3 and .8; a 0.1 step multiplied out leaves float dust
-// (52.300000000000004) that this rounds away.
-export const stepPlaces = (step: unknown): number => {
-  const s = String(Number(step) || 0)
-  const i = s.indexOf('.')
-  return i < 0 || /e/i.test(s) ? 1 : Math.min(3, Math.max(1, s.length - i - 1))
-}
-export const roundToStep = (v: number, step: unknown): number => { const p = 10 ** stepPlaces(step); return Math.round(v * p) / p + 0 }
-// Snap to a loadable multiple of the step. Manual weight controls use this same normalization
-// so fractional increments produce the same number as automatic progression.
-export function snapWeight(v: number, step: number): number {
-  if (!(step > 0)) return round1(v)
-  return roundToStep(Math.round(v / step) * step, step)
-}
-// A tap moves by one step. Snapping to the grid keeps the number identical to what progression
-// would prescribe (61.3 → 62.5 with a 1.25 step, not 62.55) — but only when the current value
-// already sits on that grid; from 62.5 with a 5 kg step a tap gives 67.5, not 70.
-// Add `step` to a weight the way a stepper tap does: from a weight that sits on the increment's
-// grid the sum is snapped to it, from one off the grid the step is simply added. Progression
-// uses the same rule (issue #175): a sled logged as 397 lb — its own weight plus plates — with
-// a 10 lb step goes to 407, not to the grid's 410.
-export function addStep(w: number | string | null | undefined, step: number, inc: number): number {
-  const v = +w! || 0
-  // "On the grid" within a tenth (61.3 is 61.25 as one place stored it), or within a quarter of a
-  // step finer than 0.4: with a 0.1 step everything is within a tenth of the grid.
-  const onGrid = inc > 0 && Math.abs(v - Math.round(v / inc) * inc) <= Math.min(0.1, inc / 4) + 1e-9
-  const next = v + step
-  return Math.max(0, onGrid ? snapWeight(next, inc) : roundToStep(next, Math.abs(step) || inc))
-}
-export function stepWeight(value: unknown, step: number, direction: number): number {
-  const v = Number(value) || 0
-  return addStep(v, direction * step, step)
-}
 // Back off by a factor, landing on something you can actually load. This remains the old policy
 // used by Greyskull and timed progression; linear/double loaded reps use the Epley selector below.
 export function deloadTo(cur: number, step: number, factor: number = DELOAD_FACTOR): number {
@@ -262,6 +231,7 @@ export function plannedOf(cfg: ExerciseCfg | null | undefined): Planned {
   const out: Planned = { sets: Math.max(1, c.sets || 1) }
   if (mode === 'reps' && c.reps! > 0) out.reps = c.reps
   if (mode === 'reps' && c.repsMin! > 0) out.repsMin = c.repsMin
+  if (mode === 'reps' && c.repsMax! > 0) out.repsMax = c.repsMax
   if (mode === 'time' && c.sec! > 0) out.sec = c.sec
   // A carry or a sled is planned by its distance: without it the workout's plan line fell back to
   // "2 × 20 m" for a routine asking for 40 (QA 1.4.5).
@@ -601,12 +571,13 @@ export function densityRestOf(S: State | null | undefined, cfg: ExerciseCfg | nu
  * planned sessions from the last session, in which case the rows keep last time's (see
  * startsFromLast in session-start.js).
  */
-export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine | null): Prescription {
+export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine | null, first = routine?.ex?.[0]?.id === cfg.id): Prescription {
+  const mode = modeOf(cfg)
+  const policy = policyFor(cfg, routine, mode, profileRule(S))
+  if (policy === 'adp') return adpPrescription(S, cfg, first, MAX_BW_SETS)
   // An exercise kept per gym (#988, lib/gym-split.js) progresses from this gym's (or brand's)
   // sessions only: 15 kg on one cable stack says nothing about the next weight on another.
   S = gymSplitView(S, cfg?.id)
-  const mode = modeOf(cfg)
-  const policy = policyFor(cfg, routine, mode, profileRule(S))
   const unit = S.unit || 'kg'
   const inc = mode === 'time'
     ? (cfg.inc! > 0 ? cfg.inc! : DEFAULT_SEC_INCREMENT)
@@ -621,11 +592,12 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
   // to the owned bell nearest the deload target, and at the heaviest bell the weight holds.
   // Without a list, null, and the increment's grid decides as it always did. A machine with its
   // own stack listed (#688) walks that list the same way.
-  const owned = mode === 'reps' && !assisted ? ownedWeightsFor(S, cfg) : null
-  const harder = (weight: number, step: number): number => (assisted ? Math.max(0, addStep(weight, -step, inc))
+  const loads = loadChoices(S, cfg)
+  const owned = mode === 'reps' && !assisted ? loads.list : null
+  const harder = (weight: number, step: number): number => (assisted ? loads.nearest(Math.max(0, addStep(weight, -step, inc)), weight, -1) ?? weight
     : owned ? ownedUp(owned, weight, step > inc ? 2 : 1) ?? weight
       : addStep(weight, step, inc))
-  const easier = (weight: number): number => (assisted ? addStep(weight, inc, inc) : owned ? ownedDeload(owned, weight, DELOAD_FACTOR) : deloadTo(weight, inc))
+  const easier = (weight: number): number => (assisted ? loads.step(weight, 1) ?? weight : owned ? ownedDeload(owned, weight, DELOAD_FACTOR) : deloadTo(weight, inc))
   // At the heaviest bell there is nothing to raise to: the weight holds and the line says why.
   const topped = (weight: number): boolean => !!owned && ownedUp(owned, weight) == null
   // A machine's own stack (#688) walks the same way; only the line at the top says which it is.
@@ -1111,9 +1083,9 @@ function tmPrescription(S: State, cfg: ExerciseCfg, policy: string, { inc, unit,
  * (history.js barFloor), which the re-ramped warm-ups never go under. `assisted` (exercises.js
  * isAssisted): an assistance machine, whose warm-ups ramp down from more help instead.
  */
-export function applyPrescription(sets: SetRow[], p: Prescription | null | undefined, step: number = 2.5, floor: number = 0, assisted: boolean = false): SetRow[] {
+export function applyPrescription(sets: SetRow[], p: Prescription | null | undefined, step: WarmupStep = 2.5, floor: number = 0, assisted: boolean = false): SetRow[] {
   // A first session has nothing to prescribe from, except triple progression's start of a cycle.
-  if (!p || p.kind === 'off' || (p.kind === 'first' && !p.rowReps)) return sets
+  if (!p || p.kind === 'off' || (p.kind === 'first' && !p.rowReps && p.policy !== 'adp')) return sets
   const out = sets.map(s => {
     // Never rewrite a logged set (a ticked warm-up falling through here would be the data-loss
     // the cascade fix removed, two files over). The prescription speaks to the work rows; an

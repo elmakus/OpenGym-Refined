@@ -31,15 +31,16 @@ describe('forgotten workouts: idle', () => {
     const d = decideForgotten({ A, now: last + 45 * MIN, prefs })
     expect(d.state).toBe('ask')
     expect(d.askNow).toBe(true)
-    expect(d.deadline).toBe(last + 50 * MIN)
+    expect(d).not.toHaveProperty('deadline')
   })
 
-  it('nobody answers: it ends after the grace, at the last set plus its usual rest', () => {
+  it('stays a question indefinitely when nobody answers', () => {
     const A = workout()
     const askedAt = last + 45 * MIN
     expect(decideForgotten({ A, now: askedAt + 4 * MIN, prefs, askedAt }).state).toBe('ask')
     const d = decideForgotten({ A, now: askedAt + 5 * MIN, prefs, askedAt })
-    expect(d).toEqual({ state: 'end', reason: 'idle', endAt: last + 120 * 1000 })
+    expect(d).toEqual({ state: 'ask', reason: 'idle', askAt: askedAt })
+    expect(decideForgotten({ A, now: askedAt + 24 * 3600e3, prefs, askedAt })).toEqual(d)
   })
 
   it('never ends what it never asked: a phone in a drawer only asks when it wakes', () => {
@@ -87,12 +88,12 @@ describe('forgotten workouts: idle', () => {
 })
 
 describe('forgotten workouts: left the gym', () => {
-  it('asks at once, ends after the grace, never discards', () => {
+  it('asks at once and never ends or discards', () => {
     const A = workout()
     const leftAt = last + 3 * MIN
     const d = decideForgotten({ A, now: leftAt + MIN, prefs, leaveGym: true, leftAt })
-    expect(d).toEqual({ state: 'left', reason: 'left', deadline: leftAt + 5 * MIN })
-    expect(decideForgotten({ A, now: leftAt + 5 * MIN, prefs, leaveGym: true, leftAt })).toEqual({ state: 'end', reason: 'left', endAt: last + 120e3 })
+    expect(d).toEqual({ state: 'left', reason: 'left' })
+    expect(decideForgotten({ A, now: leftAt + 5 * MIN, prefs, leaveGym: true, leftAt })).toEqual(d)
   })
 
   it('a leave before the last set (popped out to the car, came back) is old news', () => {
@@ -113,9 +114,9 @@ describe('forgotten workouts: left the gym', () => {
     expect(leaveGymOn({ leaveGym: true }, false)).toBe(false)
   })
 
-  it('the grace is the one chosen', () => {
+  it('a watch grace period cannot end the workout on this phone', () => {
     const leftAt = last + 3 * MIN
-    expect(decideForgotten({ A: workout(), now: leftAt + 2 * MIN, prefs: { ...prefs, graceMin: 2 }, leaveGym: true, leftAt }).state).toBe('end')
+    expect(decideForgotten({ A: workout(), now: leftAt + 2 * MIN, prefs: { ...prefs, graceMin: 2 }, leaveGym: true, leftAt }).state).toBe('left')
     expect(decideForgotten({ A: workout(), now: leftAt + 9 * MIN, prefs: { ...prefs, graceMin: 10 }, leaveGym: true, leftAt }).state).toBe('left')
   })
 })

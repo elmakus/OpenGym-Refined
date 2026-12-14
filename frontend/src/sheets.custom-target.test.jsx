@@ -8,6 +8,8 @@ import React, { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { EXIDX, registerCustom } from './lib/exercises.ts'
+import { resistanceOf } from './lib/work-evidence.ts'
+import { bellsIn } from './lib/dumbbells.ts'
 import { DEF, useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 import { _setLangState } from './lib/i18n-core.ts'
@@ -73,6 +75,23 @@ afterEach(() => {
 })
 
 describe('custom exercise target (QA C10)', () => {
+  it.each([
+    ['leverage machine', 'QA assisted pull-up', 'QA machine A', 'assisted'],
+    ['leverage machine', 'QA machine B', 'QA assisted dip', 'external'],
+    ['dumbbell', 'QA one-arm row', 'QA row', 'external'],
+  ])('keeps the technical meaning of %s %s after a descriptive rename', (eq, n, name, kind) => {
+    const ex = custom({ eq, n, bp: 'back' })
+    seed(ex)
+    expect(resistanceOf(ex)).toBe(kind)
+    customExSheet(EXIDX[ex.id])
+    const form = renderTop()
+    act(() => type(form.querySelector('input.input'), name))
+    click(form, 'button', 'Save')
+    expect(S().customEx[0]).toMatchObject({ id: ex.id, n: name })
+    expect(resistanceOf({ id: ex.id })).toBe(kind)
+    if (eq === 'dumbbell') expect(bellsIn({ id: ex.id })).toBe(1)
+  })
+
   it('is the primary tapped first, while the stored list keeps the map order', () => {
     customExSheet(null)
     const form = renderTop()

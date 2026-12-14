@@ -5,6 +5,8 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { swapActiveWorkoutExercise } from './sheets.jsx'
 import { EXDB } from './lib/exercises.ts'
+import { hiddenReps } from './lib/live-logging.ts'
+import { eligible } from './lib/work-evidence.ts'
 import { DEF, useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 
@@ -25,7 +27,7 @@ function renderTop() {
 function entry(id, done = false) {
   return {
     id,
-    target: { mode: 'reps', sets: 1, reps: 5, weight: 40 },
+    target: { mode: 'reps', sets: 1, reps: 5, weight: 40, bodyweight: false },
     sets: [{ w: 40, r: 5, done }]
   }
 }
@@ -45,9 +47,8 @@ function submitSwap(index, exercise, config) {
   const picker = useUI.getState().sheets.at(-1)
   const pickerView = picker.render(picker.close)
   act(() => pickerView.props.onPick(exercise))
-  const configSheet = useUI.getState().sheets.at(-1)
-  const configView = configSheet.render(configSheet.close)
-  act(() => configView.props.onSave(config))
+  const confirm = useUI.getState().sheets.at(-1)
+  if (confirm && confirm !== picker) act(() => { useUI.getState().closeSheet(confirm.id); confirm.render(() => {}).props.onConfirm() })
 }
 
 beforeEach(() => {
@@ -65,7 +66,7 @@ afterEach(() => {
 })
 
 describe('active exercise swap sheet flow', () => {
-  it('invalidates a timed callback and replaces only the selected duplicate', () => {
+  it('keeps an unrelated timed callback and replaces only the selected duplicate', () => {
     const callback = vi.fn()
     useUI.getState().startWork(5, 'Hold', callback)
 
@@ -74,9 +75,10 @@ describe('active exercise swap sheet flow', () => {
 
     const active = useStore.getState().S.active
     expect(useUI.getState().work).toBeNull()
-    expect(callback).not.toHaveBeenCalled()
+    expect(callback).toHaveBeenCalledOnce()
     expect(active.entries.map(value => value.id)).toEqual([ids[0], ids[2], ids[1]])
-    expect(active.entries[1].target).toMatchObject({ mode: 'reps', sets: 2, reps: 8, weight: 30, note: 'New target' })
+    expect(active.entries[1].target).toMatchObject({ mode: 'reps', sets: 1, reps: 5 })
+    expect(active.entries[1].sessionOnly).toBe(true)
     expect(active.entries[0].sets).toEqual([{ w: 40, r: 5, done: false }])
     expect(active.entries[2].sets).toEqual([{ w: 40, r: 5, done: false }])
     expect(active.cur).toBe(1)
@@ -96,18 +98,31 @@ describe('a rest running through a swap', () => {
     expect(rest.forSet).toBe(0)
   })
 
-  it('follows its set when the replacement is inserted before it', () => {
-    const S = useStore.getState().S
-    useStore.setState({ S: { ...S, active: { ...S.active, entries: [entry(ids[0], true), entry(ids[1], true), entry(ids[2])] } } })
+  it.each([{ done: true }, { done: true, warm: true }, { planSec: 30 }, { sides: { L: { done: true }, R: {} } }])('blocks a started slot with %j and retains its timer', facts => {
+    useStore.getState().update(s => { Object.assign(s.active.entries[1].sets[0], facts) })
     useUI.getState().startRest(90, 1, { forSet: 0 })
-    submitSwap(0, EXDB[2], { mode: 'reps', sets: 1, reps: 8, weight: 30 })
-    const confirm = useUI.getState().sheets.at(-1)
-    act(() => confirm.render(confirm.close).props.onConfirm())
-    expect(useStore.getState().S.active.entries.map(e => e.id)).toEqual([ids[0], ids[2], ids[1], ids[2]])
-    const rest = useUI.getState().timer
-    expect(rest).not.toBeNull()
-    expect(rest.forIdx).toBe(2)
-    expect(rest.forSet).toBe(0)
+    swapActiveWorkoutExercise(1)
+    expect(useUI.getState().sheets).toHaveLength(0)
+    expect(useUI.getState().timer).toMatchObject({ forIdx: 1, forSet: 0 })
+    expect(useStore.getState().S.active.entries[1].sets[0]).toMatchObject(facts)
+  })
+
+  it('rejects a stale picker, a running hold, groups and duplicate exercises', () => {
+    swapActiveWorkoutExercise(1)
+    const picker = useUI.getState().sheets.at(-1)
+    const pick = picker.render(picker.close).props.onPick
+    useStore.getState().update(s => { s.active.id += '-next' })
+    act(() => pick(EXDB[2], true))
+    expect(useStore.getState().S.active.entries[1].id).toBe(ids[0])
+    useUI.setState({ sheets: [], work: { owner: { idx: 1 } } })
+    swapActiveWorkoutExercise(1)
+    expect(useUI.getState().sheets).toHaveLength(0)
+    useUI.setState({ work: null })
+    submitSwap(1, EXDB[1])
+    expect(useStore.getState().S.active.entries[1].id).toBe(ids[0])
+    useStore.getState().update(s => { s.active.entries[1].group = {} })
+    swapActiveWorkoutExercise(1)
+    expect(useUI.getState().sheets).toHaveLength(0)
   })
 })
 
@@ -132,15 +147,29 @@ describe('swapping an exercise kept out of progression', () => {
     expect(swapped.plan.kind).toBe('off')
   })
 
-  it('keeps it out when the replacement goes in after logged sets', () => {
+  it.each([false, true])('uses the replacement’s own deload for Hide and progression (weekly %s)', weekly => {
+    const S = clone(DEF)
+    S.hideSuggestedReps = true
+    S.weekStart = 1
+    if (weekly) S.deloadCycle = { extra: ['2026-08-24'] }
+    S.routines = [{ id: 'r', prog: 'adp', ex: [{ id: '0025', sets: 1, reps: 5, prog: 'linear' }] }]
+    S.active = { id: 'w', d: '2026-08-27', start: Date.now(), routineId: 'r', entries: [
+      { ...entry('0025'), rid: 'r', deload: true, plan: { kind: weekly ? 'deloadweek' : 'deload' } },
+    ] }
+    useStore.setState({ S, user: null })
+    submitSwap(0, EXDB.find(e => e.id === '2330'))
+    const { active } = useStore.getState().S
+    const [swapped] = active.entries
+    expect(swapped.id).toBe('2330')
+    expect(hiddenReps(S, swapped, swapped.sets[0])).toBe(!weekly)
+    expect(eligible(active, swapped)).toBe(!weekly)
+  })
+
+  it('keeps logged excluded work in place too', () => {
     install(true)
-    submitSwap(0, EXDB[2], { mode: 'reps', sets: 1, reps: 12, weight: 10 })
-    const confirm = useUI.getState().sheets.at(-1)
-    act(() => confirm.render(confirm.close).props.onConfirm())
-    const entries = useStore.getState().S.active.entries
-    expect(entries.map(e => e.id)).toEqual([ids[0], ids[2]])
-    expect(entries[1]).toMatchObject({ rid: 'rehab', noProg: true })
-    expect(entries[1].plan.kind).toBe('off')
+    swapActiveWorkoutExercise(0)
+    expect(useUI.getState().sheets).toHaveLength(0)
+    expect(useStore.getState().S.active.entries).toHaveLength(1)
   })
 })
 
@@ -177,7 +206,7 @@ describe('swap wording', () => {
     act(() => pickerView.props.onPick(EXDB[2]))
     const configSheet = useUI.getState().sheets.at(-1)
     const configView = configSheet.render(configSheet.close)
-    expect(configView.props.saveLabel).toBe('Use in this workout')
+    expect(configView.props.confirmText).toBe('Use in this workout')
   })
 
   it('renders the swap icon on exercise card action buttons (#561)', () => {
@@ -207,16 +236,15 @@ describe('a free swap keeps the slot\'s sets, reps and rest (Discord)', () => {
     expect(swapped.target.weight).not.toBe(80)
     expect(swapped.sets.filter(x => x.w === 80)).toEqual([])
   })
-  it('the settings sheet opens at those numbers too', () => {
-    useStore.getState().update(s => { Object.assign(s.active.entries[1].target, { sets: 4, reps: 6, restSec: 120 }) })
-    swapActiveWorkoutExercise(1)
-    const picker = useUI.getState().sheets.at(-1)
-    act(() => picker.render(picker.close).props.onPick(EXDB.find(e => e.id === '0150')))
-    const view = useUI.getState().sheets.at(-1).render(() => {})
-    expect(view.props.initial).toMatchObject({ sets: 4, reps: 6, restSec: 120 })
+  it('preserves row rest and excludes settings edits from a swap', () => {
+    useStore.getState().update(s => { s.active.entries[1].sets[0].restSec = 0 })
+    submitSwap(1, EXDB.find(e => e.id === '0150'))
+    const entry = useStore.getState().S.active.entries[1]
+    expect(entry.sets[0].restSec).toBe(0)
+    expect(entry.target).toMatchObject({ sets: 1, reps: 5 })
   })
-  it('reps to a hold keeps the hold\'s own start, as before', () => {
+  it('reps to a hold is incompatible', () => {
     pick(1, EXDB.find(e => e.id === '10565'))
-    expect(useStore.getState().S.active.entries[1].target).toMatchObject({ mode: 'time', sec: 45 })
+    expect(useStore.getState().S.active.entries[1].id).toBe(ids[0])
   })
 })

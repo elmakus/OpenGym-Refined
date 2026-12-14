@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { progressionGuidance } from './progression-copy.js'
 
 describe('policy-labelled progression guidance', () => {
+  it('keeps the harder variation hint without disclosing hidden reps or changing the prescription', () => {
+    const key = '{0} sets of {1}. Time to add weight or try a harder variation.'
+    const plan = { policy: 'adp', kind: 'hold', reps: 10, why: [key, 6, 10] }
+    expect(progressionGuidance(plan, true).why).toEqual([key, 6, '–'])
+    expect(progressionGuidance(plan).why).toEqual([key, 6, 10])
+  })
+
   it('keeps the calculated outcome and identifies the policy that produced it', () => {
     const why = ['Every rep last time. {0} {1} more.', 2.5, 'kg']
 

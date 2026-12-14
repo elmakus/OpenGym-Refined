@@ -29,12 +29,12 @@ import { applyOrientation } from './lib/orientation.js'
 import { initBackButton } from './lib/back.js'
 import { installEdgeSwipeBack, BACK_PREVIEW_EVENT } from './lib/edge-swipe-back.js'
 import { pageMotion } from './lib/page-motion.js'
-import { startWatchSync, bindWatchAppActions, patchSetIn, watchStatus, watchClaimed, onWatchClaim, markDiscarded, notePhoneOpen, ensureWatchSet } from './lib/watch-sync.ts'
+import { startWatchSync, bindWatchAppActions, patchSetIn, watchStatus, watchClaimed, onWatchClaim, notePhoneOpen, ensureWatchSet } from './lib/watch-sync.ts'
 import { buildSessionEntry } from './lib/session-start.js'
 import { EXIDX } from './lib/exercises.ts'
 import { readWatchPrefs, readWatchStatus } from './lib/watch-settings.js'
 import { startWatchRelay } from './lib/watch-relay.js'
-import { startPhoneWorkout, setSessionDeadline } from './lib/phone-workout.js'
+import { startPhoneWorkout } from './lib/phone-workout.js'
 import { stampWorkout } from './lib/sync-merge.ts'
 import { logWeighIn } from './lib/bodyweight.js'
 import { startWidgetSync } from './lib/widgets.js'
@@ -54,7 +54,7 @@ import { MOBILE, nativePlatform } from './lib/mobile.js'
 import { isOn } from './lib/modules.js'
 import { useTour } from './lib/tour.js'
 import { useTourOffer } from './lib/tour-offer.js'
-import { exitWorkoutEdit, beginWorkout, bwSheet, finishWorkoutNow, confirmSheet } from './sheets.jsx'
+import { exitWorkoutEdit, beginWorkout, bwSheet, finishWorkoutSheet, discardWorkout } from './sheets.jsx'
 import { BrandMark } from './components/BrandLogo.jsx'
 import TabBar from './components/TabBar.jsx'
 import { startOrPreview, startPickerSheet } from './components/StartSheets.jsx'
@@ -565,29 +565,19 @@ export default function App() {
     return () => { gone = true; stop?.(); stopRelay?.(); unbind() }
   }, [])
   // Settings → Workout → Forgotten workouts (lib/forgotten-phone.js): "Still training?" after a
-  // quiet spell, "Looks like you left the gym" from the gym reminder, and the finish nobody answered.
+  // quiet spell, "Looks like you left the gym" from the gym reminder, and the same Finish sheet.
   useEffect(() => {
     if (!ready) return
     return startForgotten({
       useStore, useUI,
-      finish: opts => finishWorkoutNow(opts),
-      // Discard from the card asks once more, as the workout screen's Discard does.
-      discard: () => confirmSheet({
-        title: t('Discard workout?'), message: t('The sets you logged in this session will be lost.'), confirmText: t('Discard'), danger: true,
-        onConfirm: () => {
-          markDiscarded(useStore.getState().S.active?.id)
-          useStore.getState().update(s => { s.active = null })
-          useUI.getState().stopRest(); useUI.getState().stopWork()
-          nav('/home')
-        },
-      }),
+      finish: finishWorkoutSheet,
+      discard: discardWorkout,
       openPrompt: openForgottenPrompt(useUI),
       gymOn: () => readGymConfig().on,
       // Keep going here counts as the phone used in the workout: the watches' clocks start again too.
       noteUse: (wid, at) => notePhoneOpen(wid, at),
       readLeft: readGymLeft,
       onLeft: onGymLeft,
-      sessionDeadline: setSessionDeadline,
     })
   }, [ready])
   // iPhone app on iOS 26+: the phone's own workout session when no Apple Watch app takes the

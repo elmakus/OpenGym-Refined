@@ -1,6 +1,10 @@
 import { create } from 'zustand'
-import { uid } from '../lib/format.ts'
+import { activeIssue, planIssue } from '../lib/exercise-groups.ts'
+import { exOr } from '../lib/exercises.ts'
+import { uid, exerciseNameText } from '../lib/format.ts'
 import { beep, chime, vibrate, alertBuzz } from '../lib/sound.js'
+import { recordCompletion } from '../lib/supersetFlow.js'
+import { mayLog, toggleLogged } from '../lib/live-logging.ts'
 import { restSoundOf } from '../lib/rest-sounds.js'
 import { toneFor, REST_KINDS } from '../lib/user-sounds.js'
 import { api } from '../lib/api.js'
@@ -14,6 +18,31 @@ import { accentValue } from '../lib/accent.js'
 import { COUNT_IN_SEC, chainCues, heldSec, phaseLeft, resumedEnd, shouldWait } from '../lib/auto-holds.js'
 import { cues, bindCueState } from '../lib/spoken-cues.js'
 import { restNextLine, restOverTitle } from '../lib/rest-next.js'
+
+// Only manual plan edits go through this guard. Validate the resulting draft
+// before stamps, persistence or a success message, including callbacks after sync.
+export function reportConflict(issue) {
+  const name = issue.id && exerciseNameText(exOr(issue.id))
+  const message = issue.kind === 'reserved' ? t('{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.', name, ...issue.range, issue.routine)
+    : issue.kind === 'duplicate' ? t('{0} is already in this plan.', name)
+    : issue.kind === 'active' ? t('Finish the current workout first.')
+    : issue.kind === 'stale' ? t('Too late, that one’s gone')
+    : t('Choose three different rep exercises with a common range.')
+  useUI.getState().toast(message)
+  return false
+}
+
+export function validateSession(s) {
+  const issue = activeIssue(s, s.active.entries)
+  return !issue || reportConflict(issue)
+}
+
+export function editPlan(mut) {
+  return useStore.getState().update(mut, true, (s, prev, result) => {
+    const issue = result === false ? { kind: 'stale' } : planIssue(s, prev)
+    return !issue || reportConflict(issue)
+  })
+}
 
 // Timed holds that run themselves (lib/auto-holds.js): the workout screen hands in what comes
 // next and how to start it (bindAuto, views/Workout.jsx), this store runs the clocks. Without the
@@ -227,17 +256,18 @@ const ownerSet = o => {
 // A restored hold that ends before the workout screen is back to bind its handler: the time still
 // goes to its set, and a hold that ran out (or got its Done) ticks the set off. No rest follows:
 // that is the workout screen's to start, and the hold mostly ended while the app was away.
-const ownerDone = wk => !wk?.owner ? null : (elapsed, { abandoned = false } = {}) => {
+const ownerDone = wk => !wk?.owner ? null : (elapsed, { abandoned = false, endedAt } = {}) => {
   if (!ownerSet(wk.owner)) return
   const { idx, i } = wk.owner
   useStore.getState().update(s => {
-    const st = s.active.entries[idx].sets[i]
+    const entry = s.active.entries[idx]
+    if (!mayLog(entry, i)) return
+    const st = entry.sets[i]
     st.sec = elapsed
     if (abandoned) { if (st.planSec == null) st.planSec = wk.total; return }
     delete st.planSec
-    if (st.sides) return   // a per-side row is ticked side by side, on the workout screen
-    st.done = true
-    st.at = Date.now()
+    if (!toggleLogged(s, entry, i)) return
+    recordCompletion(s, idx, i, undefined, endedAt)
   }, true)
 }
 const stopRestTicking = () => {
@@ -590,7 +620,7 @@ export const useUI = create((set, get) => ({
     const done = workDone || ownerDone(wk)
     vibrate(30)
     get().stopWork()
-    if (done) done(elapsed)
+    if (done) done(elapsed, { endedAt: Math.min(at, Date.now()) })
   },
   // A rest is starting while a hold runs that is not the one being ticked — a set finished on
   // another row, or on another exercise, which the List layout puts one tap away. The hold cannot
@@ -895,7 +925,7 @@ export function restoreWork(now = Date.now()) {
   // the target is what was planned), with no chime for an end nobody was there for.
   if (left <= 0 && !(wk.overtime && left > -MAX_WORK_OVERTIME_SEC)) {
     drop()
-    ownerDone(wk)(total)
+    ownerDone(wk)(total, { endedAt: Math.min(now, wk.endsAt) })
     return true
   }
   pageHiddenAt = typeof document !== 'undefined' && document.hidden ? now : null

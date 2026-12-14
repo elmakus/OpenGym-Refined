@@ -12,7 +12,7 @@ import { workoutControls } from '../lib/workout-controls.js'
 import { speedUnitOf } from '../lib/speed.js'
 import { formulaOf, FORMULA_NAMES } from '../lib/onerm.ts'
 import { copyText } from '../lib/clipboard.js'
-import { useUI } from '../store/useUI.js'
+import { useUI, editPlan } from '../store/useUI.js'
 import { activeGym, gymLabel, switchGym } from '../lib/gym-inventory.ts'
 import { startTour, TUTORIALS, TUTORIAL_COPY, tutorialDone } from '../lib/tour.js'
 import { ACCENTS, ACCENT_NAMES, todayISO, localTZ, weekStartOf, MONDAY, SUNDAY, SATURDAY, fmtPlate } from '../lib/format.ts'
@@ -835,6 +835,9 @@ export default function Settings({ page = null, find = null, via = null, entryKe
         {/* The lean workout screen keeps the sets and one "more" button per exercise; each switch
             brings one of the old always-visible button groups back for people who liked them. */}
         <Section title={t('Buttons on the workout screen')} footer={t('Everything hidden here stays one tap away: the ⋯ button of an exercise and the number of a set.')}>
+          <Row icon="slider" title={t('Hide suggested reps')}>
+            <Switch aria-label={t('Hide suggested reps')} checked={!!S.hideSuggestedReps} onChange={v => update(s => { s.hideSuggestedReps = v })} />
+          </Row>
           <Row icon="plusCircle" iconTint="var(--green)" title={t('Weight and reps buttons')} subtitle={t('Off: tap the number and type it')}>
             <Switch checked={wc.steppers} onChange={v => setWc('steppers', v)} />
           </Row>
@@ -1037,7 +1040,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
                 '{0} exercises in your routines change to it. You can still give any of them its own step later.', n),
               confirmText: t('Apply to all'),
               onConfirm: () => {
-                update(s => { Object.assign(s, applyStepToAll(s)) })
+                if (!editPlan(s => { Object.assign(s, applyStepToAll(s)) })) return
                 toast(tn('{0} exercise now steps by {1}.', '{0} exercises now step by {1}.', n, fmtStepLabel(step, S.unit)))
               },
             })} />

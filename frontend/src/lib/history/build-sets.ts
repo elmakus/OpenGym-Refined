@@ -159,7 +159,11 @@ function buildWorkSets(S: State, cfg: PlanCfg, options: BuildOptions = {}): SetR
       const prev = prevAt(i)
       const carried = prev && prev.sec! > 0 ? prev : null
       const row: SetRow = { sec: carried ? carried.sec : (cfg.sec || 45), w: carried ? (carried.w || 0) : (cfg.weight || 0), done: false }
-      if (isPerSide(cfg)) row.side = i % 2 === 0 ? 'L' : 'R'
+      if (isPerSide(cfg)) {
+        row.side = i % 2 === 0 ? 'L' : 'R'
+        // Last time may contain only one completed side of an earlier hold.
+        if (row.side === 'R') row.w = sets[i - 1]!.w
+      }
       sets.push(row)
     }
     return sets
@@ -175,10 +179,10 @@ function buildWorkSets(S: State, cfg: PlanCfg, options: BuildOptions = {}): SetR
     // A deload uses the routine's target weight; a routine that never set one (weight 0) falls
     // back to the last regular load rather than prescribing an empty bar.
     const lastRegular = last ? (last.sets[i] || last.sets[last.sets.length - 1]) : null
-    const w = useTarget
+    const w = 'openingLoad' in options ? options.openingLoad : useTarget
       ? (cfg.weight! > 0 ? cfg.weight : (lastRegular && lastRegular.r! > 0 ? lastRegular.w : cfg.weight))
       : usable ? usable.w : (conf && conf.w! > 0 ? conf.w : cfg.weight)
-    const row: SetRow = { w, r: planReps || !usable ? cfg.reps : usable.r, done: false }
+    const row: SetRow = { w: w != null && options.suggested ? options.suggested(w) : w, r: planReps || !usable ? cfg.reps : usable.r, done: false }
     // Pyramid sets: the plan owns each set's own target; a max set opens at what you managed
     // in that same set last time, so the number to beat is already there.
     if (isPyramid(cfg)) {
@@ -201,7 +205,7 @@ function buildWorkSets(S: State, cfg: PlanCfg, options: BuildOptions = {}): SetR
     // each seeded with half the total reps at the same weight. When "last time" was itself a
     // per-side set, carry its two sides over so an asymmetry you logged persists — both sides'
     // weights always, their reps only when the plan does not own them.
-    if (isPerSide(cfg)) sets.push(usable && isSideSet(usable) ? seedSideFromLast(row, usable, planReps) : makeSideSet(row))
+    if (isPerSide(cfg)) sets.push(!('openingLoad' in options) && !(planReps && options.suggested) && usable && isSideSet(usable) ? seedSideFromLast(row, usable, planReps) : makeSideSet(row))
     else sets.push(row)
   }
   return sets

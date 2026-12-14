@@ -166,10 +166,10 @@ describe('one tap from the exercise menu (#649)', () => {
     expect(useStore.getState().S.routines[0].ex[0]).toEqual(slot)
   })
 
-  it('asks first when sets are logged, the same as any swap', () => {
+  it('refuses a backup when a set is logged', () => {
     install(true)
     swapActiveWorkoutToBackup(0, '0047')
     expect(useStore.getState().S.active.entries[0].id).toBe('0025')
-    expect(useUI.getState().sheets.length).toBe(1)
+    expect(useUI.getState().sheets.length).toBe(0)
   })
 })

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
-import { useUI } from '../store/useUI.js'
+import { useUI, editPlan } from '../store/useUI.js'
 import { t, exerciseNameFor, exerciseNameClass } from '../lib/i18n.js'
 import { nameIn, said } from '../lib/a11y-name.js'
 import { uid, exerciseNameText, capFirst } from '../lib/format.ts'
@@ -40,15 +40,16 @@ function TrainIt ({ ladder, rung, close }) {
   const ex = exOr(id)
   const put = rid => {
     let name = ''
-    update(s => {
+    if (!editPlan(s => {
       let r = rid === '_new' ? null : s.routines.find(x => x.id === rid)
+      if (!r && rid !== '_new') return false
       if (!r) { r = { id: uid(), name: ladderName(ladder), emoji: DEFAULT_GLYPH, ex: [] }; s.routines.push(r) }
       // A rung of this ladder already in the routine moves up instead of a second one joining.
-      const at = r.ex.findIndex(e => ladder.steps.includes(e.id))
+      const at = r.ex.findIndex(e => !e.members && ladder.steps.includes(e.id))
       if (at >= 0) r.ex[at] = { ...r.ex[at], ...rungEntry(id), sets: r.ex[at].sets || 3 }
       else r.ex.push(rungEntry(id))
       name = r.name
-    })
+    })) return
     close()
     useUI.getState().toast(t('{0} is in {1}, on the Skill ladder rule.', exerciseNameText(ex), name))
   }

@@ -1,5 +1,7 @@
 // The persisted boundary for a finished session. Keep this pure so compatibility tests can
 // exercise the exact shape the UI writes without mounting React or mutating store state.
+import { setSpanAt } from './history/row-edit.ts'
+import { ordinary } from './work-evidence.ts'
 import { stopAt, pauseSpans, pausedBetween } from './workout-pause.js'
 import { bestWeightForEntry, bestWeightFor, cleanupSg } from './history.ts'
 import { hasCompletedWork, isSideSet, isWarmupRow } from './workout-model.ts'
@@ -30,15 +32,64 @@ type Tick = { at: number; len: number }
 // it always was.
 function finishedRow(set: SetRow): SetRow {
   if (!set) return set
-  const sideMarked = isSideSet(set) && (set.sides.L.weightOrigin != null || set.sides.R.weightOrigin != null)
+  const sideMarked = isSideSet(set) && (set.sides.L.weightOrigin != null || set.sides.R.weightOrigin != null || set.sides.L.repOrigin || set.sides.R.repOrigin)
   // A set's own rest (#609) was for this session only, so it isn't kept with the workout.
-  if (set.planSec == null && set.weightOrigin == null && set.restSec === undefined && !sideMarked) return set
-  const { planSec, weightOrigin, restSec: _ownRest, ...rest } = set
+  if (!set.undoneAt && set.planSec == null && set.weightOrigin == null && !set.repOrigin && set.restSec === undefined && !sideMarked) return set
+  const { planSec, weightOrigin, repOrigin, repSeed, undoneAt, restSec: _ownRest, ...rest } = set
   if (sideMarked) {
-    const side = ({ weightOrigin: _, ...kept }: SetRow) => kept
+    const side = ({ weightOrigin: _, repOrigin, repSeed, ...kept }: SetRow) => kept
     rest.sides = { ...rest.sides, L: side(rest.sides!.L!), R: side(rest.sides!.R!) }
   }
   return planSec == null || rest.done ? rest : { ...rest, sec: planSec as number }
+}
+
+// One event per completed unit. Timed sides occupy adjacent rows. The later
+// tick closes the pair, whichever side went first.
+function completions(w: Workout) {
+  return w.entries.flatMap(e => {
+    const events = []
+    for (let i = 0; i < e.sets.length; i++) {
+      const [start, span] = setSpanAt(e.sets, i)
+      const row = e.sets[i]!
+      if (start !== i || !row.done || (row.side && span !== 2)) continue
+      const pair = span === 2 ? e.sets[i + 1] : null
+      if (pair && !pair.done) continue
+      if (isSideSet(row) && !(row.sides.L.done && row.sides.R.done)) continue
+      const at = pair ? Math.max(row.at!, pair.at!) : row.at!
+      events.push({ at, row: pair && pair.at === at ? pair : row, e, i, rechecked: !!(row.undoneAt || pair?.undoneAt) })
+    }
+    return events
+  }).sort((a, b) => a.at - b.at)
+}
+
+// Freeze adjacency once. A tied time cannot identify a successor, and an
+// unplaced completion could be anywhere in the sequence.
+function successors(active: Workout, end: number) {
+  const links = new Map<SetRow, number>()
+  const events = completions(active)
+  if (events.some(x => !Number.isFinite(x.at) || x.at < active.exposureStart! || x.at > end)) return links
+  const pauses = pauseSpans(active, end)
+  const removed = active.entries.flatMap(e => e.sets.flatMap(row => row.undoneAt ?? []))
+  for (let i = 1; i < events.length; i++) {
+    const a = events[i - 1]!, b = events[i]!
+    if (a.rechecked || b.rechecked || events[i - 2]?.at === a.at || a.at === b.at || events[i + 1]?.at === b.at) continue
+    if (removed.some(at => at >= a.at && at <= b.at) || pausedBetween(pauses, a.at, b.at)) continue
+    links.set(a.row, b.at)
+  }
+  return links
+}
+
+export function savedIntervals(w: Workout) {
+  const out = new Map<SetRow, { to: Entry; i: number; seconds: number; diff: number | null }>()
+  const events = completions(w).filter(x => Number.isFinite(x.at))
+  for (let i = 1; i < events.length; i++) {
+    const a = events[i - 1]!, b = events[i]!
+    if (a.row.nextAt !== b.at || !(b.at > a.at)) continue
+    const seconds = Math.round((b.at - a.at) / 1000)
+    const plan = a.row.plannedRest
+    out.set(a.row, { to: b.e, i: b.i, seconds, diff: Number.isFinite(plan) && plan! >= 0 ? seconds - plan! : null })
+  }
+  return out
 }
 
 // A session left open and finished hours later (the phone went back in the bag, Finish was
@@ -137,24 +188,38 @@ export function deviceZone(): string | null {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null } catch { return null }
 }
 
-export function buildCompletedWorkout(active: FinishActive, { end = Date.now(), prs = [], snapshotFor, brandFor, nameFor, tz = null }: { end?: Millis; prs?: string[]; snapshotFor?: (entry: FinishEntry) => unknown; brandFor?: (exId: string) => unknown; nameFor?: (routineIds: string[]) => string | null | undefined; tz?: string | null } = {}): Workout {
+export function buildCompletedWorkout(active: FinishActive, { end = Date.now(), completedAt = active.completedAt ?? end, prs = [], snapshotFor, brandFor, nameFor, tz = null }: { end?: Millis; completedAt?: Millis; prs?: string[]; snapshotFor?: (entry: FinishEntry) => unknown; brandFor?: (exId: string) => unknown; nameFor?: (routineIds: string[]) => string | null | undefined; tz?: string | null } = {}): Workout {
   // The zone the session started in, else the one it finishes in (#1594).
   const zone = [active?.tz, tz].find(z => typeof z === 'string' && z)
+  const links = active?.exposureStart != null && !active.editingWorkoutId ? successors(active, completedAt) : null
   const entries = (active?.entries || []).map(entry => {
+    let ordinal = 0
     const completed: DoneEntry = {
       id: entry.id,
       // Only what was logged — the live-session bookkeeping on a row stays behind (finishedRow).
-      sets: (entry.sets || []).map(finishedRow),
+      sets: (entry.sets || []).map(row => {
+        const nextAt = links?.get(row)
+        const saved = nextAt == null ? finishedRow(row) : { ...finishedRow(row), nextAt }
+        if (active.exposureStart == null || !ordinary(row)) return saved
+        const workIndex = row.workIndex ?? ordinal
+        ordinal = workIndex + 1
+        return { ...saved, workIndex }
+      }),
       topW: bestWeightForEntry(entry) || null,
       target: entry.target || null,
       // Which routine this entry came from, and whether it counts for progression. Written
       // only when set/true, so a single-routine non-excluded session is byte-for-byte the
       // shape it always was. Without this the whitelist drops both at finish.
       ...(entry.rid ? { rid: entry.rid } : {}),
+      // A swapped-out exercise may have been added back with a different target.
+      ...(entry.sessionOnly ? { sessionOnly: true } : {}),
       ...(entry.noProg === true ? { noProg: true } : {}),
       // What the routine asked for when the session was built (session-start.js), next to the
       // target the prescription moved — how the next session tells an edited plan (#275).
       ...(entry.planned ? { planned: entry.planned } : {}),
+      ...(entry.group ? { group: entry.group } : {}),
+      ...(entry.deload ? { deload: true } : {}),
+      ...(entry.override || entry.sessionTarget || active.lighter ? { override: true } : {}),
       // The superset the exercise was done in, so the history can show the pairing. Without it
       // the workout forgot at finish what it had been all session.
       ...(entry.sg ? { sg: entry.sg } : {}),
@@ -209,6 +274,7 @@ export function buildCompletedWorkout(active: FinishActive, { end = Date.now(), 
     id: active.id,
     d: active.d,
     start: active.start,
+    ...(active.exposureStart != null ? { exposureStart: active.exposureStart, completedAt, mass: active.mass ?? null } : {}),
     // Finished while paused (#976): it ended at the pause, not while it sat waiting, and never
     // before start.
     end: Number.isFinite(active.start) ? Math.max(active.start!, stopped) : stopped,

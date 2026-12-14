@@ -186,7 +186,8 @@ export function routineOffers(active: { entries?: Entry[]; routineIds?: string[]
     const exEdited = Number((routine as { _f?: Record<string, unknown> })._f?.ex) || 0
     if (typeof active?.start === 'number' && exEdited > active.start) continue
     const mine = entries.map((e, p) => ({ e, p })).filter(x => x.e && x.e.rid === rid && x.e.id != null)
-    if (!mine.some(x => done(x.e))) continue
+    // No indirect remove/order offer for a slot temporarily replaced in this workout.
+    if (mine.some(x => x.e.sessionOnly || x.e.group) || !mine.some(x => done(x.e))) continue
     const slotPos: (number | null)[] = routine.ex.map(() => null)
     const extra: { e: Entry; p: number }[] = []
     // The n-th entry standing for an exercise is the routine's n-th slot of it, the way

@@ -1,0 +1,185 @@
+import { expect, it } from 'vitest'
+import { materialize, groupMembers, planIssue, awardGroups, withBounds, activeIssue } from './exercise-groups.ts'
+import { buildSessionEntries } from './session-start.js'
+import { buildCompletedWorkout } from './finish-workout.ts'
+import { leftoversOf } from './leftovers.js'
+import { localExtras, mergeStates, resetIdsOf, stampReplace, highestStamp } from './sync-merge.ts'
+
+const lat = { id: '2330', prog: 'adp' }
+const bw = { id: '0652', bodyweight: true }
+const slot = { id: '0017', sets: 3, repsMin: 10, reps: 15, restSec: 80, prog: 'adp', members: [bw, lat] }
+const routine = (id = 'tue', ex = [slot]) => ({ id, name: id, ex })
+const state = () => ({ routines: [routine(), routine('fri', [{ ...slot, sets: 4, restSec: 90 }])], workouts: [] })
+const active = { id: 'w', start: 1, exposureStart: 1, mass: 80, routineIds: ['tue'], d: '2026-10-01' }
+const logged = (S, reps = [15, 15, 15]) => {
+  const entries = buildSessionEntries(S, S.routines[0])
+  entries[0].sets = reps.map(r => ({ w: 5, r, done: true, floor: 5 }))
+  return buildCompletedWorkout({ ...active, entries }, { end: 10 })
+}
+const first = (S, r = S.routines[0]) => materialize(S, r).ex[0]
+
+it('stores shared targets once and converts per limb exactly for any member order', () => {
+  const group = { ...slot, members: [bw, { ...lat, side: true, inc: 4 }] }
+  const members = groupMembers(group)
+  expect(members.map(e => e.id)).toEqual(['0017', '0652', '2330'])
+  expect(members[1]).toMatchObject({ reps: 10, repsMax: 15, sets: 3, restSec: 80 })
+  expect(members[2]).toMatchObject({ repsMin: 20, reps: 30, inc: 4, side: true })
+  expect(members[2].weight).toBeUndefined()
+  expect(withBounds({ ...lat, side: true }, [1, 501])).toBeNull()
+  expect(first(state()).group.stage).toBe(1)
+})
+
+it('reserves the whole ordered group at its exact range in both edit directions', () => {
+  const S = state()
+  expect(planIssue(S)).toBeNull()
+  const single = { ...lat, repsMin: 10, reps: 15 }
+  for (const other of [single, { ...slot, members: [lat, bw] }, { ...slot, members: [bw, { id: '0025' }] }]) {
+    for (const routines of [[routine(), routine('x', [other])], [routine('x', [other]), routine()]]) {
+      expect(planIssue({ routines })?.kind).toBe('reserved')
+    }
+  }
+  expect(planIssue({ routines: [routine(), routine('x', [{ ...single, repsMin: 8 }])] })).toBeNull()
+  expect(planIssue({ routines: [routine('x', [slot, { ...single, repsMin: 8 }])] })?.kind).toBe('duplicate')
+  expect(planIssue({ routines: [routine('x', [{ ...slot, members: [lat, lat] }])] })).toBeTruthy()
+  expect(planIssue({ routines: [routine('x', [{ ...slot, members: [lat, { ...bw, mode: 'time' }] }])] })).toBeTruthy()
+  expect(planIssue({ routines: [routine('x', [{ ...slot, members: [] }])] })).toBeTruthy()
+  expect(activeIssue(S, [{ id: lat.id, target: single, sets: [] }])?.kind).toBe('reserved')
+  expect(activeIssue(S, [...buildSessionEntries(S, S.routines[0]), { id: lat.id, target: { reps: 8 }, sets: [] }])?.kind).toBe('duplicate')
+})
+
+it('earns only the immediate successor from the saved actual stage, never by later editing or repeating a save', () => {
+  const S = state()
+  const w = logged(S, [18, 16, 15])
+  expect(w.entries.map(e => e.id)).toEqual(['0017'])
+  expect(awardGroups(S, w, 20)).toEqual([['0017', '0652']])
+  expect(awardGroups(S, w, 21)).toEqual([])
+  expect(S.routines.map(r => first(S, r).id)).toEqual(['0652', '0652'])
+  const fri = buildSessionEntries(S, S.routines[1])
+  expect(fri).toHaveLength(1)
+  expect(fri[0].target).toMatchObject({ sets: 4, restSec: 90, reps: 10, repsMax: 15 })
+  expect(fri[0].sets).toHaveLength(4)
+  expect(fri[0].sets[0].w).toBe(0)
+  S.workouts.push(w)
+  expect(leftoversOf(S, '2026-10-02')).toBeNull()
+  w.entries[0].sets[0].r = 1
+  S.workouts = []
+  const old = S.routines
+  S.routines = []
+  S.routines = structuredClone(old)
+  expect(first(S).id).toBe('0652')
+  const b = logged(S)
+  b.entries[0].sets.forEach(r => { r.w = 0 })
+  expect(awardGroups(S, b, 30)).toEqual([['0652', '2330']])
+  expect(openedLoad(S)).toBeNull()
+  expect(awardGroups(S, logged(S), 40)).toEqual([])
+  expect(first(S).id).toBe('2330')
+  expect(first(state()).id).toBe('0017')
+})
+
+function openedLoad(S) {
+  return buildSessionEntries(S, S.routines[0])[0].sets[0].w
+}
+
+it('keeps previous achievements for each position, exact range, order, policy and technical context', () => {
+  const S = state()
+  awardGroups(S, logged(S), 20)
+  const extra = { id: '0025', reps: 10 }
+  const later = routine('x', [extra, slot])
+  expect(materialize(S, later).ex[1].id).toBe('0017')
+  S.routines = [later]
+  const entries = buildSessionEntries(S, later)
+  entries[1].sets = logged(state()).entries[0].sets
+  awardGroups(S, { ...active, entries: [entries[1]] }, 30)
+  expect(materialize(S, routine('y', [extra, { id: '0150' }, slot])).ex[2].id).toBe('0652')
+  for (const patch of [{ reps: 16 }, { repsMin: 9 }, { prog: 'linear' }, { members: [lat, bw] }, { members: [bw, { ...lat, side: true }] }]) {
+    expect(first(S, routine('z', [{ ...slot, ...patch }])).id).toBe('0017')
+  }
+})
+
+it('does not pool shortfalls, mixed help, exclusion, absent ordinals or alternative exercises', () => {
+  const S = state()
+  for (const r of [[18,15,14], [15,15]]) expect(awardGroups(S, logged(S, r), 20)).toEqual([])
+  for (const patch of [{ noProg: true }, { deload: true }, { override: true }, { id: '0025' }, { group: undefined }]) {
+    const w = logged(S)
+    Object.assign(w.entries[0], patch)
+    expect(awardGroups(S, w, 20)).toEqual([])
+  }
+  for (const patch of [{ w: 10 }, { floor: 0 }, { done: false }, { workIndex: 4 }, { warmup: true }]) {
+    const w = logged(S)
+    Object.assign(w.entries[0].sets[1], patch)
+    expect(awardGroups(S, w, 20)).toEqual([])
+  }
+  expect(first(S).id).toBe('0017')
+})
+
+it('requires one valid floor throughout, even across equipment changes or a late mass answer', () => {
+  const S = state()
+  const w = logged(S)
+  Object.assign(w.entries[0].sets[2], { w: 0, floor: 0 })
+  expect(awardGroups(S, w, 20)).toEqual([])
+  for (const row of w.entries[0].sets) row.w = row.floor = 80
+  expect(awardGroups(S, w, 21)).toEqual([])
+  for (const row of w.entries[0].sets) row.w = row.floor = 0
+  expect(awardGroups(S, w, 22)).toEqual([['0017', '0652']])
+})
+
+it('qualifies the weaker completed limb of a loaded member and uses assistance rules at stage two', () => {
+  const S = state()
+  S.routines = [routine('new', [{ ...lat, side: true, sets: 3, repsMin: 20, reps: 30, members: [{ id: '0017', prog: 'adp' }, bw] }])]
+  const w = logged(S)
+  const limb = () => ({ done: true, r: 15, w: 40 })
+  w.entries[0].sets = Array.from({ length: 3 }, () => ({ sides: { L: limb(), R: limb() }, done: true }))
+  for (const patch of [{ done: false }, { r: 14 }, { w: 39 }]) {
+    w.entries[0].sets[2].sides.R = { ...limb(), ...patch }
+    expect(awardGroups(S, w, 20)).toEqual([])
+  }
+  w.entries[0].sets[2].sides.R = limb()
+  expect(awardGroups(S, w, 20)).toEqual([['2330', '0017']])
+  const second = logged(S)
+  second.entries[0].sets[1].w = 10
+  expect(awardGroups(S, second, 30)).toEqual([])
+  second.entries[0].sets[1].w = 5
+  expect(awardGroups(S, second, 30)).toEqual([['0017', '0652']])
+})
+
+it('keeps bodyweight at its earned stage on fatigue and uses standalone history at the final member', () => {
+  const S = state()
+  const [standalone] = buildSessionEntries(S, routine('before', [{ ...lat, sets: 1, repsMin: 10, reps: 15, inc: 2.5 }]))
+  standalone.sets[0] = { w: 50, r: 15, done: true }
+  S.workouts = [{ ...active, completedAt: 5, entries: [standalone] }]
+  expect(awardGroups(S, S.workouts[0], 10)).toEqual([])
+  expect(awardGroups(S, logged(S), 20)).toEqual([['0017', '0652']])
+  for (const reps of [[18, 15, 14], [5, 16, 17]]) {
+    const w = logged(S, reps)
+    w.entries[0].sets.forEach(row => { row.w = 0 })
+    expect(awardGroups(S, w, 30)).toEqual([])
+    expect(first(S).id).toBe('0652')
+  }
+  const complete = logged(S)
+  complete.entries[0].sets.forEach(row => { row.w = 0 })
+  expect(awardGroups(S, complete, 40)).toEqual([['0652', '2330']])
+  expect(openedLoad(S)).toBe(55)
+  const last = logged(S)
+  last.entries[0].sets.forEach(row => { row.w = 55 })
+  S.workouts.push(last)
+  expect(awardGroups(S, last, 50)).toEqual([])
+  expect(first(S).id).toBe('2330')
+  expect(openedLoad(S)).toBe(60)
+})
+
+it('unions earned keys, respects explicit backup replacement and native reset', () => {
+  const S = state()
+  awardGroups(S, logged(S), 20)
+  const two = structuredClone(S)
+  awardGroups(S, logged(S), 30)
+  expect(highestStamp(S)).toBe(30)
+  const higher = mergeStates({ ...two, _ts: 40 }, S)
+  expect(first(higher).id).toBe('2330')
+  expect(localExtras({ groupStages: S.groupStages }, null).setup).toBe(2)
+  const restore = stampReplace(two, [S], 50)
+  const restored = mergeStates(restore, S)
+  expect(first(restored).id).toBe('0652')
+  expect(localExtras({ groupStages: S.groupStages }, restored).setup).toBe(1)
+  const reset = mergeStates({ ...state(), resetAt: 60, resetIds: resetIdsOf(S) }, S)
+  expect(first(reset, routine()).id).toBe('0017')
+})

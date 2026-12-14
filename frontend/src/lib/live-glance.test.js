@@ -152,7 +152,8 @@ describe('each kind and moment, on every surface', () => {
       for (const [sf, room] of Object.entries(G.BUTTON_ROOM)) {
         const b = G.glanceView(live.attributes, live.state, sf, NOW).buttons
         expect(b.length).toBeLessThanOrEqual(room)
-        expect(b[0]).toBe(want.phase === 'done' ? 'finish' : 'log')
+        if (sf === 'android') expect(b).toEqual([])
+        else expect(b[0]).toBe(want.phase === 'done' ? 'finish' : 'log')
       }
       if (want.phase === 'rest' || want.phase === 'switch') expect(v.buttons).toEqual(expect.arrayContaining(['restSkip', 'restAdd']))
       if (want.phase === 'work') expect(v.buttons).not.toContain('restSkip')
@@ -171,9 +172,9 @@ describe('each kind and moment, on every surface', () => {
     expect(G.shortOf(moved)).toBe('82.5×8')
   })
   it('the weight buttons are there for a lift, not for a hold or cardio', () => {
-    // iOS draws a lift's − + as steppers beside the numbers; Android keeps them as actions.
+    // iOS draws steppers. Android displays only the workout.
     expect(view('strength', { liveWidget: on }).v.steps.map(x => x.f)).toEqual(['w', 'r'])
-    expect(view('strength', { liveWidget: on }, 'android').v.buttons).toEqual(expect.arrayContaining(['wDown', 'wUp']))
+    expect(view('strength', { liveWidget: on }, 'android').v.buttons).toEqual([])
     // The samples all have an exercise after their own, so Next exercise shows (Customise, point 9).
     expect(view('hold', { liveWidget: on }).v.buttons).toEqual(['log'])
     expect(view('cardio', { liveWidget: on }).v.buttons).toEqual(['log', 'next'])
@@ -313,7 +314,13 @@ describe('TestFlight 67: what the switches change', () => {
     expect(isl.buttons.length).toBeLessThanOrEqual(G.BUTTON_ROOM.island)
     const and = view('strength', { liveWidget: ALL }, 'android').v
     expect(and.steps).toEqual([])
-    expect(and.buttons).toEqual(['log', 'wDown', 'wUp'])
+    expect(and.buttons).toEqual([])
+    expect(and.big).toBe('80 kg × 8')
+    for (const id of ['rest', 'switch', 'hold', 'done']) {
+      const v = view(id, { liveWidget: ALL }, 'android').v
+      expect(v.buttons, id).toEqual([])
+      if (id !== 'done') expect(v.clock?.endsAt).toBeGreaterThan(NOW)
+    }
   })
   it('the picture alone drops the record line, never the numbers', () => {
     const v = view('strength', { liveWidget: { show: { picture: true, record: true } } }).v

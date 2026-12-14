@@ -7,10 +7,10 @@
 //   { w: { v, t, i }, r: { v, t, i }, e: { v, t, i } }   v the stored values, t as shown, i the set's
 //
 // For effort, -1 stands for "not rated" (the lists are numbers only, for Swift and Java).
-import { fmtNum, cleanNum } from './format.ts'
+import { fmtNum, fmtPlate, cleanNum } from './format.ts'
 import { modeOf, repStep, EFFORT, effortOf } from './history.ts'
-import { weightIncrement, stepWeight } from './progression.ts'
-import { ownedWeightsFor, stepOwned } from './dumbbells.ts'
+import { hiddenReps, weightLocked } from './live-logging.ts'
+import { loadChoices } from './plates.ts'
 import { shownWeight, exUnitOf } from './ex-unit.js'
 import { isSideSet, syncSideAggregate } from './workout-model.ts'
 
@@ -23,9 +23,8 @@ const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
 /** The weights − and + walk through from `w`, lightest first, and where `w` sits in them. */
 export function weightLadder (S, cfg, w, n = LADDER) {
-  const owned = ownedWeightsFor(S, cfg)
-  const step = weightIncrement(cfg, S.unit)
-  const tap = (v, dir) => { const c = cleanNum(v, step); return owned ? stepOwned(owned, c, dir) : stepWeight(c, step, dir) }
+  const loads = loadChoices(S, cfg)
+  const tap = (v, dir) => loads.step(loads.list ? v : cleanNum(v, loads.inc), dir) ?? v
   const start = Math.max(0, num(Number(w)) || 0)
   const down = [], up = []
   let v = start
@@ -66,12 +65,12 @@ export function adjustFor (S, A, entryIdx, setIdx, fields, steps = LIVE_STEPS) {
   const row = rowOf(s)
   const unit = exUnitOf(S, e.id)
   try {
-    if (fields.includes('w') && mode === 'reps') {
+    if (fields.includes('w') && mode === 'reps' && row.w != null && !weightLocked(e, setIdx)) {
       const lad = weightLadder(S, cfg, row.w, steps)
-      out.w = { v: lad.v, t: lad.v.map(x => `${fmtNum(shownWeight(S, e.id, x))} ${unit}`), i: lad.i }
+      out.w = { v: lad.v, t: lad.v.map(x => `${fmtPlate(shownWeight(S, e.id, x))} ${unit}`), i: lad.i }
     }
-    if (fields.includes('r') && mode === 'reps') {
-      const step = repStep(cfg)
+    if (fields.includes('r') && mode === 'reps' && !hiddenReps(S, e, s, row)) {
+      const step = isSideSet(s) ? 1 : repStep(cfg)
       const r = Math.max(0, Math.round(num(Number(row.r)) ?? num(Number(cfg.reps)) ?? 0))
       const v = []
       for (let x = r - steps * step; x <= r + steps * step; x += step) if (x >= 0) v.push(x)

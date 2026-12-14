@@ -163,27 +163,22 @@ describe('don’t count the whole workout for progression', () => {
     expect(active().entries.map(e => [e.id, e.noProg])).toEqual([[BENCH, true], [SQUAT, true]])
   })
 
-  // #592: the finish summary offers it to the routine, so the add marks it; the planned one is not.
+  // Only the addition is session-only.
   it('an exercise added to a routine session is marked as added there', () => {
     renderWorkout([entry(BENCH, 'main', 100)])
     const add = [...container.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add exercise')
     act(() => add.click())
     const picker = useUI.getState().sheets.at(-1)
     act(() => picker.render(picker.close).props.onPick(EXDB.find(e => e.id === SQUAT), true))
-    expect(active().entries.map(e => [e.id, e.rid, e.addedInSession])).toEqual([[BENCH, 'main', undefined], [SQUAT, 'main', true]])
+    expect(active().entries.map(e => [e.id, e.rid, e.sessionOnly])).toEqual([[BENCH, 'main', undefined], [SQUAT, 'main', true]])
   })
 
-  it('a routine added afterwards joins it, with its own prescription kept', () => {
+  it('does not offer an entire routine to a live session kept out of progression', () => {
     renderWorkout([entry(BENCH, 'main', 100)])
     tapHeaderItem()
-    const addRoutine = [...openHeaderMenu().querySelectorAll('.menu-item')].find(it => it.querySelector('.tt')?.textContent === 'Add routine')
-    act(() => addRoutine.click())
-    const legs = [...renderTopSheet().querySelectorAll('.item')].find(it => it.textContent.includes('Legs'))
-    expect(legs).toBeTruthy()
-    act(() => legs.click())
-    const squat = active().entries.find(e => e.id === SQUAT)
-    expect(squat.noProg).toBe(true)
-    expect(squat.plan?.kind).not.toBe('off')
+    expect(openHeaderMenu().textContent).not.toContain('Add routine')
+    expect(active().entries).toHaveLength(1)
+    expect(active().entries[0].noProg).toBe(true)
   })
 
   it('without it, an exercise kept out on its own is not passed on to one added after it', () => {

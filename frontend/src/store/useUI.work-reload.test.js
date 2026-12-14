@@ -20,7 +20,7 @@ beforeEach(() => {
   original = useStore.getState().S
   useStore.setState({ S: { ...original, sound: true, active: { id: 'a', entries: [
     { id: 'squat', sets: [{ w: 100, r: 5 }] },
-    { id: 'plank', sets: [{ sec: 45 }, { sec: 45 }] },
+    { id: 'plank', target: { mode: 'time' }, sets: [{ sec: 45 }, { sec: 45 }] },
   ] } } })
   useUI.setState({ timer: null, work: null })
   localStorage.clear()
@@ -65,7 +65,7 @@ describe('a hold across a reload', () => {
     useUI.getState().bindWork(wk => { expect(wk.owner).toEqual(owner); return handler })
     vi.advanceTimersByTime(10_000)
     useUI.getState().finishWorkEarly()
-    expect(handler).toHaveBeenCalledWith(15)
+    expect(handler).toHaveBeenCalledWith(15, { endedAt: Date.now() })
     expect(plankSet().done).toBeUndefined()   // the screen's handler ticks it, not the fallback
   })
 
@@ -73,8 +73,24 @@ describe('a hold across a reload', () => {
     localStorage.setItem(WORK_KEY, JSON.stringify({ endsAt: Date.now() - 5_000, total: 45, label: 'Plank', overtime: false, owner }))
     expect(restoreWork()).toBe(true)
     expect(useUI.getState().work).toBeNull()
-    expect(plankSet()).toMatchObject({ sec: 45, done: true })
+    expect(plankSet()).toMatchObject({ sec: 45, done: true, at: Date.now() - 5_000, plannedRest: original.restSec })
     expect(saved()).toBeNull()
+  })
+
+  it('keeps elapsed seconds without completing a second side with a load no longer available', () => {
+    useStore.getState().update(s => {
+      s.dumbbells = { kg: { weights: [5, 8] } }
+      s.active.entries[1] = { id: '0289', target: { mode: 'time', side: true }, sets: [
+        { sec: 45, side: 'L', w: 10, done: true }, { sec: 45, side: 'R', w: 10 },
+      ] }
+    }, false)
+    localStorage.setItem(WORK_KEY, JSON.stringify({ endsAt: Date.now() - 5000, total: 32, owner: { idx: 1, i: 1, id: '0289' } }))
+    expect(restoreWork()).toBe(true)
+    const [first, other] = useStore.getState().S.active.entries[1].sets
+    expect(first).toMatchObject({ sec: 45, w: 10, done: true })
+    expect(other).toMatchObject({ sec: 32, w: 10 })
+    expect(other.done).toBeFalsy()
+    expect(other.at).toBeUndefined()
   })
 
   it('is dropped when its set is gone or already ticked', () => {

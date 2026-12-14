@@ -48,6 +48,16 @@ afterEach(() => {
 })
 
 describe('workout detail', () => {
+  it('names the following exercise and compares only the saved interval at its source', () => {
+    workoutDetailSheet(workout([
+      { id: 'first', sets: [done(50, 10, { at: 1000, plannedRest: 120, nextAt: 156000 })] },
+      { id: 'second', sets: [done(25, 5, { at: 156000 })] },
+    ]))
+    const rows = mountTopSheet().querySelectorAll('.wd-ex')
+    expect(rows[0].textContent).toContain('Set 1 → second · Set 1 · Actual interval 155 s (+35 s)')
+    expect(rows[1].textContent).not.toContain('Actual interval')
+  })
+
   it('lists a drop-set\'s drops and a rest-pause set\'s bursts', () => {
     workoutDetailSheet(workout([
       { id: lifts[0], target: { mode: 'reps' }, sets: [done(100, 8, { type: 'dropset', drops: [{ w: 80, r: 6 }, { w: 60, r: 5 }] })] },

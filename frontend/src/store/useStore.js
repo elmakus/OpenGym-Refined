@@ -4,7 +4,7 @@ import { api, setRemoteAuth } from '../lib/api.js'
 import { localTZ } from '../lib/format.ts'
 import { t } from '../lib/i18n.js'
 import { registerCustom, healCustomEx } from '../lib/exercises.ts'
-import { syncGymInventory } from '../lib/gym-inventory.ts'
+import { INV_KEYS, reRoundOpenSets, syncGymInventory } from '../lib/gym-inventory.ts'
 import { DEMO, DEMO_SEEDED } from '../lib/demo.js'
 import { rememberDefaultLang } from '../lib/default-lang.js'
 import { guestAllowed } from '../lib/guest.js'
@@ -214,6 +214,9 @@ export const DEF = {
   // A machine's own weight stack, keyed by exercise id: { unit, weights: [5, 11.3, 18.1, …], _ts }
   // (lib/dumbbells.js, issue #688). Absent or empty = the increment decides, as before.
   stackWeights: {},
+  groupStages: {},
+  hideSuggestedReps: false,
+  trendMonths: 3,
   // An exercise's own weight unit, keyed by exercise id: { unit: 'kg' | 'lb' | null, _ts }
   // (lib/ex-unit.js, issue #657). Shown and typed in that unit, still stored in the profile's.
   // Absent or null = the profile's unit. Stamped like dbLoad.
@@ -388,7 +391,7 @@ function loadState() {
 // weigh-ins and custom exercises. A custom exercise is all a new guest may have made — with its
 // photo or video, which the server counts as unreferenced until the state that names it lands —
 // so a profile created from such a copy takes it at once, like one holding a workout.
-const hasData = st => !!((st.workouts || []).length || (st.routines || []).length || (st.bodyweight || []).length || (st.customEx || []).length || (st.measurements || []).length || Object.values(st.exAliases || {}).some(v => Array.isArray(v) && v.length))
+const hasData = st => !!(Object.values(st.groupStages || {}).some(v => v?.earned) || (st.workouts || []).length || (st.routines || []).length || (st.bodyweight || []).length || (st.customEx || []).length || (st.measurements || []).length || Object.values(st.exAliases || {}).some(v => Array.isArray(v) && v.length))
 
 // Decide whether a pulled account state may replace the local saved state. A local active workout
 // is deliberately carried forward: the server stores completed/saved state, while the in-progress
@@ -697,10 +700,13 @@ export const useStore = create((set, get) => {
   }
   // `S` with what another tab saved since this one last read or wrote the copy; null when there is
   // nothing to join (the same write, no saved copy, or a copy another account's sign-in replaced).
-  const joinSaved = (S, prev) => {
+  const joinSaved = (S, prev, finishId) => {
     if (readWid() === seenWid || !savedIsMine()) return null
     const theirs = readSaved()
     if (!theirs) return null
+    // Never finish over another tab's new sets, discard or successful save.
+    if (finishId && (JSON.stringify(theirs.active) !== JSON.stringify(prev.active) ||
+        theirs.workouts.some(w => w.id === finishId))) return false
     const touched = JSON.stringify(prev?.active ?? null) !== JSON.stringify(S?.active ?? null)
     const merged = joinTabs(S, theirs, touched)
     return sameCopy(merged, S) ? null : merged
@@ -719,11 +725,13 @@ export const useStore = create((set, get) => {
     if (hasData(S)) keepAside(S, t('This device, before signing in'), staleUid).catch(() => {})
     return true
   }
-  const persist = (S, push = true, stamp = true) => {
+  const persist = (S, push = true, stamp = true, finishId) => {
     if (sandbox) { set({ S }); return }
-    if (refuseStale(S)) return
+    if (finishId && (handedOver || !savedIsMine() || get().S.active?.id !== finishId)) return false
+    if (refuseStale(S)) return false
     const { base, owed } = metaOf()   // the copy being replaced; the new one stands where it stood
-    const joined = joinSaved(S, get()?.S)
+    const joined = joinSaved(S, get()?.S, finishId)
+    if (joined === false) return false
     if (joined) S = joined
     // A join holds another tab's changes, which this copy then owes the server too.
     if (stamp || joined) S._ts = Math.max(Date.now(), (base?.ts || 0) + 1, Number(S._ts) || 0)
@@ -733,16 +741,15 @@ export const useStore = create((set, get) => {
     S.customEx = healCustomEx(S.customEx)
     registerCustom(S.customEx)
     registerExerciseAliases(S.exAliases, S.exShownName)
-    // A refused write used to take the change with it — Finish looked like it simply did
-    // nothing. The copy is kept in memory either way and marked as owed to the server, so a
-    // signed-in device still gets it there; and it is said out loud once, because a change that
-    // is not on the device is the one thing the screen cannot show on its own.
-    let saved = true
+    // Finish can be retried only until KEY is written. A failed write id
+    // after that cannot undo it. Ordinary edits still survive quota in memory.
+    let saved = false
     try {
       // The marker goes first: a tab that loads the copy in between gets an older base than the
       // copy's, which costs one merge at worst — never a newer one, which would lose data.
       saveMarker(base)
       localStorage.setItem(KEY, stateJson(S))
+      saved = true
       localStorage.setItem(WID_OWNER_KEY, seenOwner || '')
       const wid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
       localStorage.setItem(WID_KEY, wid)
@@ -751,10 +758,10 @@ export const useStore = create((set, get) => {
       toldNoRoom = false
       if (storeLag) { storeLag = false; saveMarker(base) }   // the saved copy is this one again
     } catch (e) {
-      saved = false
+      if (finishId && !saved) return false
       storeLag = true
       try { localStorage.removeItem(SYNC_KEY) } catch { /* nothing to take back */ }
-      if (!toldNoRoom) {
+      if (!saved && !toldNoRoom) {
         toldNoRoom = true
         import('./useUI.js')
           .then(({ useUI }) => useUI.getState().toast(t('This device is out of storage: the change is not saved on it. Signed in, it still goes to the server.')))
@@ -1619,14 +1626,15 @@ export const useStore = create((set, get) => {
     saveNow() {
       return MOBILE ? nativePersist(true) : Promise.resolve()
     },
-    update(mut, push = true) {
+    update(mut, push = true, validate, finishId) {
       const prev = get().S
       // Under test, every change proves it left the previous state as it was: the draft shares
       // whatever the producer did not touch, so a write into one of those would change history.
       const prevJson = import.meta.env?.MODE === 'test' ? JSON.stringify(prev) : null
       const draft = draftOf(prev)
-      mut(draft.S)
+      const result = mut(draft.S)
       const S = draft.done()
+      if (validate && !validate(S, prev, result)) return false
       // The stamps below write the change's records into these two maps in place (stampDeletions,
       // stampEdits); a draft that never touched them still shares them with the previous state.
       for (const k of ['deleted', 'edited']) if (S[k] && typeof S[k] === 'object' && S[k] === prev[k]) S[k] = clone(S[k])
@@ -1634,13 +1642,16 @@ export const useStore = create((set, get) => {
       // step with its profile, whichever side this change (or a sync before it) touched.
       const now = Math.max(Date.now(), highestStamp(prev) + 1)
       syncGymInventory(S, prev, now)
+      if (S.active && prev.active && S.active.id === prev.active.id && S.activeEquipId === prev.activeEquipId &&
+          (S.active.mass !== prev.active.mass || [...INV_KEYS, 'barWeights', 'loadKind'].some(k =>
+            S[k] !== prev[k] && JSON.stringify(S[k]) !== JSON.stringify(prev[k])))) reRoundOpenSets(S)
       // What the change removed, and which routines, workouts, settings and plan days it touched,
       // each with one time that comes after every stamp the copy already carries: a conflict then
       // keeps a removal and the edit made last, even from a device whose clock runs behind
       // (lib/sync-merge.js stampChange).
       S._ts = stampChange(prev, S, now)
       if (prevJson !== null && JSON.stringify(prev) !== prevJson) throw new Error('update(): the previous state was changed in place')
-      persist(S, push)
+      if (persist(S, push, true, finishId) === false) return false
       // A photo or video added to a workout is a change worth the day's backup too: the one
       // finishing wrote went before the finish screen's pictures (autoBackupNow). Not a removal,
       // nor a workout deleted: the day's copy then still holds what was taken off, as a backup should.
@@ -1648,6 +1659,7 @@ export const useStore = create((set, get) => {
         clearTimeout(backupTm)
         backupTm = setTimeout(() => { backupTm = null; get().autoBackupNow() }, AUTO_BACKUP_SOON_MS)
       }
+      return true
     },
     // An edit of a saved workout (lib/session-edit.js) is saved or dropped like any other change:
     // the store's own sync takes it to the server, and a conflict on the way is settled by

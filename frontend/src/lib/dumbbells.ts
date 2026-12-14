@@ -85,7 +85,7 @@ const LEG_BP: Set<string | null | undefined> = new Set(['upper legs', 'lower leg
 export const isOneArm = (cfg: ExerciseCfg | null | undefined): boolean => {
   const ex = exOf(cfg?.id)
   const n = ex?.n || ''
-  return (!!cfg?.side && !LEG_BP.has(ex?.bp)) || ONE_ARM.test(n) || GOBLET.test(n)
+  return (!!cfg?.side && !LEG_BP.has(ex?.bp)) || (ex?.singleBell ?? (ONE_ARM.test(n) || GOBLET.test(n)))
 }
 /** Whether this is a goblet lift: one bell held at the chest in both hands. */
 export const isGoblet = (cfg: ExerciseCfg | null | undefined): boolean => GOBLET.test(exOf(cfg?.id)?.n || '')
@@ -197,9 +197,10 @@ export const presetWeights = (unit: string | undefined): number[] => {
   for (let w = p.from; w <= p.to + 1e-9; w += p.step) out.push(tidy(w))
   return out
 }
-/** Sorted, de-duplicated, positive weights out of anything list-shaped. */
-export const cleanWeights = (list: unknown): number[] => [...new Set((Array.isArray(list) ? list : [])
-  .map(Number).filter(w => Number.isFinite(w) && w > 0 && w < 10000).map(tidy))].sort((a, b) => a - b)
+/** Blank or malformed inputs must never turn into a zero-help pin. */
+const numeric = (w: unknown) => typeof w === 'number' || (typeof w === 'string' && w.trim() !== '')
+export const cleanWeights = (list: unknown, zero = false): number[] => [...new Set((Array.isArray(list) ? list : [])
+  .filter(numeric).map(Number).filter(w => (tidy(w) > 0 || (zero && w === 0)) && w < 10000).map(tidy))].sort((a, b) => a - b)
 
 /** The dumbbells this profile owns for its unit, lightest first; [] when it has not said. */
 export const dumbbellsOf = (S: DbState): number[] => cleanWeights(S?.dumbbells?.[unitOf(S)]?.weights)
@@ -234,9 +235,8 @@ export const withNoDumbbells = (S: DbState, on: unknown, now: Millis = Date.now(
  */
 export function ownedWeightsFor(S: DbState, cfg: ExerciseCfg | null | undefined): number[] | null {
   const bw = cfg?.bodyweight != null ? !!cfg.bodyweight : isBodyweightEq(cfg?.id)
-  if (bw) return null
-  // An assistance machine's stack is help, not load, and its progression runs the other way.
-  const stack = isAssisted({ ...(cfg || {}) }) ? [] : stackOf(S, cfg?.id)
+  if (bw && !isAssisted(cfg)) return null
+  const stack = stackOf(S, cfg?.id)
   if (stack.length) return stack
   const ex = exOf(cfg?.id)
   if (ex?.eq !== 'dumbbell') return null
@@ -255,11 +255,11 @@ export function ownedKindFor(S: DbState, cfg: ExerciseCfg | null | undefined): '
 
 /** Equipment with a pin-selected stack of its own. Your own exercises can have one too. */
 export const STACK_EQ: Set<string | undefined> = new Set(['leverage machine', 'cable', 'sled machine'])
-/** Whether the exercise (object or id) gets the stack editor: a machine or cable, not assistance. */
+/** Whether the exercise (object or id) gets the stack editor: a machine, assistance stack or cable. */
 export function canHaveStack(exOrId: ExOrId): boolean {
   const ex = typeof exOrId === 'string' ? exOf(exOrId) : exOrId
-  if (!ex || isAssisted(ex)) return false
-  return STACK_EQ.has(ex.eq) || ex.custom === true
+  if (!ex) return false
+  return isAssisted(ex) || STACK_EQ.has(ex.eq) || ex.custom === true
 }
 
 /**
@@ -270,10 +270,10 @@ export function canHaveStack(exOrId: ExOrId): boolean {
 export function stackOf(S: DbState, exId: string | undefined): number[] {
   const e = isMap(S?.stackWeights) ? S.stackWeights[exId!] : null
   if (!isMap(e)) return []
-  const ws = cleanWeights(e.weights)
+  const ws = cleanWeights(e.weights, isAssisted(exId))
   const from = e.unit === 'lb' ? 'lb' : 'kg', to = unitOf(S)
   if (from === to) return ws
-  return cleanWeights(ws.map(w => Math.round((to === 'lb' ? w / LB_KG : w * LB_KG) * 10) / 10))
+  return cleanWeights(ws.map(w => Math.round((to === 'lb' ? w / LB_KG : w * LB_KG) * 10) / 10), isAssisted(exId))
 }
 const LB_KG = 0.45359237
 
@@ -282,28 +282,31 @@ const LB_KG = 0.45359237
  * empty list is "no stack" again, kept as a stamped entry so the clear wins a sync too.
  */
 export function withStack(S: DbState, exId: string, weights: unknown, now: Millis = Date.now()): NonNullable<State['stackWeights']> {
-  const ws = cleanWeights(weights)
+  const ws = cleanWeights(weights, isAssisted(exId))
   return { ...(isMap(S?.stackWeights) ? S.stackWeights : {}), [exId]: ws.length ? { unit: unitOf(S), weights: ws, _ts: now } : { _ts: now } }
 }
 
-/** An even stack for the quick fill: `count` weights from `first` (or `step` when 0) up by `step`. */
-export function stackFromStep(first: unknown, step: unknown, count: unknown): number[] {
-  const a = Number(first) || 0, d = Number(step) || 0, n = Math.min(100, Math.max(0, Math.floor(Number(count) || 0)))
-  if (!(d > 0)) return []
-  const out: number[] = []
-  for (let i = 0; i < n; i++) out.push(tidy((a > 0 ? a : d) + d * i))
-  return cleanWeights(out)
+// Only an explicitly entered zero on an assistance stack is a real pin.
+function stackStart(first: unknown, step: number, zero: boolean) {
+  const value = Number(first ?? 0)
+  return value === 0 && !(zero && numeric(first)) ? step : value
+}
+
+/** An even stack for the quick fill: `count` weights up by `step`. */
+export function stackFromStep(first: unknown, step: unknown, count: unknown, zero = false): number[] {
+  const d = Number(step), start = stackStart(first, d, zero), n = Math.min(100, Math.max(0, Math.floor(Number(count) || 0)))
+  if (!(d > 0) || !(start >= 0)) return []
+  return cleanWeights(Array.from({ length: n }, (_, i) => start + d * i), zero)
 }
 
 /**
- * How many weights an even run from `first` (or `step` when 0) by `step` takes to reach `top` (#1163):
+ * How many weights an even run by `step` takes to reach `top` (#1163):
  * reading a stack's lightest plate, its heaviest and the gap is easier than counting its plates.
  * 0 when the numbers cannot make a run; a top that falls between two plates stops below it.
  */
-export function stackCountTo(first: unknown, step: unknown, top: unknown): number {
-  const a = Number(first) || 0, d = Number(step) || 0, z = Number(top) || 0
-  const start = a > 0 ? a : d
-  if (!(d > 0) || !(z >= start)) return 0
+export function stackCountTo(first: unknown, step: unknown, top: unknown, zero = false): number {
+  const d = Number(step), start = stackStart(first, d, zero), z = Number(top)
+  if (!(d > 0) || !(z >= start) || !(start >= 0)) return 0
   return Math.min(100, Math.floor((z - start) / d + 1e-6) + 1)
 }
 
@@ -314,13 +317,13 @@ export function stackCountTo(first: unknown, step: unknown, top: unknown): numbe
  * and only a comma with a space after it, a line break, a semicolon or a space separates. Units
  * typed along ("20 kg") are ignored. Returns the clean list: sorted, no duplicates, nothing <= 0.
  */
-export function parseWeightList(text: unknown, decimalComma: boolean = false): number[] {
+export function parseWeightList(text: unknown, decimalComma: boolean = false, zero = false): number[] {
   let s = String(text || '').replace(/(kg|lbs?)\b/gi, ' ').replace(/[،，、；]/g, ' ')
   s = decimalComma ? s.replace(/,(?=\s|$)/g, ' ') : s.replace(/,/g, ' ')
   return cleanWeights(s.split(/[\s;]+/).filter(Boolean).map(tok => {
     const n = tok.replace(',', '.')
     return /^\d*\.?\d+$/.test(n) ? Number(n) : NaN
-  }))
+  }), zero)
 }
 
 const EPS = 1e-6
@@ -378,11 +381,11 @@ export function ownedAround(ideal: number, ws: number[] | null | undefined, max:
  * rows without a load stay untouched; a per-side row moves both sides.
  */
 export function rowsOnOwned(rows: SetRow[] | null | undefined, owned: number[] | null | undefined): SetRow[] | null | undefined {
-  if (!Array.isArray(owned) || !owned.length || !Array.isArray(rows)) return rows
-  const snap = (w: number | null | undefined) => (Number(w) > 0 ? ownedFloor(owned, Number(w)) : w)
+  if (!Array.isArray(owned) || !Array.isArray(rows)) return rows
+  const snap = (w: number | null | undefined) => (w == null || !owned.length ? null : ownedFloor(owned, w))
   const warm = (s: SetRow) => s?.phase === 'warmup' || (s?.phase == null && s?.warmup === true)
   return rows.map(s => {
-    if (!s || typeof s !== 'object' || s.done || warm(s)) return s
+    if (!s || typeof s !== 'object' || s.done || s.sides?.L?.done || s.sides?.R?.done || warm(s)) return s
     const sides = s.sides && typeof s.sides === 'object' && s.sides.L && s.sides.R
       ? { ...s.sides, L: { ...s.sides.L, w: snap(s.sides.L.w) }, R: { ...s.sides.R, w: snap(s.sides.R.w) } }
       : null

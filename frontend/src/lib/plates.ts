@@ -7,13 +7,13 @@
 // switch does not turn it into a 20.4 kg one — so a profile with no inventory of its own gets
 // the standard set for its unit, six pairs of each, which is a rack, not a home gym.
 //
-// Logged weights stay the total on the bar (or the added load). Everything here is display.
+// Logged weights stay the total on the bar (or the added load).
 
-import { exerciseOf as exOf } from './exercises.ts'
+import { exerciseOf as exOf, weightIncrement, defaultIncrement } from './exercises.ts'
 import { usesBar, barTypeWeight } from './bar.ts'
-import { isBw } from './history.ts'
-import { weightIncrement } from './progression.ts'
-import { ownedWeightsFor, ownedFloor } from './dumbbells.ts'
+import { isBw, modeOf } from './history/modes.ts'
+import { helps, massAt, resistanceOf, validLoad } from './work-evidence.ts'
+import { ownedWeightsFor, ownedFloor, ownedDown, ownedUp } from './dumbbells.ts'
 import type { Millis, State, WeightUnit } from '../types/model.ts'
 import type { DropGrid, ExerciseCfg } from '../types/training.ts'
 import type { ExOrId, LoadKind, PlateInventory, PlateStack, RowLoad } from '../types/library.ts'
@@ -307,4 +307,106 @@ export function dropGrid(S: PlateState, cfg: ExerciseCfg | null | undefined): Dr
     }
   }
   return weightIncrement(cfg, S?.unit === 'lb' ? 'lb' : 'kg')
+}
+
+// The places a step needs: one at least, three at most. A 0.25 kg step lands on .25 and .75,
+// which one place stored as .3 and .8; a 0.1 step multiplied out leaves float dust
+// (52.300000000000004) that this rounds away.
+export const stepPlaces = (step: unknown): number => {
+  const s = String(Number(step) || 0)
+  const i = s.indexOf('.')
+  return i < 0 || /e/i.test(s) ? 1 : Math.min(3, Math.max(1, s.length - i - 1))
+}
+export const roundToStep = (v: number, step: unknown): number => { const p = 10 ** stepPlaces(step); return Math.round(v * p) / p + 0 }
+// Snap to a loadable multiple of the step. Manual weight controls use this same normalization
+// so fractional increments produce the same number as automatic progression.
+export function snapWeight(v: number, step: number): number {
+  if (!(step > 0)) return Math.round(v * 10) / 10
+  return roundToStep(Math.round(v / step) * step, step)
+}
+// A tap moves by one step. Snapping to the grid keeps the number identical to what progression
+// would prescribe (61.3 → 62.5 with a 1.25 step, not 62.55) — but only when the current value
+// already sits on that grid; from 62.5 with a 5 kg step a tap gives 67.5, not 70.
+// Add `step` to a weight the way a stepper tap does: from a weight that sits on the increment's
+// grid the sum is snapped to it, from one off the grid the step is simply added. Progression
+// uses the same rule (issue #175): a sled logged as 397 lb — its own weight plus plates — with
+// a 10 lb step goes to 407, not to the grid's 410.
+export function addStep(w: number | string | null | undefined, step: number, inc: number): number {
+  const v = +w! || 0
+  // "On the grid" within a tenth (61.3 is 61.25 as one place stored it), or within a quarter of a
+  // step finer than 0.4: with a 0.1 step everything is within a tenth of the grid.
+  const onGrid = inc > 0 && Math.abs(v - Math.round(v / inc) * inc) <= Math.min(0.1, inc / 4) + 1e-9
+  const next = v + step
+  return Math.max(0, onGrid ? snapWeight(next, inc) : roundToStep(next, Math.abs(step) || inc))
+}
+export function stepWeight(value: unknown, step: number, direction: number): number {
+  const v = Number(value) || 0
+  return addStep(v, direction * step, step)
+}
+
+// Bounded sums in the same quarter units as plateStack. Only a configured inventory
+// limits entry. The standard display plates say nothing about what the gym owns.
+function plateWeights(S: PlateState, cfg: ExerciseCfg): number[] | null {
+  if (!ownsPlates(S)) return null
+  const kind = loadKindFor(S, cfg)
+  if (kind === 'none') return null
+  const base = baseWeightFor(S, cfg.id)
+  const sums = new Set([0])
+  for (const { w, n } of inventoryFor(S)) {
+    if (!isPlateSize(w) || !Number.isSafeInteger(n)) continue
+    const unit = q(w) * (kind === 'pairs' ? 2 : 1)
+    const count = kind === 'pairs' ? n : 2 * n
+    const before = [...sums]
+    for (const v of before) {
+      // Same upper bound as a physical stack. A malformed synced count must not
+      // allocate an unbounded list on the phone.
+      for (let i = 1; i <= count && v + i * unit < 10000 * Q; i++) sums.add(v + i * unit)
+    }
+  }
+  return [...sums].sort((a, b) => a - b).map(v => Math.round((base + v / Q) * 1000) / 1000)
+}
+
+/** Amounts as entered. Direction here is numerical: less help means harder. */
+export function loadChoices(S: PlateState, cfg: ExerciseCfg, mass?: number | null) {
+  const kind = resistanceOf(cfg), assisted = helps(kind)
+  if (kind === 'assisted' && mass === undefined && S) mass = massAt(S)
+  const limit = kind === 'assisted' && mass && mass > 0 ? mass : Infinity
+  const timed = modeOf(cfg) === 'time'
+  const inc = timed ? defaultIncrement(cfg.id, S?.unit) : weightIncrement(cfg, S?.unit)
+  const inventory = ownedWeightsFor(S, cfg) ?? plateWeights(S, cfg)
+  // A timed hold can be performed without the optional weight.
+  const list = inventory && timed && !assisted && inventory[0] !== 0 ? [0, ...inventory]
+    : inventory && limit !== Infinity ? inventory.filter(w => w < limit) : inventory
+  const valid = (w: unknown): w is number => validLoad(w) && w < limit && (!list || list.includes(w))
+  const step = (w: number | null | undefined, dir: number) => {
+    if (!validLoad(w)) return list ? list[0] ?? null : dir > 0 && inc < limit ? inc : 0
+    const next = list ? dir > 0 ? ownedUp(list, w) : ownedDown(list, w) : stepWeight(w, inc, dir)
+    return valid(next) ? next : valid(w) ? w : null
+  }
+  // An estimate can round either way. An earned change must take at least one
+  // available step in its direction. Ties prefer the smaller change.
+  const nearest = (ideal: number, from?: number, direction = 0): number | null => {
+    if (!Number.isFinite(ideal)) return null
+    const anchor = from ?? 0
+    if (!list) {
+      const capped = Math.min(ideal, limit)
+      const count = direction ? direction * Math.max(1, Math.ceil(Math.abs(capped - anchor) / inc - 0.5 - 1e-9)) : 0
+      let w = direction ? addStep(anchor, count * inc, inc) : Math.max(0, snapWeight(capped, inc))
+      if (w >= limit) w = stepWeight(w, inc, -1)
+      return valid(w) ? w : valid(from) ? from : null
+    }
+    let best: number | null = null
+    for (const w of list) {
+      if (direction && (w - anchor) * direction <= 0) continue
+      const diff = Math.abs(w - ideal) - Math.abs((best ?? Infinity) - ideal)
+      if (best == null || diff < -1e-9 || (Math.abs(diff) < 1e-9 && Math.abs(w - anchor) < Math.abs(best - anchor))) best = w
+    }
+    return best ?? (valid(from) ? from : direction > 0 ? list.at(-1) : list[0]) ?? null
+  }
+  const conservative = (w: number) => valid(w) ? w : assisted ? ownedUp(list, w) : ownedDown(list, w)
+  const suggested = (w: number) => conservative(w) ?? nearest(w)
+  const ramp = list ?? (limit === Infinity ? inc : (x: number) =>
+    roundToStep(Math.min(Math.ceil(limit / inc) - 1, Math.max(1, Math.ceil(x / inc - 1e-9))) * inc, inc))
+  const floor = assisted ? list ? list[0] : 0 : undefined
+  return { list, inc, ramp, floor, valid, step, nearest, conservative, suggested }
 }

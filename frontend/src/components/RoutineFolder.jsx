@@ -2,7 +2,7 @@
 // opens, one field with the folders already in use as chips to tap, and No folder.
 import { useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
-import { useUI } from '../store/useUI.js'
+import { useUI, editPlan } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
 import { cleanFolder, folderOf, foldersOf, FOLDER_MAX } from '../lib/routine-folders.js'
 import { useSheetKeyboard } from '../lib/use-sheet-keyboard.js'
@@ -10,18 +10,17 @@ import { Button, Row } from './ui.jsx'
 
 function FolderSheet({ id, close }) {
   const routines = useStore(s => s.S.routines)
-  const update = useStore(s => s.update)
   const r = routines.find(x => x.id === id)
   const [name, setName] = useState(folderOf(r))
   const inputRef = useRef(null)
   const onFocus = useSheetKeyboard(inputRef)
   const save = v => {
     const f = cleanFolder(v)
-    update(s => {
+    if (!editPlan(s => {
       const x = s.routines.find(y => y.id === id)
-      if (!x) return
+      if (!x) return false
       if (f) x.folder = f; else delete x.folder
-    })
+    })) return
     close()
   }
   const used = foldersOf(routines)

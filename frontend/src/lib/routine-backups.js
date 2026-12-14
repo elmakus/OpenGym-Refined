@@ -4,6 +4,7 @@
 // workout's swap sheet shows them first ("Your backups"), and the exercise's ⋯ menu offers each in
 // one tap (#649). Nothing else reads it, and a routine entry without it is exactly what it was.
 
+import { freeSwapConfig } from './swap-plan.ts'
 import { replaceSlotExercise } from './routines.ts'
 
 export const MAX_BACKUPS = 5
@@ -74,14 +75,15 @@ function slotPlanOf(slot) {
  * replaces goes to the front of the backups, so the machine coming free is one tap back too.
  * Only today's session sees this: the routine keeps its exercise and its list.
  */
-export function backupSlotConfig(slot, backupId, S, rid, known) {
+export function backupSlotConfig(slot, backupId, S, rid, known, live = false) {
   const old = slot || {}
   const own = ownBackupConfig(old, backupId)
   // A backup with its own plan (#978) opens at that plan, in the slot's superset; one without
   // takes the slot's, carried as Replace carries it.
-  const out = own
+  const out = live ? freeSwapConfig(old, backupId, S, own) : own
     ? { ...own, id: backupId, ...(old.sg ? { sg: old.sg, ...(old.sgName ? { sgName: old.sgName } : {}), ...(old.sgRest ? { sgRest: old.sgRest } : {}), ...(old.sgGap ? { sgGap: old.sgGap } : {}), ...(old.sgCircuit ? { sgCircuit: old.sgCircuit } : {}) } : {}) }
     : replaceSlotExercise(old, backupId, S, rid)
+  if (!out) return null
   // A note is a cue for the exercise it was written for (a cable setting, how the reps count), so
   // a backup without its own plan opens without the slot's: the Pallof press's "30 kg = 15 kg per
   // cable" on a side plank is wrong. It is not lost: it stays in the plan kept for swapping back.

@@ -73,16 +73,9 @@ public class RestAlertPlugin extends Plugin {
             call.reject("at must be in the future");
             return;
         }
-        RestAlert.setAccentColor((int) number(call, "accent", 0xFFA3E635L), (int) number(call, "ink", 0xFF0C0E12L));
+        RestAlert.setAccentColor((int) number(call, "accent", 0xFFA3E635L));
         // Settings → Light up the screen at rest end (#1475): on for a page that does not send it.
         RestAlert.setLightScreen(ctx.getApplicationContext(), !Boolean.FALSE.equals(call.getBoolean("lightScreen", Boolean.TRUE)));
-        RestAlert.setLabels(
-                call.getString("pause", "Pause"),
-                call.getString("resume", "Resume"),
-                call.getString("minus", "\u2212 15s"),
-                call.getString("plus", "+ 15s"),
-                call.getString("skip", "Skip")
-        );
         RestAlert.schedule(
                 ctx.getApplicationContext(),
                 at,
@@ -249,14 +242,12 @@ public class RestAlertPlugin extends Plugin {
     @PluginMethod
     public void setAccent(PluginCall call) {
         int color = (int) number(call, "accent", 0xFFA3E635L);
-        int ink = (int) number(call, "ink", 0xFF0C0E12L);
-        RestAlert.setAccentColor(color, ink);
+        RestAlert.setAccentColor(color);
         Context ctx = getContext();
         if (ctx != null) {
             Intent i = new Intent(ctx, RestTimerService.class);
             i.setAction(RestAlert.ACTION_ACCENT);
             i.putExtra("accent", color);
-            i.putExtra("ink", ink);
             try { ctx.startService(i); } catch (Exception ignored) { /* no rest running */ }
         }
         call.resolve();

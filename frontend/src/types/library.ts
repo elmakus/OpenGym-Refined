@@ -69,6 +69,8 @@ export interface Exercise {
   /** Measured over a distance. */
   ds?: boolean
   assisted?: boolean
+  fullBody?: boolean
+  singleBell?: boolean
   /** Steps of its own (a custom exercise, an older plan file), when no pack has any. */
   st?: string[]
   /** A description of its own (lib/i18n-core.ts descFor). */

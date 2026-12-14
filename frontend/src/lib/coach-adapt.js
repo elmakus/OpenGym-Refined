@@ -19,7 +19,7 @@ import { supersetUnits, modeOf, barFloor, liveReramp, defaultConfig, setsFromRow
 import { insertionIndexAfterCurrentUnit } from './supersetFlow.js'
 import { buildSessionEntry, plannedConfigOf, builtOutOfProgression } from './session-start.js'
 import { swapActiveExercise } from './active-exercise-swap.js'
-import { dropGrid } from './plates.ts'
+import { dropGrid, loadChoices } from './plates.ts'
 import { snapDown } from './warmup-snap.js'
 import { exView, inEntryUnit } from './ex-unit.js'
 import { isAssisted, isBodyweightEq, isCardio, isHold, isDistanceEx, EXIDX } from './exercises.ts'
@@ -186,7 +186,7 @@ const HANDLERS = {
           : { ...row, w: move(row.w) }
       }
       // The open warm-ups follow the new work weight.
-      if (modeOf(cfg) === 'reps') e.sets = liveReramp(e.sets, grid, floor, isAssisted(cfg))
+      if (modeOf(cfg) === 'reps') e.sets = liveReramp(e.sets, loadChoices(V, cfg).ramp, floor, isAssisted(cfg))
     })
   },
   add(s, entry, c) {

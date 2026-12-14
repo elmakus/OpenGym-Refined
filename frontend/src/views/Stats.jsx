@@ -6,10 +6,10 @@ import { countedS } from '../lib/counted-log.js'
 import { dayPhotosOf, serverTakesDayPhotos } from '../lib/day-photos.js'
 import { EXIDX, matchExercise, betterWeight, isAssisted } from '../lib/exercises.ts'
 import { lastBW, setLabel, modeOf, effortOf, entriesForExercise, metricEntriesForExercise, metricModeForEntry, bestWeightForEntry, completedRepsOf, workoutDay, workoutAt, lifetimeVolume } from '../lib/history.ts'
-import { fmtNum, fmtDate, fmtVol, fmtDur, todayISO, isoOf, weekKey, weekStartOf, exerciseNameText } from '../lib/format.ts'
+import { fmtNum, fmtDate, fmtDateRange, fmtVol, fmtDur, todayISO, isoOf, weekKey, weekStartOf, exerciseNameText } from '../lib/format.ts'
 import { entryTimes, exerciseTimeRows } from '../lib/exercise-time.js'
 import { speedUnitOf, speedLabel, toSpeed } from '../lib/speed.js'
-import { t, tn, exerciseNameFor, exerciseNameClass, getLang } from '../lib/i18n.js'
+import { t, tn, dateLocale, exerciseNameFor, exerciseNameClass, getLang } from '../lib/i18n.js'
 import { Arranged, CustomizeLink } from '../components/PageLayout.jsx'
 import { arrange, groupHidden, linkShown, sortSections } from '../lib/page-layout.js'
 import { nameIn } from '../lib/a11y-name.js'
@@ -35,8 +35,10 @@ import { muscleTargetsSheet } from '../components/WeeklySets.jsx'
 import { TARGET_MUSCLES, targetOf, statusOf } from '../lib/muscle-targets.js'
 import { BarRow, StackBar, ChartLegend } from '../components/StatBars.jsx'
 import { StrengthLevelsCard } from '../components/StrengthLevel.jsx'
+import { strengthTrends, trendDirection } from '../lib/strength-trends.ts'
 import { strengthLevels } from '../lib/strength-level.js'
 import BodyMap, { BodyMapLegend } from '../components/BodyMap.jsx'
+import { materialize } from '../lib/exercise-groups.ts'
 import { loadOfWeeklyPlan, loadOfWorkouts, muscleBalanceWindow, rankOf, MUSCLES, MUSCLE_NAME, musclesOf } from '../lib/muscles.ts'
 import { fatigueOf, strengthOf, STRENGTH_FLOOR, LB_TO_KG } from '../lib/recovery.ts'
 import { strengthExerciseRowsForMuscle } from '../lib/strength-exercises.js'
@@ -208,6 +210,8 @@ const SET_STATUS = { below: () => t('room for more'), in: () => t('in range'), a
    (a week, or the weekly average of a longer window), Planned the sets your plan programs in a
    week. This week's plan rides along on the Completed bars as a tick, so the old "11/11 · 100%"
    is still there to read. Fatigue and Strength stay one tap away in the same card. */
+const plannedLoad = S => loadOfWeeklyPlan({ ...S, routines: (S.routines || []).map(r => materialize(S, r)) })
+
 function MusclesCard({ S, planFocus = false }) {
   const nav = useNavigate()
   const [view, setView] = useState('sets')
@@ -258,7 +262,7 @@ function MusclesCard({ S, planFocus = false }) {
   const rated = inWin.some(w => w.entries.some(e => e.sets.some(s => s.done && isHardSet(s))))
   const on = !planned && !weekly && hard && rated
   const done = loadOfWorkouts(inWin, on ? isHardSet : null)
-  const plan = loadOfWeeklyPlan(S)
+  const plan = plannedLoad(S)
   const hasPlan = Object.values(plan).some(v => v > 0)
   const weeks = weekly ? 1 : weeksIn(win, inWin, now)
   const tickOn = !planned && weekly && weekOffset === 0 && hasPlan
@@ -589,6 +593,41 @@ export function StatsIndex({ sections }) {
   return <nav className="stats-index" aria-label={t('Stats')}>
     <Segmented className="stats-index-seg" value={sections.some(x => x.value === cur) ? cur : first} onChange={v => go(v)} options={sections} />
   </nav>
+}
+
+function StrengthTrends({ S }) {
+  const update = useStore(s => s.update)
+  const today = isoOf(new Date(useNow(S)))
+  const months = Number.isInteger(S.trendMonths) && S.trendMonths >= 0 && S.trendMonths <= 24 ? S.trendMonths : 3
+  const groups = useMemo(() => strengthTrends(S, months, today), [S, months, today])
+  const month = new Intl.NumberFormat(dateLocale(), { style: 'unit', unit: 'month', unitDisplay: 'long' })
+  const options = Array.from({ length: 24 }, (_, i) => ({ value: i + 1, label: month.format(i + 1) }))
+  options.push({ value: 0, label: t('All time') })
+  const percent = new Intl.NumberFormat(dateLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' })
+  const labels = { rising: t('Rising'), falling: t('Falling'), stable: t('Stable') }
+  const result = change => labels[trendDirection(change)] + ' ' + isoRun(percent.format(change) + '%')
+  return <div className="card" data-strength-trends>
+    <h2>{t('Strength trends')}</h2>
+    <div className="sect-b">
+      <SelectRow title={t('Period')} value={months} options={options} onChange={value => update(s => { s.trendMonths = value })} />
+    </div>
+    <p className="small dim">{t('Compares early and recent sets. Each exercise needs four valid workouts. Each muscle needs two exercises with trends.')}</p>
+    {!groups.length && <div className="muted small">{t('No data')}</div>}
+    {groups.map(({ muscle, change, exercises }) => <details key={muscle || 'other'}>
+      <summary style={{ paddingBlock: 12, cursor: 'pointer' }}>
+        <b>{muscle ? t(MUSCLE_NAME[muscle]) : t('Other')}</b>
+        {muscle && <span className="small dim"> · {change != null ? result(change) : t('Not enough data')}</span>}
+      </summary>
+      <div className="sect-b">{exercises.map(e => {
+        const ex = EXIDX[e.id]
+        const dates = fmtDateRange(e.points[0]?.d, e.points.at(-1)?.d)
+        return <Row key={e.id} title={ex ? exerciseNameText(ex) : e.id}
+          subtitle={<>{[ex?.eq && t(ex.eq), t('{0} of {1} workouts valid', e.points.length, e.observed), dates].filter(Boolean).join(' · ')}
+            <br />{e.change != null ? result(e.change) : e.points.length ? t('Not enough data') : t('No comparable set with known resistance.')}</>}
+          accessory="chevron" onClick={() => exerciseHistorySheet(e.id)} />
+      })}</div>
+    </details>)}
+  </div>
 }
 
 export default function Stats() {
@@ -1050,7 +1089,8 @@ export default function Stats() {
         })}</div>
       </> : <div className="muted small">{t('Finish your first workout and your progress curves will show up here.')}</div>}
     </div> },
-      { id: 'muscles', node: (workouts.length > 0 || Object.keys(loadOfWeeklyPlan(S)).length > 0) && <MusclesCard S={S} planFocus={planFocus} /> },
+      { id: 'trends', node: <StrengthTrends S={logS} /> },
+      { id: 'muscles', node: (workouts.length > 0 || Object.keys(plannedLoad(S)).length > 0) && <MusclesCard S={S} planFocus={planFocus} /> },
       // Beginner to Elite for the main lifts (lib/strength-level.js); hidden without a weigh-in.
       { id: 'strength', node: workouts.length > 0 && on('strength') && strengthLevels(S).length > 0 && <StrengthLevelsCard S={S} /> },
       { id: 'time', node: !effortOn && timeCard && <ExerciseTimeCard S={S} /> },

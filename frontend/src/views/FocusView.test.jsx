@@ -153,10 +153,14 @@ describe('Focus workout view', () => {
     expect(container.querySelector('.noprog')).toBeNull()
   })
 
-  // Discord: "In Focus mode, how do I add an extra set?" The ⋯ menu has it now, with the warm-up,
-  // like the Cards layout's buttons; the new set is the one on screen when the others are done.
-  it('adds a set and a warm-up set from the exercise menu', () => {
+  it('offers additional sets and warm-ups only when editing a saved workout', () => {
     mount({ id: SQUAT, target: { sets: 2, reps: 5, weight: 95 }, sets: [{ w: 95, r: 5, done: true }, { w: 95, r: 5, done: true }] })
+    expect(openMenu().textContent).not.toMatch(/Add set|Add warm-up set|Remove exercise|Exercise settings/)
+    act(() => sheetRoot.unmount()); sheetContainer.remove(); sheetRoot = sheetContainer = null
+    act(() => {
+      useUI.setState({ sheets: [] })
+      useStore.getState().update(s => { s.active.editingWorkoutId = 'saved' })
+    })
     const pick = label => {
       const item = [...openMenu().querySelectorAll('.menu-item')].find(el => el.querySelector('.tt')?.textContent === label)
       expect(item, label).toBeTruthy()
@@ -199,7 +203,7 @@ describe('Focus workout view', () => {
     expect(useStore.getState().S.active.entries[0].sets[0].clusters[0].restSec).toBe(7)
   })
 
-  it('renders an empty state with Add set when an exercise has zero sets', () => {
+  it('shows an empty state and allows adding a missing set only in the history editor', () => {
     mount({ id: SQUAT, target: { sets: 1, reps: 5, weight: 95 }, sets: [] })
     expect(container.querySelector('[data-testid="focus-view"]')).toBeTruthy()
     expect(container.querySelector('[data-testid="focus-set"]')).toBeNull()
@@ -207,6 +211,8 @@ describe('Focus workout view', () => {
     expect(container.querySelector('.focus-pager')).toBeNull()
     expect(container.textContent).toContain('0 sets')
 
+    expect(container.textContent).not.toContain('Add set')
+    act(() => useStore.getState().update(s => { s.active.editingWorkoutId = 'saved' }))
     const add = [...container.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add set')
     expect(add).toBeTruthy()
     act(() => add.click())

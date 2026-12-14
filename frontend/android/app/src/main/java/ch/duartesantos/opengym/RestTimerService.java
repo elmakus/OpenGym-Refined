@@ -29,13 +29,7 @@ public class RestTimerService extends Service {
     private long pausedLeft;
     private boolean paused;
     private boolean running;
-    private String pauseLabel = "Pause";
-    private String resumeLabel = "Resume";
-    private String minusLabel = "\u2212 15s";
-    private String plusLabel = "+ 15s";
-    private String skipLabel = "Skip";
     private int accent = 0xFFA3E635;
-    private int ink = 0xFF0C0E12;
     private PowerManager.WakeLock cpu;
     private PowerManager power;
     private BroadcastReceiver screenOn;
@@ -105,8 +99,7 @@ public class RestTimerService extends Service {
                 return START_NOT_STICKY;
             }
             accent = intent.getIntExtra("accent", accent);
-            ink = intent.getIntExtra("ink", ink);
-            RestAlert.setAccentColor(accent, ink);
+            RestAlert.setAccentColor(accent);
             show();
             return START_NOT_STICKY;
         }
@@ -150,13 +143,7 @@ public class RestTimerService extends Service {
         paused = false;
         running = true;
         holdCpuUntilEnd();
-        pauseLabel = text(intent, "pause", pauseLabel);
-        resumeLabel = text(intent, "resume", resumeLabel);
-        minusLabel = text(intent, "minus", minusLabel);
-        plusLabel = text(intent, "plus", plusLabel);
-        skipLabel = text(intent, "skip", skipLabel);
         if (intent != null && intent.hasExtra("accent")) accent = intent.getIntExtra("accent", accent);
-        if (intent != null && intent.hasExtra("ink")) ink = intent.getIntExtra("ink", ink);
         handler.removeCallbacks(tick);
         // A foreground service must post its card now, whether or not the screen is on, and before
         // the first tick: one that finds the end already past stops without showing it.
@@ -321,10 +308,10 @@ public class RestTimerService extends Service {
             // the rest card with the set after it on top.
             boolean card = WorkoutNotification.active(this);
             Notification n = card && Build.VERSION.SDK_INT >= 36
-                    ? WorkoutNotification.rest(this, left, totalMs, paused, pauseLabel, resumeLabel, plusLabel, skipLabel)
+                    ? WorkoutNotification.rest(this, left, totalMs, paused)
                     : null;
             if (n == null) n = RestAlert.countdownNotification(
-                    this, left, totalMs, paused, pauseLabel, resumeLabel, minusLabel, plusLabel, skipLabel, accent, ink,
+                    this, left, totalMs, paused, accent,
                     card ? WorkoutNotification.upNext(this) : null);
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(RestAlert.COUNTDOWN_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
@@ -334,12 +321,6 @@ public class RestTimerService extends Service {
         } catch (Exception e) {
             stopSelf();
         }
-    }
-
-    private static String text(Intent intent, String key, String fallback) {
-        if (intent == null) return fallback;
-        String v = intent.getStringExtra(key);
-        return v == null || v.isEmpty() ? fallback : v;
     }
 
     @SuppressWarnings("deprecation")

@@ -17,7 +17,7 @@ import { pickFrom, pickerOptions } from './stats-pick.test-util.js'
 const mocks = vi.hoisted(() => ({ S: null, nav: vi.fn(), charts: [], maps: [], history: vi.fn() }))
 vi.mock('../store/useStore.js', async importOriginal => {
   const actual = await importOriginal()
-  const useStore = selector => selector({ S: mocks.S })
+  const useStore = selector => selector({ S: mocks.S, update: fn => fn(mocks.S) })
   useStore.getState = () => ({ S: mocks.S, update: () => {} })
   return { ...actual, useStore }
 })
@@ -65,6 +65,41 @@ const rows = () => [...muscles().querySelectorAll('[data-muscle-volume]')]
 const rowOf = m => muscles().querySelector(`[data-muscle-volume="${m}"]`)
 const btn = (scope, text) => [...scope.querySelectorAll('button')].find(b => b.textContent.trim() === text)
 const click = el => act(() => el.click())
+
+it('shows independent Strength trends with all calendar periods, retained preference, original exclusions and history details', () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 2, 31, 15))
+  const workouts = [100, 100, 99.99, 99.99, 200].map((w, i) => ({
+    id: 'sample' + i, d: '2026-01-0' + (i + 1), start: new Date(2026, 0, i + 1).getTime(),
+    entries: [{ id: '0025', noProg: i === 4, sets: [{ w, r: 8, done: true }] }],
+  }))
+  const S = small({ workouts })
+  const before = clone(S)
+  mount(S)
+  const trends = () => card('#stats-lifts [data-strength-trends]')
+  expect(trends()).toBeTruthy()
+  expect(trends().textContent).toContain('3 months')
+  expect(trends().textContent).toContain('4 of 5')
+  expect(trends().textContent).toContain('barbell')
+  expect(trends().textContent).toContain('Stable')
+  expect(trends().textContent).toContain('0.0%')
+  expect(trends().textContent).not.toContain('-0.0%')
+  expect(trends().textContent).toMatch(/Jan/)
+  click(trends().querySelector('details button'))
+  expect(mocks.history).toHaveBeenCalledWith('0025')
+  mount(small({ workouts: [workouts[4]] }))
+  expect(trends().textContent).toContain('No comparable set with known resistance.')
+  mount(S)
+  expect(pickerOptions(trends(), 'Period')).toEqual([...Array.from({ length: 24 }, (_, i) => i ? (i + 1) + ' months' : '1 month'), 'All time'])
+  pickFrom(trends(), 'Period', '1 month')
+  expect(S).toEqual({ ...before, trendMonths: 1 })
+  mount({ ...S })
+  expect(trends().textContent).toContain('No data')
+  pickFrom(trends(), 'Period', 'All time')
+  expect(mocks.S.trendMonths).toBe(0)
+  mount({ ...mocks.S })
+  expect(trends().textContent).toContain('4 of 5')
+})
 
 describe('Stats redesign: Overview', () => {
   it('shows the streak once, folds Challenges, lists three recent workouts and History has the rest', () => {

@@ -3,13 +3,70 @@
 // a row into a warm-up and back.
 import { isWarmupRow, isDropSet, isRestPauseSet, hasCompletedWork, makeSideSet, isSideSet, syncSideAggregate } from '../workout-model.ts'
 import { isAssisted } from '../exercises.ts'
-import { ownedFloor } from '../dumbbells.ts'
-import { isRungRow, rungWeight } from '../warmup-snap.js'
+import { isRungRow, rungWeight, assistanceRung, snapDown } from '../warmup-snap.js'
 import { inclineFrom, levelFrom } from '../incline.js'
 import { isPerSide } from './modes.ts'
 import type { SetRow } from '../../types/model.ts'
 import type { ExerciseCfg, MaybeRow } from '../../types/training.ts'
 import type { WarmupStep } from '../../types/history.ts'
+
+// Close half the gap. More help is easier, so start at twice the working
+// assistance and round up. An edited warm-up cannot force a harder next rung.
+function nextRung(from: number, to: number, step: WarmupStep, floor: number, assisted: boolean): number {
+  if (assisted) {
+    const top = from > 0 ? from : 2 * to
+    return assistanceRung(to === 0 ? 0 : Math.max(to, (top + to) / 2), to, step)
+  }
+  if (!(to > 0)) return 0
+  return from >= to ? to : Math.min(to, Math.max(0, floor, snapDown((from + to) / 2, step)))
+}
+
+/**
+ * Recompute the warm-up block so it ramps toward the weight the work rows ACTUALLY carry.
+ *
+ * buildSets prepends the warm-ups before a prescription is applied, and applyPrescription
+ * deliberately rewrites work rows only — so without this the ramp still aims at last
+ * session's weight. On a deload that put the last warm-up above every work set, which is
+ * the exact opposite of what a warm-up is for.
+ *
+ * A warm-up already logged keeps its weight and becomes what the next one ramps from: it
+ * happened, and rewriting performed work is data loss. Entries with nothing to ramp toward
+ * — cardio, bodyweight, an unloaded hold — are returned untouched. `floor` is the lift's bar
+ * (barFloor): no open warm-up is ramped under it.
+ */
+// `keep` says which rows stay as they are: a logged one always (rewriting performed work is data
+// loss), and during a workout a rung you typed yourself too (liveReramp below).
+export function rerampWarmups(rows: SetRow[], step: WarmupStep | null = 2.5, floor: number = 0, assisted: boolean = false, keep: (row: SetRow) => unknown = row => row.done): SetRow[] {
+  const firstWork = rows.findIndex(x => !isWarmupRow(x))
+  if (firstWork <= 0) return rows
+  const target = rows[firstWork]!.w
+  if (target == null || (step != null && !assisted && !(target > 0))) return rows
+  const out = rows.slice()
+  let from = 0
+  for (let i = 0; i < firstWork; i++) {
+    if (keep(out[i]!)) { from = out[i]!.w || 0; continue }
+    // A rung of a generated or saved block (lib/warmup-ramp.js) keeps its own share of the work
+    // weight instead of halving the gap: 60% stays 60% of whatever the work set now weighs.
+    const w = step == null ? null : isRungRow(out[i])
+      ? rungWeight(out[i], target, step, floor, assisted)
+      : nextRung(from, target, step, floor, assisted)
+    // A per-side warm-up ramps the same bar for both limbs: set each side's weight and resync
+    // the aggregate, so the L/R rows and the row's own `w` agree. A straight row sets `w` alone.
+    out[i] = isSideSet(out[i])
+      ? syncSideAggregate({ ...out[i], sides: { L: { ...out[i]!.sides!.L, w }, R: { ...out[i]!.sides!.R, w } } })
+      : { ...out[i], w }
+    from = w ?? 0
+  }
+  return out
+}
+
+/**
+ * The open warm-ups re-aimed at the work weight after it changed mid-workout (#156): bump the first
+ * work set from 100 to 110 and the rungs you have not done yet follow it. A warm-up already
+ * logged, or one you set yourself, stays exactly as it is.
+ */
+export const liveReramp = (rows: SetRow[], step: WarmupStep | null, floor: number = 0, assisted: boolean = false): SetRow[] =>
+  rerampWarmups(rows, step, floor, assisted, row => row.done || hasCompletedWork(row) || row.edited === true)
 
 /**
  * Insert a warm-up row at the end of the warm-up block, ramping toward the working weight.
@@ -25,97 +82,12 @@ import type { WarmupStep } from '../../types/history.ts'
  * `at` is 0, and reading `rows[-1]` used to fall through to the *last* row — the heaviest
  * work set — so "add warm-up set" handed you a full-weight set to correct by hand.
  */
-/**
- * Recompute the warm-up block so it ramps toward the weight the work rows ACTUALLY carry.
- *
- * buildSets prepends the warm-ups before a prescription is applied, and applyPrescription
- * deliberately rewrites work rows only — so without this the ramp still aims at last
- * session's weight. On a deload that put the last warm-up above every work set, which is
- * the exact opposite of what a warm-up is for.
- *
- * A warm-up already logged keeps its weight and becomes what the next one ramps from: it
- * happened, and rewriting performed work is data loss. Entries with nothing to ramp toward
- * — cardio, bodyweight, an unloaded hold — are returned untouched. `floor` is the lift's bar
- * (barFloor): no open warm-up is ramped under it.
- */
-// A warm-up rung rounded down to something loadable: the step's grid, or — when `step` is the
-// list of dumbbells the profile owns (lib/dumbbells.js ownedWeightsFor, issue #376) — the
-// heaviest bell at or under it.
-// A function is the gym's own plates (plates.js dropGrid), the heaviest load at or under `x`.
-// 1e-9 and the rounding: with a 0.1 step, 52.3 / 0.1 is 522.999… and 3 × 0.1 is 0.30000000000000004.
-const rungDown = (x: number, step: WarmupStep): number => (typeof step === 'function' ? step(x) : Array.isArray(step) ? ownedFloor(step, x) : Math.round(Math.floor(x / step + 1e-9) * step * 1000) / 1000)
-
-// An assistance machine (exercises.js isAssisted) ramps from the other side: the stack carries
-// part of your body weight, so less load is harder, and halving it made the warm-up harder than
-// the work sets. Its warm-ups give MORE help instead: the first at 1.5× the work weight, each
-// next one halving what is left down to it, rounded UP to the step (a notch more help is still a
-// warm-up). `from` is the warm-up before it, 0 for the first. The step is never a dumbbell list
-// here (ownedWeightsFor), but should one arrive the rung is kept as is rather than snapped down.
-function assistedRung(from: number, to: number, step: WarmupStep): number {
-  const top = from > 0 ? from : 2 * to
-  if (!(top > to)) return to
-  const x = to + (top - to) / 2
-  if (Array.isArray(step) || typeof step === 'function') return x
-  return Math.max(to, Math.round(Math.ceil(x / step - 1e-9) * step * 1000) / 1000)   // 1e-9: 37.5 / 2.5 must stay 15, not 16
-}
-
-// `keep` says which rows stay as they are: a logged one always (rewriting performed work is data
-// loss), and during a workout a rung you typed yourself too (liveReramp below).
-export function rerampWarmups(rows: SetRow[], step: WarmupStep = 2.5, floor: number = 0, assisted: boolean = false, keep: (row: SetRow) => unknown = row => row.done): SetRow[] {
-  const firstWork = rows.findIndex(x => !isWarmupRow(x))
-  if (firstWork <= 0) return rows
-  const target = rows[firstWork]!.w || 0
-  if (!(target > 0)) return rows
-  const out = rows.slice()
-  let from = 0
-  for (let i = 0; i < firstWork; i++) {
-    if (keep(out[i]!)) { from = out[i]!.w || 0; continue }
-    // A rung of a generated or saved block (lib/warmup-ramp.js) keeps its own share of the work
-    // weight instead of halving the gap: 60% stays 60% of whatever the work set now weighs.
-    const w = isRungRow(out[i]) && !assisted
-      ? rungWeight(out[i], target, step, floor)
-      : assisted
-      ? assistedRung(from, target, step)
-      : target > from
-        ? Math.min(target, Math.max(0, floor, rungDown(from + (target - from) / 2, step)))
-        : target
-    // A per-side warm-up ramps the same bar for both limbs: set each side's weight and resync
-    // the aggregate, so the L/R rows and the row's own `w` agree. A straight row sets `w` alone.
-    out[i] = isSideSet(out[i])
-      ? syncSideAggregate({ ...out[i], sides: { L: { ...out[i]!.sides!.L, w }, R: { ...out[i]!.sides!.R, w } } })
-      : { ...out[i], w }
-    from = w
-  }
-  return out
-}
-
-/**
- * The open warm-ups re-aimed at the work weight after it changed mid-workout (#156): bump the first
- * work set from 100 to 110 and the rungs you have not done yet follow it. A warm-up already
- * logged, or one you set yourself, stays exactly as it is.
- */
-export const liveReramp = (rows: SetRow[], step: WarmupStep, floor: number = 0, assisted: boolean = false): SetRow[] =>
-  rerampWarmups(rows, step, floor, assisted, row => row.done || hasCompletedWork(row) || row.edited === true)
-
 export function insertWarmupRow(rows: SetRow[], mode: string, target: ExerciseCfg, step: WarmupStep = 2.5, floor: number = 0): SetRow[] {
   const firstWork = rows.findIndex(x => !isWarmupRow(x))
   const at = firstWork === -1 ? rows.length : firstWork
   const prev = at > 0 ? rows[at - 1] : null            // the warm-up this one ramps from
   const work = firstWork === -1 ? null : rows[firstWork]
-  const rampTo = (to: number): number => {
-    const from = prev ? (prev.w || 0) : 0
-    // Nothing to ramp toward: bodyweight, cardio, a timed hold with no load.
-    if (!(to > 0)) return 0
-    if (isAssisted(target)) return assistedRung(from, to, step)
-    // Already at or past the work weight — which happens when a warm-up was edited by hand
-    // above it. Returning `from` here handed the next warm-up that same too-heavy number and
-    // let it propagate down the block. A warm-up is never heavier than the set it warms up for.
-    if (to <= from) return to
-    // Rounded DOWN to the step: a warm-up that lands a notch light costs nothing, one that
-    // lands a notch heavy is a set you have to strip plates off before you can use it. Never
-    // under `floor` (barFloor), and never over the work weight even when the bar is heavier.
-    return Math.min(to, Math.max(0, floor, rungDown(from + (to - from) / 2, step)))
-  }
+  const rampTo = (to: number) => nextRung(prev?.w || 0, to, step, floor, isAssisted(target))
   const warm = mode === 'cardio'
     ? {
       min: prev ? prev.min : (work ? work.min : (target.min || 20)),
@@ -137,7 +109,7 @@ export function insertWarmupRow(rows: SetRow[], mode: string, target: ExerciseCf
         done: false, phase: 'warmup', warmup: true,
       }
       : {
-        w: rampTo(work ? (work.w || 0) : (target.weight || 0)),
+        w: work?.w === null ? null : rampTo(work ? (work.w || 0) : (target.weight || 0)),
         r: work ? work.r : (prev ? prev.r : target.reps),
         done: false, phase: 'warmup', warmup: true,
       }

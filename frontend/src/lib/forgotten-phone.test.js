@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-// The phone's side of Forgotten workouts (lib/forgotten-phone.js): the card, the finish nobody
-// answered, Keep going, a gym leave from the native side and its notification's answer.
+// The phone's side of Forgotten workouts (lib/forgotten-phone.js): the card, unanswered prompts, Keep going, a gym leave from the native side and its notification's answer.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const ln = vi.hoisted(() => ({ scheduled: [], pending: [], cancelled: 0, listeners: {}, granted: true, types: null }))
@@ -51,7 +50,7 @@ function start (A = workout()) {
   const calls = { finish: [], prompts: [], closed: 0, discard: 0, used: [], deadlines: [] }
   stop = startForgotten({
     ...st,
-    finish: o => { calls.finish.push(o); st.useStore.set({ ...st.useStore.getState().S, active: null }) },
+    finish: o => calls.finish.push(o),
     discard: () => { calls.discard++ },
     openPrompt: p => { calls.prompts.push(p); return { close: () => { calls.closed++ } } },
     gymOn: () => true,
@@ -77,23 +76,24 @@ describe('forgotten workouts on the phone', () => {
     expect(ln.scheduled[0].isExactNotification).toBe(false)
   })
 
-  it('hands the phone session a deadline: the grace after the planned question, ending at the last set plus its rest', async () => {
+  it('moves the reminder after a new set without scheduling an automatic finish', async () => {
     vi.setSystemTime(last + MIN)
     const { st, calls } = start()
-    await vi.waitFor(() => expect(calls.deadlines).toEqual([{ wid: 'w1', endBy: last + 51 * MIN, at: last + 120e3, title: undefined }]))
-    // A set logged moves the question, so the deadline.
+    await vi.waitFor(() => expect(ln.pending[0]?.schedule.at.getTime()).toBe(last + 45 * MIN))
+    // A set logged moves the question.
     const A = { ...workout(), name: 'Push' }; A.entries[0].sets[2] = { w: 60, r: 8, done: true, at: last + 5 * MIN }
     st.useStore.set({ ...st.useStore.getState().S, active: A })
-    await vi.waitFor(() => expect(calls.deadlines.at(-1)).toEqual({ wid: 'w1', endBy: last + 56 * MIN, at: last + 5 * MIN + 120e3, title: 'Push' }))
+    await vi.waitFor(() => expect(ln.pending[0]?.schedule.at.getTime()).toBe(last + 50 * MIN))
     // The workout over: no deadline left.
     st.useStore.set({ ...st.useStore.getState().S, active: null })
-    await vi.waitFor(() => expect(calls.deadlines.at(-1)).toEqual({}))
+    await vi.waitFor(() => expect(ln.pending).toEqual([]))
+    expect(calls.deadlines).toEqual([])
   })
 
-  it('an older plan that ends late leaves the newer plan its deadline', async () => {
+  it('an older plan that ends late leaves the newer reminder in place', async () => {
     vi.setSystemTime(last + MIN)
     const { st, calls } = start()
-    await vi.waitFor(() => expect(calls.deadlines.at(-1)?.wid).toBe('w1'))
+    await vi.waitFor(() => expect(ln.scheduled.at(-1)?.extra.forgotten).toBe('w1'))
     const cancel = fakeNotifications.cancel
     let release = null
     fakeNotifications.cancel = () => new Promise(r => { release = r })
@@ -104,40 +104,41 @@ describe('forgotten workouts on the phone', () => {
       st.useStore.set({ ...st.useStore.getState().S, active: { ...workout(), id: 'w2' } })
       // Plans run one at a time, in order: the newer one waits for the older, then has the last word.
       for (let i = 0; i < 10; i++) await flush()
-      expect(calls.deadlines.at(-1)?.wid).toBe('w1')
+      expect(ln.scheduled.at(-1)?.extra.forgotten).toBe('w1')
       release()
-      await vi.waitFor(() => expect(calls.deadlines.at(-1)?.wid).toBe('w2'))
+      await vi.waitFor(() => expect(ln.scheduled.at(-1)?.extra.forgotten).toBe('w2'))
       for (let i = 0; i < 10; i++) await flush()
-      expect(calls.deadlines.at(-1)?.wid).toBe('w2')
+      expect(ln.scheduled.at(-1)?.extra.forgotten).toBe('w2')
     } finally { fakeNotifications.cancel = cancel }
   })
 
-  it('a long hold pushes the question and the deadline past its end; the hold over, they come back to the last set', async () => {
+  it('a long hold pushes the question past its end, then returns it to the last set', async () => {
     vi.setSystemTime(last + 40 * MIN)
     const { st, calls } = start()
-    await vi.waitFor(() => expect(calls.deadlines.at(-1)?.endBy).toBe(last + 51 * MIN))
+    await vi.waitFor(() => expect(ln.pending[0]?.schedule.at.getTime()).toBe(last + 45 * MIN))
     const endsAt = last + 55 * MIN   // a 15-minute hold, 40 minutes after the last set
     st.useUI.setState({ work: { left: 900, total: 900, endsAt } })
-    await vi.waitFor(() => expect(calls.deadlines.at(-1)?.endBy).toBe(endsAt + 51 * MIN))
+    await vi.waitFor(() => expect(ln.pending[0]?.schedule.at.getTime()).toBe(endsAt + 45 * MIN))
     expect(ln.scheduled.at(-1).schedule.at.getTime()).toBe(endsAt + 45 * MIN)
     // Its every tick changes nothing.
-    const n = calls.deadlines.length
+    const n = ln.scheduled.length
     st.useUI.setState({ work: { left: 899, total: 900, endsAt } })
     await flush()
-    expect(calls.deadlines.length).toBe(n)
+    expect(ln.scheduled.length).toBe(n)
     st.useUI.setState({ work: null })
-    await vi.waitFor(() => expect(calls.deadlines.at(-1)?.endBy).toBe(last + 51 * MIN))
+    await vi.waitFor(() => expect(ln.pending[0]?.schedule.at.getTime()).toBe(last + 45 * MIN))
   })
 
   it('a hold past its end (overtime) is still going on: no question, no deadline', async () => {
     vi.setSystemTime(last + 40 * MIN)
     const { st, calls } = start()
-    await vi.waitFor(() => expect(calls.deadlines.at(-1)?.endBy).toBe(last + 51 * MIN))
+    await vi.waitFor(() => expect(ln.pending[0]?.schedule.at.getTime()).toBe(last + 45 * MIN))
     st.useUI.setState({ work: { left: -60, total: 60, endsAt: last + 39 * MIN, overtime: true } })
-    await vi.waitFor(() => expect(calls.deadlines.at(-1)).toEqual({}))
+    await vi.waitFor(() => expect(ln.pending).toEqual([]))
+    expect(calls.deadlines).toEqual([])
   })
 
-  it('an older plan that finishes late does not put back its older deadline', async () => {
+  it('an older plan that finishes late does not put back its older notification', async () => {
     vi.setSystemTime(last + MIN)
     const real = fakeNotifications.schedule
     let release
@@ -150,9 +151,9 @@ describe('forgotten workouts on the phone', () => {
       const A = workout(); A.entries[0].sets[2] = { w: 60, r: 8, done: true, at: last + 5 * MIN }
       st.useStore.set({ ...st.useStore.getState().S, active: A })
       release()
-      await vi.waitFor(() => expect(calls.deadlines.at(-1)?.endBy).toBe(last + 56 * MIN))
+      await vi.waitFor(() => expect(ln.pending[0]?.schedule.at.getTime()).toBe(last + 50 * MIN))
       for (let i = 0; i < 10; i++) await flush()
-      expect(calls.deadlines.at(-1)?.endBy).toBe(last + 56 * MIN)
+      expect(ln.pending[0]?.schedule.at.getTime()).toBe(last + 50 * MIN)
       expect(readForgottenState('w1').notifyAt).toBe(last + 50 * MIN)
     } finally { fakeNotifications.schedule = real }
   })
@@ -179,16 +180,17 @@ describe('forgotten workouts on the phone', () => {
     } finally { fakeNotifications.checkPermissions = real }
   })
 
-  it('a plan that fails after the old notification was cancelled takes the old deadline away too', async () => {
+  it('a plan that fails after the old notification was cancelled leaves nothing scheduled', async () => {
     vi.setSystemTime(last + MIN)
     const real = fakeNotifications.schedule
     try {
       const { st, calls } = start()
-      await vi.waitFor(() => expect(calls.deadlines.at(-1)?.endBy).toBe(last + 51 * MIN))
+      await vi.waitFor(() => expect(ln.pending[0]?.schedule.at.getTime()).toBe(last + 45 * MIN))
       fakeNotifications.schedule = async () => { throw new Error('refused') }
       const A = workout(); A.entries[0].sets[2] = { w: 60, r: 8, done: true, at: last + 5 * MIN }
       st.useStore.set({ ...st.useStore.getState().S, active: A })
-      await vi.waitFor(() => expect(calls.deadlines.at(-1)).toEqual({}))
+      await vi.waitFor(() => expect(ln.pending).toEqual([]))
+      expect(calls.deadlines).toEqual([])
     } finally { fakeNotifications.schedule = real }
   })
 
@@ -196,10 +198,12 @@ describe('forgotten workouts on the phone', () => {
     vi.setSystemTime(last + MIN)
     ln.granted = false
     const { calls } = start()
-    await vi.waitFor(() => expect(calls.deadlines).toEqual([{}]))
+    await vi.waitFor(() => expect(ln.cancelled).toBe(1))
+    expect(calls.deadlines).toEqual([])
+    expect(ln.scheduled).toEqual([])
   })
 
-  it('asks on screen, then ends at the last set plus its rest when nobody answers', () => {
+  it('asks on screen and keeps the workout when nobody answers', () => {
     vi.setSystemTime(last + 45 * MIN)
     ln.granted = false
     const { calls } = start()
@@ -207,16 +211,20 @@ describe('forgotten workouts on the phone', () => {
     expect(readForgottenState('w1').askedAt).toBe(last + 45 * MIN)
     vi.setSystemTime(last + 50 * MIN)
     checkForgotten()
-    expect(calls.finish).toEqual([{ end: last + 120e3, auto: 'idle' }])
-    expect(calls.closed).toBeGreaterThan(0)
+    expect(calls.finish).toEqual([])
+    expect(calls.discard).toBe(0)
+    expect(calls.prompts).toHaveLength(1)
+    expect(calls.closed).toBe(0)
   })
 
-  it('a notification that went out counts as asked: a phone woken later ends it at once, honestly', () => {
+  it('a notification that went out counts as asked and waking hours later only prompts', () => {
     vi.setSystemTime(last + MIN)
     localStorage.setItem(FORGOTTEN_STATE_KEY, JSON.stringify({ wid: 'w1', notifyAt: last + 45 * MIN }))
     vi.setSystemTime(last + 3 * 3600e3)
     const { calls } = start()
-    expect(calls.finish).toEqual([{ end: last + 120e3, auto: 'idle' }])
+    expect(calls.finish).toEqual([])
+    expect(calls.discard).toBe(0)
+    expect(calls.prompts).toHaveLength(1)
   })
 
   it('Keep going: the card goes, idle counts from then, the watches hear the phone was used', () => {
@@ -232,12 +240,14 @@ describe('forgotten workouts on the phone', () => {
     expect(calls.finish).toEqual([])
   })
 
-  it('leaving the gym asks at once; the notification button finishes it', () => {
+  it('leaving the gym asks at once; the notification button opens Finish', () => {
     vi.setSystemTime(last + 3 * MIN)
     const { calls } = start()
     noteLeftGym(last + 2 * MIN)
     expect(calls.prompts.at(-1).state).toBe('left')
-    expect(calls.prompts.at(-1).deadline).toBe(last + 7 * MIN)
+    expect(calls.prompts.at(-1)).not.toHaveProperty('deadline')
+    expect(checkForgotten(last + 10 * 3600e3).state).toBe('left')
+    expect(calls.finish).toEqual([])
     noteLeftGym(last + 2 * MIN, 'finish')
     expect(calls.finish).toEqual([undefined])
   })
@@ -268,24 +278,41 @@ describe('forgotten workouts on the phone', () => {
     expect(checkForgotten().state).toBe('active')
   })
 
-  it('the notification buttons: Keep going snoozes, Finish finishes, other notifications are not ours', async () => {
+  it('the notification buttons: Keep going snoozes, Finish opens the menu, other notifications are not ours', async () => {
     vi.setSystemTime(last + 46 * MIN)
     const { calls } = start()
     await vi.waitFor(() => expect(ln.listeners.localNotificationActionPerformed).toBeTruthy())
     const tap = ln.listeners.localNotificationActionPerformed
     tap({ actionId: 'finish', notification: { id: 3000 } })
     expect(calls.finish).toEqual([])
-    tap({ actionId: 'keep', notification: { id: 3100 } })
+    tap({ actionId: 'keep', notification: { id: 3100, extra: { forgotten: 'w1' } } })
     expect(readForgottenState('w1').snoozeAt).toBeGreaterThanOrEqual(last + 46 * MIN)
-    tap({ actionId: 'finish', notification: { id: 3100 } })
+    tap({ actionId: 'finish', notification: { id: 3100, extra: { forgotten: 'w1' } } })
     expect(calls.finish).toEqual([undefined])
+  })
+
+  it('ignores stale reminder buttons, and no answer opens Finish more than once', async () => {
+    vi.setSystemTime(last + 46 * MIN)
+    const { st, calls } = start()
+    await vi.waitFor(() => expect(ln.listeners.localNotificationActionPerformed).toBeTruthy())
+    const tap = ln.listeners.localNotificationActionPerformed
+    const button = { actionId: 'finish', notification: { id: 3100, extra: { forgotten: 'w1' } } }
+    tap(button)
+    expect(calls.finish).toHaveLength(1)
+    expect(st.useStore.getState().S.active).toEqual(workout())
+    expect(checkForgotten().state).toBe('active')
+    st.useStore.set({ active: { ...workout(), id: 'w2' } })
+    tap(button)
+    expect(calls.finish).toHaveLength(1)
+    expect(calls.discard).toBe(0)
   })
 
   it('the words name the minutes chosen', () => {
     const c = forgottenCopy({ askMin: 60, graceMin: 10 })
     expect(c.askBody).toContain('60')
-    expect(c.askBody).toContain('10')
-    expect(c.leftBody).toContain('10')
+    expect(c.askBody).not.toContain('10')
+    expect(c.leftBody).not.toContain('10')
+    expect(c.askBody + c.leftBody).not.toContain('by itself')
   })
 
   // The watch's last set and its Finish land back to back: the notification is not left planned

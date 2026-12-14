@@ -82,10 +82,35 @@ describe('weight stack editor', () => {
     expect(S().stackWeights[FLY].weights).toEqual([5, 11.3, 18.1, 25, 30, 35, 40])
   })
 
-  it('is not offered on a barbell or an assistance machine', () => {
+  it('offers a stack and legal zero on an assistance machine, leaves a barbell alone', () => {
     act(() => barWeightSheet(SQUAT, { id: SQUAT }))
     expect(mountTopSheet().textContent).not.toContain('Weight stack')
     act(() => barWeightSheet(DIP, { id: DIP }))
-    expect(mountTopSheet().textContent).not.toContain('Weight stack')
+    const host = mountTopSheet()
+    expect(host.textContent).toContain('Weight stack')
+    type(field(host, 'Weight stack: Weight (kg)'), '0')
+    act(() => button(host, 'Add').click())
+    expect(S().stackWeights[DIP].weights).toEqual([0])
+  })
+
+  it('does not create help pins from a cleared or negative weight, including after editing First', () => {
+    act(() => barWeightSheet(DIP, { id: DIP }))
+    const host = mountTopSheet()
+    const pin = field(host, 'Weight stack: Weight (kg)')
+    for (const value of ['', '-15']) {
+      act(() => pin.focus())
+      type(pin, '5')
+      type(pin, value)
+      act(() => pin.blur())
+      act(() => button(host, 'Add').click())
+      expect(S().stackWeights[DIP]).toBeUndefined()
+    }
+    const first = field(host, 'Weight stack: First (kg)')
+    type(first, '0')
+    type(first, '')
+    type(field(host, 'Weight stack: Step (kg)'), '5')
+    type(field(host, 'Weight stack: Up to (kg)'), '15')
+    act(() => button(host, 'Fill in').click())
+    expect(S().stackWeights[DIP].weights).toEqual([5, 10, 15])
   })
 })

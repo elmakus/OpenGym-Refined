@@ -80,6 +80,11 @@ describe('beginWorkout with a routine-id list', () => {
 })
 
 describe('beginWorkout with leftovers first (#985)', () => {
+  it('cannot insert a leftover that duplicates a planned exercise at a different range', () => {
+    const lead = { routines: [{ id: 'core' }], ex: [{ rid: 'core', id: ids[1] }] }
+    act(() => beginWorkout(['rehab'], null, { lead }))
+    expect(useStore.getState().S.active).toBeNull()
+  })
   it('puts the exercises the last session skipped first, with their own rid, and keeps today\'s routines', () => {
     const lead = { key: 'w1', d: '2026-11-05', routines: [{ id: 'core', name: 'Core' }], ex: [{ rid: 'core', id: ids[2] }] }
     act(() => beginWorkout(['strength'], null, { lead }))
@@ -107,7 +112,7 @@ describe('beginWorkout with leftovers first (#985)', () => {
     act(() => finishWorkout())
     // Today's routine is left unticked, so Finish asks first: "Finish early?"
     const confirm = useUI.getState().sheets.at(-1)
-    act(() => confirm.render(confirm.close).props.onConfirm())
+    act(() => confirm.render(confirm.close).props.sections[0].items[0].onClick())
     const [w] = useStore.getState().S.workouts
     expect(w.routineIds).toEqual(['core'])
     expect(w.routineId).toBe('core')

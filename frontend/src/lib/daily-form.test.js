@@ -84,6 +84,17 @@ describe('when the check-in shows', () => {
 })
 
 describe('going lighter', () => {
+  it('keeps an assisted warm-up on a legal pin below mass during a native lighter-day override', () => {
+    const S = session()
+    S.stackWeights = { '0017': { weights: [20, 30, 40, 65, 80, 100] } }
+    S.active.mass = 70
+    S.active.entries = [{ id: '0017', target: { mode: 'reps' }, sets: [
+      { w: 65, r: 6, warmup: true, wp: 50 }, { w: 65, r: 10 },
+    ] }]
+    goLighter(S, 'load')
+    expect(S.active.entries[0].sets[0].w).toBe(65)
+    expect(S.active.entries[0].noProg).toBe(true)
+  })
   it('takes 10% off the open work sets only, rounded down to the plates', () => {
     const S = session()
     expect(goLighter(S, 'load')).toBe(2)

@@ -1,18 +1,10 @@
-// The phone's side of Forgotten workouts (lib/forgotten-workout.js decides, this follows): a check
-// every 30 s while a workout runs and whenever the app comes to the front, the in-app card
-// (components/ForgottenPrompt.jsx), a local notification planned for the moment the question is
-// due (Keep going / Finish right on it), the gym leave the native gym reminder noticed, and the
-// finish itself. Phone apps only: a laptop's tab never ends a phone's workout.
-//
-// The page sleeps with the app in the background, so the notification is planned ahead (at
-// askAt) and the finish happens when the app wakes: the end saved is the last set plus its rest
-// either way, so a late finish loses nothing. A notification that went out counts as asked.
+// One question, on the phone and in the app. Only the user's explicit
+// decision can save or discard the workout.
 import { MOBILE } from './mobile.js'
 import { t } from './i18n-core.ts'
-import { fmtClock } from './format.ts'
 import { withoutAlarmPrompt } from './exact-alarm.js'
 import {
-  decideForgotten, honestEnd, readForgottenPrefs, readForgottenState, writeForgottenState, keepGoingPatch, leaveGymOn,
+  decideForgotten, readForgottenPrefs, readForgottenState, writeForgottenState, keepGoingPatch, leaveGymOn,
 } from './forgotten-workout.js'
 
 export const ASK_NOTIFICATION_ID = 3100
@@ -21,7 +13,7 @@ export const ASK_ACTIONS = 'og-forgotten'
 export const LEFT_ACTIONS = 'og-left'
 const CHECK_MS = 30 * 1000
 
-let deps = null          // { useStore, useUI, finish, discard, openPrompt, closePrompt, gymOn, sessionDeadline }
+let deps = null
 let timer = null
 let shown = null         // the card on screen: { wid, state }
 let planned = null       // the notification planned last ("wid|at", '' for none, null: not known, as at launch)
@@ -40,9 +32,9 @@ const ln = async () => {
 export function forgottenCopy(prefs = readForgottenPrefs()) {
   return {
     askTitle: t('Still training?'),
-    askBody: t('No set for {0} minutes. If you’re done, I’ll wrap it up in {1} minutes, ending at your last set.', prefs.askMin, prefs.graceMin),
+    askBody: t('No set for {0} minutes. Your workout is still open.', prefs.askMin),
     leftTitle: t('Looks like you left the gym'),
-    leftBody: t('Finish the workout now? Otherwise it ends by itself in {0} minutes.', prefs.graceMin),
+    leftBody: t('Finish workout?'),
     keep: t('Keep going'),
     finish: t('Finish'),
     finishNow: t('Finish now'),
@@ -56,27 +48,12 @@ async function registerActions(L) {
   const c = forgottenCopy()
   try {
     await L.registerActionTypes({ types: [
-      // Both open the app: a Keep going the page never heard (iOS runs no page for a background
-      // action) would let the workout end by itself after all.
+      // Both answers open the app to handle the choice.
       { id: ASK_ACTIONS, actions: [{ id: 'keep', title: c.keep, foreground: true }, { id: 'finish', title: c.finish, foreground: true }] },
       { id: LEFT_ACTIONS, actions: [{ id: 'finish', title: c.finishNow, foreground: true }, { id: 'keep', title: c.keep, foreground: true }] },
     ] })
     actionsRegistered = true
   } catch { /* an older shell: the notification still opens the app */ }
-}
-
-/**
- * The phone's own workout session (HealthKit, AirPods heart rate) ends by itself when the question
- * planned for `at` goes unanswered for the grace, saved as the page's finish would save it. Only
- * while that notification is really planned: a workout nobody was asked about is never ended.
- */
-function endSessionBy(wid, at) {
-  if (!deps?.sessionDeadline) return
-  const S = deps.useStore.getState().S
-  if (!wid || !at || S?.active?.id !== wid) { deps.sessionDeadline({}); return }
-  const endBy = at + readForgottenPrefs().graceMin * 60e3
-  // A minute after the page's own finish (checked every 30 s): an awake page ends it first and still reads its heart rate.
-  deps.sessionDeadline({ wid, endBy: endBy + 2 * CHECK_MS, at: honestEnd(S.active, { restSec: Number(S.restSec) || 0, now: endBy }), title: S.active.name })
 }
 
 /**
@@ -96,8 +73,8 @@ async function planNow(wid, at) {
   planned = key
   try {
     await L.cancel({ notifications: [{ id: ASK_NOTIFICATION_ID }] })   // a failed cancel leaves planned unknown, so the next look tries again
-    if (!key) { writeForgottenState(wid, { notifyAt: 0 }); endSessionBy(); return }
-    if ((await L.checkPermissions()).display !== 'granted') { writeForgottenState(wid, { notifyAt: 0 }); endSessionBy(); return }
+    if (!key) { writeForgottenState(wid, { notifyAt: 0 }); return }
+    if ((await L.checkPermissions()).display !== 'granted') { writeForgottenState(wid, { notifyAt: 0 }); return }
     await registerActions(L)
     const c = forgottenCopy()
     const list = await withoutAlarmPrompt(L, [{
@@ -107,16 +84,12 @@ async function planNow(wid, at) {
     }])
     // Planned for a workout that has ended since (the watch's start, sets and finish read in one go
     // as the page woke): its finish found nothing planned to take back, so this one must not go out.
-    if (deps?.useStore.getState().S?.active?.id !== wid) { planned = ''; endSessionBy(); return }
+    if (deps?.useStore.getState().S?.active?.id !== wid) { planned = ''; return }
     await L.schedule({ notifications: list })
     // Went out at `at` unless the workout moves on before: then this is planned again, later.
     writeForgottenState(wid, { notifyAt: at })
-    endSessionBy(wid, at)
   } catch {
-    // Not known what is planned now (the next look tries again): no deadline, so a workout
-    // nobody was asked about is never ended.
-    planned = null
-    endSessionBy()
+    planned = null  // retry on the next look
   }
 }
 
@@ -138,22 +111,13 @@ export function checkForgotten(now = Date.now()) {
   if (!A || useStore.getState().tourSandbox) { hide(); if (planned !== '') planNotification(null, 0); return null }
   const prefs = readForgottenPrefs()
   const st = readForgottenState(A.id)
-  // A rest or hold counting is the workout going on: idle counts from its end, so the question (and
-  // the phone session's deadline) waits past a long hold. One past its end (overtime): not asked.
+  // A long hold pushes the reminder past its end. Overtime still counts as active.
   const runs = counting(useUI.getState())
   const busyUntil = Math.max(0, ...runs.map(r => Number(r.endsAt) || 0))
   const d = decideForgotten({
     A, now, prefs, leaveGym: leaveGymOn(prefs, deps.gymOn()), leftAt: st.leftAt, askedAt: askedAtOf(st, now),
     snoozeAt: st.snoozeAt, activeAt: Math.max(Number(A.reopenedAt) || 0, busyUntil), resting: runs.length > 0 && busyUntil <= now,
-    restSec: Number(S.restSec) || 0,
   })
-  if (d.state === 'end') {
-    hide()
-    planNotification(null, 0)
-    writeForgottenState(null)
-    deps.finish({ end: d.endAt, auto: d.reason })
-    return d
-  }
   if (d.state === 'ask' || d.state === 'left') {
     if (d.askNow) writeForgottenState(A.id, { askedAt: now })
     show(A.id, d)
@@ -167,7 +131,7 @@ export function checkForgotten(now = Date.now()) {
 function show(wid, d) {
   if (shown && shown.wid === wid && shown.state === d.state) return
   hide()
-  shown = { wid, state: d.state, handle: deps.openPrompt({ state: d.state, deadline: d.deadline, copy: forgottenCopy(), clock: fmtClock }) }
+  shown = { wid, state: d.state, handle: deps.openPrompt({ wid, state: d.state, copy: forgottenCopy() }) }
 }
 function hide() {
   if (!shown) return
@@ -176,30 +140,26 @@ function hide() {
 }
 
 /** "Keep going", from the card, the notification or a watch (`at`: when it was tapped). */
-export function keepGoing(at = Date.now()) {
+export function keepGoing(at = Date.now(), wid) {
   const A = deps?.useStore.getState().S?.active
-  if (!A) return
+  if (!A || (wid && A.id !== wid)) return
   writeForgottenState(A.id, keepGoingPatch(at))
   hide()
   deps.noteUse?.(A.id, at)
   checkForgotten()
 }
 
-/** "Finish" / "Finish now": the ordinary finish, with the summary, ending now. */
-export function finishFromPrompt() {
+// Opening a menu answers the reminder even if the user then continues.
+function answer(wid, action) {
   const A = deps?.useStore.getState().S?.active
+  if (!A || A.editingWorkoutId || A.backfill || (wid && A.id !== wid)) return
   hide()
-  if (!A) return
-  writeForgottenState(null)
-  deps.finish()
+  writeForgottenState(A.id, keepGoingPatch())
+  action?.()
 }
 
-/** "Discard" (left the gym only): asked once more by the screen that offers it. */
-export function discardFromPrompt() {
-  hide()
-  writeForgottenState(null)
-  deps?.discard?.()
-}
+export const finishFromPrompt = wid => answer(wid, deps?.finish)
+export const discardFromPrompt = wid => answer(wid, deps?.discard)
 
 /**
  * The native gym reminder saw the phone leave a gym at `at`; `answer`: what was tapped on its
@@ -257,9 +217,11 @@ export function startForgotten({ useStore, useUI, ...rest }) {
   ln().then(x => x?.L && Promise.resolve(x.L.addListener('localNotificationActionPerformed', e => {
     const n = e?.notification
     const ours = n?.id === ASK_NOTIFICATION_ID || n?.id === LEFT_NOTIFICATION_ID || n?.extra?.forgotten
-    if (!ours) return
-    if (e.actionId === 'keep') keepGoing()
-    else if (e.actionId === 'finish') finishFromPrompt()
+    if (!ours || gone) return
+    const wid = n?.extra?.forgotten
+    if (n.id === ASK_NOTIFICATION_ID && !wid) return
+    if (e.actionId === 'keep') keepGoing(Date.now(), wid)
+    else if (e.actionId === 'finish') finishFromPrompt(wid)
     else checkForgotten()
   })).then(h => { if (gone) h?.remove?.(); else handle = h })).catch(() => {})
   readLeft()

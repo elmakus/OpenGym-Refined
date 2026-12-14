@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
-import { useUI } from '../store/useUI.js'
+import { useUI, editPlan } from '../store/useUI.js'
 import { DAYN, DAYS, weekOrder, weekStartOf, uid, exCount, routineCount, todayISO, fmtDate } from '../lib/format.ts'
 import { t } from '../lib/i18n.js'
 import { nameIn, said } from '../lib/a11y-name.js'
@@ -56,7 +56,7 @@ export function deleteRoutineWithUndo(id) {
   const snap = routineSnapshot(st.S, id)
   if (!snap) return false
   const before = st.S
-  st.update(s => { deleteRoutine(s, id) })
+  if (!editPlan(s => { deleteRoutine(s, id) })) return false
   // What the removal moved (weekdays, reschedules, the loop), for the Undo to mark as put back:
   // a change another device made to one of them before it saw the removal then still wins.
   snap.marks = undoMarks(before, useStore.getState().S)
@@ -65,7 +65,7 @@ export function deleteRoutineWithUndo(id) {
 }
 export function undoDeleteRoutine(snap) {
   let ok = false
-  useStore.getState().update(s => { ok = restoreRoutine(s, snap); if (ok && snap.marks) markUndone(s, snap.marks) })
+  if (!editPlan(s => { ok = restoreRoutine(s, snap); if (ok && snap.marks) markUndone(s, snap.marks) })) return false
   // False when a sync brought it back first (another device's Undo, or its later edit).
   if (!ok) useUI.getState().toast(t('It’s already back.'))
   return ok
@@ -495,15 +495,15 @@ function Routines({ S, update, nav }) {
   // one, and staying on this list rather than opening it.
   const duplicate = r => {
     const copy = copyRoutine(r, t('Copy'))
-    update(s => {
+    if (!editPlan(s => {
       const at = s.routines.findIndex(x => x.id === r.id)
       s.routines.splice(at < 0 ? s.routines.length : at + 1, 0, copy)
-    })
+    })) return
     setFlash({ id: copy.id, n: ++flashSeq })
     // With its own Undo: the toast takes the place of any Undo still showing (one toast at a
     // time), so the newest swipe is at least the one you can take back.
     useUI.getState().toast(t('Copied as “{0}”.', copy.name), { action: t('Undo'), onAction: () => {
-      update(s => { if (s.routines.some(x => x.id === copy.id)) deleteRoutine(s, copy.id) })
+      editPlan(s => { if (s.routines.some(x => x.id === copy.id)) deleteRoutine(s, copy.id) })
     } })
   }
   // The weekdays a routine is on, short, in the order the week runs.

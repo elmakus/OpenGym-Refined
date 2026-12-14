@@ -5,8 +5,9 @@
 // must be in every locale pack.
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { POLICY_NAME, POLICY_DESC } from './progression.ts'
 
-const src = ['./progression.ts', './training-max.ts'].map(f => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n')
+const src = ['./progression.ts', './training-max.ts', './adp.ts'].map(f => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n')
 // A reason is the first string of an array literal that also holds a placeholder value: ['…', x]
 const reasons = [...new Set([...src.matchAll(/\[\s*'([^'\n]*\{0\}[^'\n]*)'\s*,/g)].map(m => m[1]))]
 
@@ -21,7 +22,7 @@ describe('progression reasons', () => {
   for (const file of readdirSync(dir).filter(f => f.endsWith('.js'))) {
     it(`are all translated in ${file}`, async () => {
       const pack = (await import(new URL(file, dir).href)).default
-      expect(reasons.filter(k => !(k in pack))).toEqual([])
+      expect([...reasons, POLICY_NAME.adp, POLICY_DESC.adp].filter(k => !(k in pack))).toEqual([])
     })
   }
 })

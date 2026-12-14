@@ -113,8 +113,8 @@ export function cleanNum<T>(v: T, step?: unknown): T | number {
   }
   return Math.round(n * 100) / 100 + 0
 }
-// Plate sizes keep their quarter: 1.25 and 21.25 are real numbers on a plate and a bar.
-export const fmtPlate = (n: number): string => formatter(Intl.NumberFormat, dateLocale()).format(Math.round(n * 100) / 100)
+// A plate or pin must keep the inventory's precision (up to three places).
+export const fmtPlate = (n: number): string => formatter(Intl.NumberFormat, dateLocale()).format(n)
 // Volume stays in the profile's unit throughout: the old shorthand turned anything over
 // 10 000 into "t", which is wrong for a pound profile and made one list mix "18.8t" with
 // "7'535 kg" — two numbers you can't compare at a glance.

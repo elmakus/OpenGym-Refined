@@ -3,7 +3,7 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import Workout, { removeActiveExercise } from './Workout.jsx'
+import Workout, { removeActiveExercise, deleteActiveSet, undoDeleteSet, copyActiveSet } from './Workout.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { LANGS, DERIVED_LOCALES } from '../lib/i18n-core.ts'
@@ -29,11 +29,28 @@ function setActive(entries, cur = 0) {
   const S = clone(DEF)
   S.wc = { ...S.wc, exerciseButtons: true }   // the removal button is opt-in now; the menu path is covered in Workout.test.jsx
   S.active = {
-    id: 'remove-test', d: '2026-08-11', start: Date.now(), routineId: null,
+    editingWorkoutId: 'editing', id: 'remove-test', d: '2026-08-11', start: Date.now(), routineId: null,
     name: 'Remove test', bw: null, cur, entries
   }
   useStore.setState({ S, user: null })
 }
+
+it('keeps live structure and timers intact, even for stale history callbacks', () => {
+  setActive([entry('a'), entry('b')])
+  useStore.getState().update(s => {
+    delete s.active.editingWorkoutId
+    s.active.entries[0].sets.push({ w: 15, r: 6 })
+  })
+  useUI.getState().startRest(90, 0)
+  const before = clone(useStore.getState().S.active)
+  expect(deleteActiveSet(0, 0, { editing: true })).toBe(false)
+  expect(copyActiveSet(0, 0)).toBe(false)
+  expect(undoDeleteSet({ activeId: before.id, entryId: 'a', idx: 0, i: 0, rows: [{ r: 7 }] })).toBe(false)
+  removeActiveExercise(0)
+  expect(useStore.getState().S.active).toEqual(before)
+  expect(useUI.getState().timer.forIdx).toBe(0)
+  useUI.getState().stopRest()
+})
 
 function renderWorkout(entries) {
   setActive(entries)

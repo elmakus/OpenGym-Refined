@@ -151,7 +151,7 @@ describe('the page, top to bottom', () => {
     await render(<LiveWidgetSettings />)
     expect(subOf('Weight and reps')).toBe('− and + on the weight and the reps, and a tap to rate the effort.')
     await click(tab('Notification'))
-    expect(subOf('Weight and reps')).toMatch(/^Less weight and More weight in the notification/)
+    expect(rowOf('Weight and reps')).toBeUndefined()
     expect(subOf('Record hints')).toBe('“2 more reps for a record”, on the Home Screen widget.')
     expect(subOf('Time since start')).toBe('A running clock in the corner while a set is up.')
     expect(rowOf('+15 s on rests')).toBeUndefined()
@@ -226,8 +226,8 @@ describe('a switch answers in the preview', () => {
     await click(tab('Dynamic Island'))
     expect(subOf('Pause')).toBe('Lock Screen only.')
     await click(tab('Notification'))
-    expect(subOf('Next exercise')).toBe('No room on the notification.')
-    expect(subOf('Pause')).toBe('No room on the notification.')
+    expect(rowOf('Next exercise')).toBeUndefined()
+    expect(rowOf('Pause')).toBeUndefined()
   })
   it('a chip cut for room says so', async () => {
     mocks.S.liveWidget = { look: 'clean', show: { calories: true } }
@@ -276,15 +276,15 @@ describe('Per exercise type', () => {
     expect(mocks.S.liveWidget.kinds.lift.b).toContain('pause')
   })
   it('buttons that are drawn never claim “No room”', async () => {
-    mocks.S.liveWidget = { kinds: { lift: { d: [], b: ['wDown', 'wUp', 'rDown', 'rUp', 'effort', 'next', 'warm', 'addSet', 'pause'] } } }
+    mocks.S.liveWidget = { kinds: { lift: { d: [], b: ['wDown', 'wUp', 'rDown', 'effort', 'next', 'pause'] } } }
     await render(<LiveWidgetCustomise />)
     const drawn = [...host.querySelectorAll('.gl-lock .gl-btn')].map(b => b.getAttribute('aria-label'))
-    for (const name of ['Warm-up', 'Add set', 'Pause', 'Next exercise']) {
+    for (const name of ['Less weight', 'More weight', 'Pause', 'Next exercise']) {
       const note = row(name).querySelector('.lrow-s')?.textContent || ''
       if (drawn.includes(name)) expect(note, name).not.toMatch(/No room/)
       else expect(note, name).toBe('No room on the Lock Screen.')
     }
-    // Something is cut (nine picks, four places), and something picked late is still drawn or said.
+    // Something is cut (six picks, four places), and something picked late is still drawn or said.
     expect(host.textContent).toMatch(/No room on the Lock Screen\./)
   })
   it('rows that can do nothing are not there: effort tracking off, record hints off', async () => {
@@ -293,7 +293,7 @@ describe('Per exercise type', () => {
     mocks.S.liveWidget = { kinds: { lift: { d: [], b: [] } } }
     await render(<LiveWidgetCustomise />)
     const titles = [...host.querySelectorAll('.lrow-t')].map(e => e.textContent)
-    expect(titles).toEqual(['Own setup for Strength', 'Superset partner', 'Equipment', 'Notes', 'Less weight', 'More weight', 'One rep less', 'One rep more', 'Next exercise', 'Warm-up', 'Add set', 'Pause'])
+    expect(titles).toEqual(['Own setup for Strength', 'Superset partner', 'Equipment', 'Notes', 'Less weight', 'More weight', 'One rep less', 'One rep more', 'Next exercise', 'Pause'])
   })
 })
 

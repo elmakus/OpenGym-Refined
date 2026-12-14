@@ -30,7 +30,7 @@ function setActive(entries, { cur = 0, wc, hints = { swipeSets: true }, editing 
   S.active = {
     id: 'swipe-test', d: '2026-10-06', start: Date.now(), routineId: null,
     name: 'Swipe test', bw: null, cur, entries,
-    ...(editing ? { editingWorkoutId: 'w1' } : {}),
+    ...(editing ? { editingWorkoutId: 'w1' } : { backfill: { durationMin: 30 } }),
   }
   useStore.setState({ S, user: null })
 }
@@ -93,7 +93,7 @@ afterEach(() => {
   document.documentElement.dir = 'ltr'
 })
 
-describe('removing a set, and Undo', () => {
+describe('removing a set in a past log, and Undo', () => {
   it('removes the set, says which, and Undo puts the exact row back in its place', () => {
     const drop = row(80, true, { type: 'dropset', drops: [{ w: 60, r: 6 }], at: 5 })
     setActive([entry('1001', [row(80, true), drop, row(80)])])
@@ -113,7 +113,7 @@ describe('removing a set, and Undo', () => {
     expect(toast()).toBe('Warm-up gone.')
   })
 
-  it('keeps the last set of a live session, and lets the editor of a saved workout take it', () => {
+  it('keeps the last set of a past log, and lets the editor of a saved workout take it', () => {
     setActive([entry('1001', [row(80)])])
     expect(deleteActiveSet(0, 0)).toBe(false)
     expect(sets()).toHaveLength(1)
@@ -233,7 +233,7 @@ describe('a timed per-side hold (an L row and an R row)', () => {
     expect(sets()).toEqual(rows)
   })
 
-  it('keeps the last pair of a live session', () => {
+  it('keeps the last pair of a past log', () => {
     setActive([sided(pair(30))])
     expect(deleteActiveSet(0, 0)).toBe(false)
     expect(sets()).toEqual(pair(30))
@@ -242,6 +242,13 @@ describe('a timed per-side hold (an L row and an R row)', () => {
 })
 
 describe('the swipe on a rendered set row', () => {
+  it('does not wrap live sets even when swipe controls are on', () => {
+    setActive([entry('1001', [row(80), row(80)])], { wc: { swipeSets: true } })
+    useStore.getState().update(s => { delete s.active.backfill })
+    render()
+    expect(container.querySelectorAll('.setrow')).toHaveLength(2)
+    expect(container.querySelector('.swpane')).toBeNull()
+  })
   const swrows = () => [...container.querySelectorAll('.swrow')]
   // happy-dom lays nothing out: give rows a phone's width so the thresholds mean what they do there.
   let widthSpy

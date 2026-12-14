@@ -241,10 +241,7 @@ final class GymReminder {
     static String actionLeft(Context ctx) { return ctx.getPackageName() + ".GYM_LEFT"; }
 
     /**
-     * The phone walked out of a gym: with a workout running and "End by itself when I leave the
-     * gym" on, the moment is kept for the page (GymReminderPlugin.left, lib/forgotten-phone.js),
-     * which asks and ends the workout after its grace, and a notification asks right away with
-     * Finish now / Keep going. Both buttons open the app, which does the rest.
+     * Leaving the gym can prompt the user. Both answers open the app.
      */
     static void leave(Context ctx, String gymId, long now) {
         JSONObject c = config(ctx);

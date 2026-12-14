@@ -346,13 +346,16 @@ describe('Try it', () => {
 })
 
 describe('what a phone leaves out', () => {
-  it('Android: no +15 s row (the rest card always has it), and its own words on three rows', async () => {
+  it('Android: informational notification, system clock and no action rows', async () => {
     android()
     await render(<LiveWidgetSettings />)
     await settle()
     expect(titles()).not.toContain('+15 s on rests')
     const sub = t => rowOf(t).querySelector('.lrow-s').textContent
-    expect(sub('Weight and reps')).toBe('Less weight and More weight in the notification. They take both free places, so the other buttons step aside.')
+    for (const title of ['Weight and reps', 'Next exercise', 'Pause']) expect(titles()).not.toContain(title)
+    expect(host.querySelector('.gl-android')).toBeTruthy()
+    expect(host.querySelector('.gl-and-acts')).toBeNull()
+    expect(host.textContent).not.toContain('Log set is always there.')
     expect(sub('Record hints')).toBe('“2 more reps for a record”, on the Home Screen widget.')
     expect(sub('Time since start')).toBe('A running clock in the corner while a set is up.')
     expect(host.querySelector('.sect:last-child .sect-f').textContent).toMatch(/Live Update/)

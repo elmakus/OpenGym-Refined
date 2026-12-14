@@ -9,7 +9,7 @@ import { DEF, useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 import { _setLangState } from './lib/i18n-core.ts'
 import { bindUI } from './components/ui.jsx'
-import { exerciseDetailSheet } from './sheets.jsx'
+import { deleteCustomEx, exerciseDetailSheet, mergeExerciseFlow } from './sheets.jsx'
 
 bindUI(useUI)
 const BENCH = '0025'
@@ -39,6 +39,65 @@ beforeEach(() => {
 afterEach(() => { act(() => { mounted.splice(0).forEach(r => r.unmount()) }); registerCustom([]) })
 
 describe('Merge into… (#656)', () => {
+  const group = { id: '0043', reps: 8, sets: 3, members: [{ id: '0652' }, { id: custom.id, inc: 2.5 }] }
+  const seed = (ex, other = []) => useStore.setState({ S: {
+    ...S(), workouts: [], routines: [{ id: 'r1', name: 'Push', ex }, { id: 'r2', name: 'Other', ex: other }],
+  } })
+  const top = () => useUI.getState().sheets.at(-1).render(() => {}).props
+  const merge = () => {
+    mergeExerciseFlow(custom)
+    top().onPick(EXIDX[BENCH])
+    top().onConfirm()
+  }
+
+  it('rejects a merge creating a duplicate or taking a reserved range before deleting the source', () => {
+    for (const [ex, other] of [
+      [[{ id: custom.id, reps: 8 }, { id: BENCH, reps: 6 }]],
+      [[group], [{ id: BENCH, reps: 8 }]],
+    ]) {
+      seed(ex, other)
+      const before = S()
+      merge()
+      expect(S() === before).toBe(true)
+      expect(useUI.getState().toastMsg).toMatch(/already in this plan|conflicts with Other/)
+    }
+  })
+
+  it('retargets an inactive member once, keeps its configuration and protects Undo during training', () => {
+    seed([group])
+    mergeExerciseFlow(custom)
+    const picker = renderTop()
+    expect([...picker.querySelectorAll('.chip')].some(chip => chip.textContent === 'Chosen (3)')).toBe(true)
+    top().onPick(EXIDX[BENCH])
+    expect(top().message).toContain('1 routine')
+    act(() => top().onConfirm())
+    expect(S().routines[0].ex[0].members[1]).toEqual({ id: BENCH, inc: 2.5 })
+    act(() => useStore.setState({ S: { ...S(), active: { id: 'a', routineIds: ['r1'], entries: [] } } }))
+    act(() => useUI.getState().runToastAction())
+    expect(S().routines[0].ex[0].members[1].id).toBe(BENCH)
+    expect(useUI.getState().toastMsg).toContain('Finish the current workout')
+  })
+
+  it('identifies the entire slot on deletion of an untrained member and rechecks a pending confirmation', () => {
+    seed([group, { id: BENCH, reps: 8 }])
+    deleteCustomEx(custom)
+    expect(top().message).toContain('Exercise group')
+    expect(top().message).toContain('Push')
+    expect(top().message).toContain('→')
+    seed([{ ...group, id: '2330' }, { id: BENCH, reps: 8 }])
+    top().onConfirm()
+    expect(S().customEx).toHaveLength(1)
+    deleteCustomEx(custom)
+    useStore.setState({ S: { ...S(), active: { id: 'a', routineIds: ['r1'], entries: [] } } })
+    top().onConfirm()
+    expect(S().customEx).toHaveLength(1)
+    useStore.setState({ S: { ...S(), active: null } })
+    deleteCustomEx(custom)
+    top().onConfirm()
+    expect(S().customEx).toHaveLength(0)
+    expect(S().routines[0].ex.map(e => e.id)).toEqual([BENCH])
+  })
+
   it('moves the history after a preview, and Undo brings it back', () => {
     exerciseDetailSheet(custom)
     const detail = renderTop()

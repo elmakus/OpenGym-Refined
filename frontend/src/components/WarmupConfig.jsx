@@ -3,9 +3,9 @@
 // `warmup`, `warmupRows` and the older `warmupSets` count.
 import { t } from '../lib/i18n.js'
 import { SelectRow, Stepper, Button } from './ui.jsx'
-import { fmtNum } from '../lib/format.ts'
+import { fmtPlate } from '../lib/format.ts'
 import { MAX_PLANNED_WARMUPS, barFloor, isBw, modeOf } from '../lib/history.ts'
-import { dropGrid } from '../lib/plates.ts'
+import { loadChoices } from '../lib/plates.ts'
 import { warmupAutoOf, warmupModeOf, warmupBlock, isCompoundEx, ownRowsOf, autoRungs, rampOf, MAX_OWN_WARMUPS, OWN_PCT_MAX } from '../lib/warmup-ramp.js'
 import { isWarmupRow } from '../lib/workout-model.ts'
 import { isAssisted } from '../lib/exercises.ts'
@@ -29,10 +29,12 @@ export function withWarmupChoice(c, choice, seedRows) {
 /** The rows today's work weight would open with, as "20 × 10 · 40 × 5". Null when there is none to show. */
 function previewLine(st, cfg, work, unit) {
   if (!(work > 0)) return null
-  const rows = warmupBlock(st, cfg, [{ w: work, r: cfg.reps || 5 }], { grid: dropGrid(st, cfg), floor: barFloor(st, cfg.id), unit })
+  const loads = loadChoices(st, cfg)
+  if (!loads.valid(work)) return null
+  const rows = warmupBlock(st, cfg, [{ w: work, r: cfg.reps || 5 }], { grid: loads.ramp, floor: barFloor(st, cfg.id), unit })
   if (!rows) return null
-  if (!rows.length) return t('Nothing at {0} {1}: that one starts cold.', fmtNum(work), unit)
-  return rows.filter(isWarmupRow).map(r => isoRun(fmtNum(r.w) + ' × ' + (r.sides ? r.sides.L.r : r.r))).join(' · ')
+  if (!rows.length) return t('Nothing at {0} {1}: that one starts cold.', fmtPlate(work), unit)
+  return rows.filter(isWarmupRow).map(r => isoRun(fmtPlate(r.w) + ' × ' + (r.sides ? r.sides.L.r : r.r))).join(' · ')
 }
 
 export default function WarmupConfig({ st, ex, c, setC }) {
@@ -85,7 +87,7 @@ export default function WarmupConfig({ st, ex, c, setC }) {
     {choice === 'own' && <OwnWarmupRows rows={rows} setRows={setRows} lowest={lowest} bar={floor > 0} />}
     <div className="small dim" style={{ marginTop: 6 }}>
       {/* Settings > Units can count warm-ups in volume (#719); records and progression never do. */}
-      {preview ? t('With {0} {1} today: {2}', fmtNum(work), unit, preview)
+      {preview ? t('With {0} {1} today: {2}', fmtPlate(work), unit, preview)
         : choice === 'count'
           ? st.volumeWarmups === true
             ? isAssisted(cfg)

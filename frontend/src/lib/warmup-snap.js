@@ -25,7 +25,14 @@ export function snapDown(x, grid) {
  * the body alone on a weighted bodyweight lift), never under the bar (`floor`) and never above
  * the set it warms you up for.
  */
-export function rungWeight(rung, work, grid, floor = 0) {
+export function assistanceRung(x, work, grid) {
+  if (Array.isArray(grid)) return grid.find(w => w > 0 && w >= x - EPS) ?? grid.at(-1) ?? work
+  const up = typeof grid === 'function' ? grid(x) : tidy(Math.max(1, Math.ceil(x / grid - EPS)) * grid)
+  return Math.max(work, up)
+}
+
+export function rungWeight(rung, work, grid, floor = 0, assisted = false) {
+  if (assisted) return assistanceRung(work * (2 - (rung.wp || 0) / 100), work, grid)
   if (!(work > 0)) return 0
   if (rung.wb) return Math.min(work, Math.max(0, floor))
   const pct = Number(rung.wp)

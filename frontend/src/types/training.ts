@@ -7,7 +7,7 @@ export type Side = 'L' | 'R'
 
 /** One limb of a per-side row, as lib/workout-model.ts sideOf normalises it. */
 export interface SideRow extends SetRow {
-  w: number
+  w: number | null
   r: number
   done: boolean
   /** 'manual' once the user changed this side's load by hand. */
@@ -45,7 +45,7 @@ export interface Best1RM extends BestSet { d: string; t: number }
 export interface OneRmRecord extends BestSet { prev: number }
 
 /** A progression rule (lib/progression.ts POLICIES). */
-export type ProgPolicy = 'off' | 'linear' | 'greyskull' | 'double' | 'steady' | 'triple' | 'undulating' | 'density' | 'ladder' | 'time' | 'wendler' | 'accumulation'
+export type ProgPolicy = 'off' | 'linear' | 'adp' | 'greyskull' | 'double' | 'steady' | 'triple' | 'undulating' | 'density' | 'ladder' | 'time' | 'wendler' | 'accumulation'
 
 /**
  * An exercise's settings as a routine slot, an entry's `target` or a picked config carries them
@@ -112,7 +112,13 @@ export interface ExerciseCfg {
 }
 
 /** What a routine's exercise asked for, as stamped on an entry (`entry.planned`, issue #275). */
+export type Resistance = 'external' | 'assisted' | 'unknownHelp' | 'body' | 'unweighted' | 'weighted' | 'unknown'
+
 export interface Planned {
+  first?: boolean
+  policy?: string
+  resistance?: Resistance
+  repsMax?: number
   sets?: number
   reps?: number
   repsMin?: number

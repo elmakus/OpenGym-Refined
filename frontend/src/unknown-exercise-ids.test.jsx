@@ -165,6 +165,7 @@ describe('exercise ids this build does not know', () => {
     render(<Workout />)
     act(() => useStore.getState().update(s => { s.active.entries.forEach(e => e.sets.forEach(set => { set.done = true })) }))
     act(() => finishWorkout())
+    act(() => useUI.getState().sheets.at(-1).render(() => {}).props.sections[0].items[0].onClick())
     const S = useStore.getState().S
     expect(S.active).toBeNull()
     expect(S.workouts.find(w => w.id === A.id).entries.map(e => e.id)).toEqual([UNK, SQUAT])

@@ -40,7 +40,7 @@ const drawn = (view, k) => !!view && (view.buttons.includes(k) || (STEP_KEYS.inc
 /** Why a button that would be drawn with endless room is missing, or null when it shows everywhere. */
 function roomNote (views, k) {
   if (!views || !drawn(views.all, k)) return null
-  if (views.android) return drawn(views.android, k) ? null : t('No room on the notification.')
+  if (views.android) return null
   if (!drawn(views.lock, k)) return t('No room on the Lock Screen.')
   if (views.island && !drawn(views.island, k)) return t('Lock Screen only.')
   return null
@@ -77,8 +77,6 @@ export function optionNotes (S, G, { os = null, island = false, surface = 'lock'
   const android = surfaces[0] === 'android'
   if (!own) {
     if (G.buttons.adjust) out.adjust = roomNote(set, 'wUp') || roomNote(set, 'rUp')
-    // Android's Less weight and More weight are the whole point there (the row says so itself).
-    if (android) out.adjust = null
     if (G.buttons.nextEx) out.nextEx = roomNote(set, 'next')
     if (G.buttons.pause) out.pause = roomNote(set, 'pause')
     // With the effort button there, the button says it ("RIR 2") and no chip is owed.

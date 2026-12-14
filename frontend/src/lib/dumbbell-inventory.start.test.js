@@ -89,7 +89,7 @@ describe('rowsOnOwned', () => {
     expect(out[2].w).toBe(14)
     expect(out[3].sides.L.w).toBe(14)
     expect(out[3].sides.R.w).toBe(16)
-    expect(out[4].w).toBe(0)
+    expect(out[4].w).toBe(10) // No zero bell in this rack.
   })
   it('null keeps the rows', () => {
     const rows = [{ w: 15 }]

@@ -1,0 +1,148 @@
+// Shared by Cards and the in-app strip. All decisions use the current workout,
+// including after resume or Undo. UI drafts are never historical observations.
+import type { Entry, SetRow, State } from '../types/model.ts'
+import type { Side } from '../types/training.ts'
+import { refreshAdp } from './adp.ts'
+import { barFloor } from './history/build-sets.ts'
+import { modeOf, repStep } from './history/modes.ts'
+import { cascadeWeight, setSpanAt } from './history/row-edit.ts'
+import { liveReramp } from './history/warmups.ts'
+import { forecast } from './nuzzo.ts'
+import { loadChoices } from './plates.ts'
+import { withWarmupBlock } from './warmup-ramp.js'
+import { actual, eligible, helps, massAt, meaningOf, ordinary, ordinaryWork, shapeOf, unweighted } from './work-evidence.ts'
+import { hasCompletedWork, isSideSet, isWarmupRow, markWarmupEdited, setSideField, syncSideAggregate, toggleSide, WEIGHT_ORIGIN_MANUAL } from './workout-model.ts'
+
+export function mayLog(e: Entry, i: number, side?: Side) {
+  const row = e?.sets?.[i]
+  if (!row) return false
+  if (!ordinary(row) || (side ? row.sides?.[side]?.done : row.done)) return true
+  const [first] = setSpanAt(e.sets, i)
+  return !e.sets.slice(0, first).some(r => ordinary(r) && !r.done)
+}
+
+export function weightLocked(e: Entry, i: number) {
+  const [at, count] = setSpanAt(e.sets, i)
+  return (count === 2 || isSideSet(e.sets[i])) && e.sets.slice(at, at + count).some(hasCompletedWork)
+}
+
+export function hiddenReps(S: State, e: Entry, row: SetRow, part = row): boolean {
+  if (part === row && isSideSet(row)) return hiddenReps(S, e, row, row.sides.L) || hiddenReps(S, e, row, row.sides.R)
+  return S.hideSuggestedReps === true && !S.active?.editingWorkoutId && !e.deload && !part.done && !part.repOrigin &&
+    modeOf(shapeOf(e)) === 'reps' && (ordinary(row) || isWarmupRow(row))
+}
+
+export function repStepValue(S: State, e: Entry, i: number, direction: number, side?: Side): [number, 'revealed' | 'manual'] {
+  const row = e.sets[i]!, part = side ? row.sides![side]! : row
+  if (hiddenReps(S, e, row, part)) {
+    const ordinal = ordinaryWork(e.sets).indexOf(row)
+    const estimate = ordinal >= 0 ? forecast(S, e, ordinal, part.w ?? null, side) : null
+    return [estimate ?? part.r ?? 0, 'revealed']
+  }
+  return [Math.max(0, (part.r || 0) + direction * (side ? 1 : repStep(e.target))), 'manual']
+}
+
+type CheckResult = { error?: 'order' | 'reps' | 'load' | 'duration'; copy?: number }
+
+export function completion(S: State, e: Entry, i: number, side?: Side): CheckResult {
+  const row = e?.sets?.[i]
+  const part = side ? row?.sides?.[side] : row
+  if (!row || !part || isSideSet(row) !== !!side) return { error: 'order' }
+  if (part.done) return {}
+  const past = S.active?.editingWorkoutId || S.active?.backfill
+  if (!past && !mayLog(e, i, side)) return { error: 'order' }
+  const cfg = shapeOf(e), mode = modeOf(cfg)
+  if (mode === 'time' && !(row.sec! > 0)) return { error: 'duration' }
+  if (!past && (mode === 'reps' || (mode === 'time' && part.w != null))) {
+    const loads = loadChoices(S, cfg)
+    if (!loads.valid(part.w)) return { error: 'load' }
+  }
+  if (mode !== 'reps') return {}
+  if (hiddenReps(S, e, row, part)) {
+    const work = ordinaryWork(e.sets)
+    const prev = work[work.indexOf(row) - 1]
+    const source = actual(prev, side)
+    return source ? { copy: source.r } : { error: 'reps' }
+  }
+  return Number.isInteger(part.r) && part.r! > 0 ? {} : { error: 'reps' }
+}
+
+export function toggleLogged(S: State, e: Entry, i: number, side?: Side) {
+  const { copy, error } = completion(S, e, i, side)
+  if (error) return false
+  const row = e.sets[i]!
+  const part = side ? row.sides![side]! : row
+  if (copy != null) {
+    part.repOrigin = 'copied'
+    part.repSeed = part.r
+    part.r = copy
+  } else if (part.done && part.repOrigin === 'copied') {
+    part.r = part.repSeed
+    delete part.repOrigin
+    delete part.repSeed
+  }
+  if (side) e.sets[i] = toggleSide(row, side)
+  else row.done = !row.done
+  const active = S.active!
+  if (active.editingWorkoutId) return true
+  const logged = e.sets[i]!, kind = meaningOf(e)
+  if (ordinary(logged) && helps(kind)) {
+    if (logged.done) logged.floor = loadChoices(S, shapeOf(e)).floor
+    else delete logged.floor
+  }
+  if ((kind === 'assisted' || kind === 'weighted') && e.planned?.policy === 'adp' && !active.massPrompt &&
+      eligible(active, e) && !e.sessionTarget && !massAt(S, active) && actual(ordinaryWork(e.sets)[0])) active.massPrompt = 'pending'
+  refreshAdp(S, e)
+  return true
+}
+
+// Mutate a store draft in the exercise's displayed unit.
+export function changeSet(S: State, e: Entry, i: number, field: string, v: number | null, side?: Side, origin: 'manual' | 'revealed' = 'manual') {
+  const past = S.active?.editingWorkoutId || S.active?.backfill
+  const row = e?.sets?.[i]
+  const part = side ? row?.sides?.[side] : row
+  if (!row || !part || (!past && !mayLog(e, i, side))) return false
+  if ((field === 'r' || field === 'sec') && part.done && !(v! > 0)) return false
+  if (field === 'w') {
+    const cfg = shapeOf(e)
+    const loads = loadChoices(S, cfg)
+    if (v == null && (unweighted(meaningOf(e)) || (modeOf(cfg) === 'time' && loads.valid(0)))) v = 0
+    if (!past && (weightLocked(e, i) || (v == null ? part.done : !loads.valid(v)))) return false
+    const prev = part.w
+    const [start, count] = setSpanAt(e.sets, i)
+    const assign = (r: SetRow) => { r.w = v; r.weightOrigin = WEIGHT_ORIGIN_MANUAL }
+    if (past) {
+      assign(part)
+      if (side) e.sets[i] = syncSideAggregate(row)
+    } else {
+      for (let j = start; j < start + count; j++) {
+        const r = e.sets[j]!
+        assign(r)
+        if (isSideSet(r)) {
+          assign(r.sides.L)
+          assign(r.sides.R)
+        }
+        e.sets[j] = markWarmupEdited(r, field)
+      }
+    }
+    e.sets = cascadeWeight(e.sets, past ? i : start + count - 1, v, past ? side : null, Number(e.target?.backoffStep) || 0, { prev })
+    if (!isWarmupRow(row) && i === e.sets.findIndex(x => !isWarmupRow(x)) && modeOf(cfg) === 'reps') {
+      const floor = barFloor(S, e.id)
+      if (!past && i === 0 && prev == null && v != null) {
+        e.sets = withWarmupBlock(S, cfg, e.sets, { grid: loads.ramp, floor, unit: S.unit })
+      } else e.sets = liveReramp(e.sets, loads.ramp, floor, helps(meaningOf(e)))
+    }
+  } else {
+    if (field === 'r') {
+      part.repOrigin = origin
+      delete part.repSeed
+    }
+    if (side) e.sets[i] = setSideField(row, side, field, v)
+    else if (v == null) delete row[field]
+    else row[field] = v
+    if (field === 'sec') delete row.planSec
+    e.sets[i] = markWarmupEdited(e.sets[i]!, field)
+  }
+  if (!past && ordinary(row) && (field === 'w' || (field === 'r' && part.done))) refreshAdp(S, e)
+  return true
+}

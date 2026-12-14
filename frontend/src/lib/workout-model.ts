@@ -247,9 +247,12 @@ export function completedVolumeOf(set: MaybeRow): number {
   return (Number(set.w) || 0) * (Number(set.r) || 0) + extraVolumeOf(set)
 }
 
+const loadOf = (w: unknown) => typeof w === 'number' && Number.isFinite(w) ? w : null
 const sideOf = (value: unknown): SideRow => {
   const v = objectOf(value)
-  const out: SideRow = { w: Number(v.w) || 0, r: Number(v.r) || 0, done: v.done === true }
+  const out: SideRow = { w: loadOf(v.w), r: Number(v.r) || 0, done: v.done === true }
+  if (v.repOrigin) out.repOrigin = v.repOrigin
+  if (v.repOrigin === 'copied') out.repSeed = v.repSeed
   if (v.rir != null) out.rir = v.rir
   if (v.rpe != null) out.rpe = v.rpe
   if (v.weightOrigin === WEIGHT_ORIGIN_MANUAL) out.weightOrigin = WEIGHT_ORIGIN_MANUAL
@@ -269,7 +272,7 @@ const sideOf = (value: unknown): SideRow => {
 export function makeSideSet(row: MaybeRow = {}): SetRow {
   const base = objectOf(row)
   const half = Math.round((Number(base.r) || 0) / 2)
-  const w = Number(base.w) || 0
+  const w = loadOf(base.w)
   const side = () => ({ w, r: half, done: false })
   const next = { ...base, sides: { L: side(), R: side() } }
   // effort/done/reps on the parent become derived — drop any straight-set leftovers so the row
@@ -285,7 +288,7 @@ export function syncSideAggregate(row: unknown): SetRow {
   if (!isSideSet(base)) return { ...base }
   const L = sideOf(base.sides.L)
   const R = sideOf(base.sides.R)
-  const out = { ...base, sides: { L, R }, r: L.r + R.r, w: Math.max(L.w, R.w), done: L.done && R.done }
+  const out = { ...base, sides: { L, R }, r: L.r + R.r, w: L.w == null || R.w == null ? L.w ?? R.w : Math.max(L.w, R.w), done: L.done && R.done }
   // The row's effort tail shows the harder side: fewer reps in reserve (lower RIR) or a higher RPE.
   // Only one scale is ever in play, matching how a straight row carries rir XOR rpe.
   delete out.rir; delete out.rpe

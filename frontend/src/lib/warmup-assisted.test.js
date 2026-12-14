@@ -51,9 +51,9 @@ describe('an assisted warm-up carries more help than the work set', () => {
     expect(warmOf(out)).toEqual([20, 30])
   })
 
-  it('has nothing to ramp when the work set has no help at all', () => {
+  it('uses the positive native neighbour when a confirmed work set needs no help', () => {
     const rows = buildSets(S, { ...cfg, weight: 0, warmupSets: 2 }, { step: 2.5 })
-    expect(warmOf(rows)).toEqual([0, 0])
+    expect(warmOf(rows)).toEqual([2.5, 2.5])
   })
 
   it('re-ramps after progression takes help away (less help)', () => {

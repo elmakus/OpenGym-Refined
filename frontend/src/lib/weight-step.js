@@ -43,6 +43,7 @@ function slots(S) {
   const out = []
   for (const r of S?.routines || []) for (const e of r?.ex || []) {
     if (ownStep(e)) out.push(e)
+    for (const member of e.members || []) if (ownStep(member)) out.push(member)
     for (const c of Object.values(e?.subCfg || {})) if (ownStep(c)) out.push(c)
   }
   return out
@@ -70,6 +71,7 @@ export function applyStepToAll(S) {
     ...r,
     ex: r.ex.map(e => {
       let out = clearInc(e)
+      if (out?.members) out = { ...out, members: out.members.map(clearInc) }
       if (out?.subCfg && typeof out.subCfg === 'object') {
         out = { ...out, subCfg: Object.fromEntries(Object.entries(out.subCfg).map(([k, c]) => [k, clearInc(c)])) }
       }

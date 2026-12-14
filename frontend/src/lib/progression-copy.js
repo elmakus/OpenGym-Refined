@@ -10,7 +10,7 @@ import { POLICY_NAME } from './progression.ts'
 // (QA 1.4.7). Read off the English source, which every translation follows.
 const NAMES_RULE = { wendler: /5\/3\/1/, accumulation: /Accumulation|Intensification/ }
 
-export function progressionGuidance(plan) {
+export function progressionGuidance(plan, hideReps = false) {
   // A running programme's target (lib/programmes.js) explains itself, whatever the policy.
   if (plan?.kind === 'programme' && plan.why) return { policyLabel: 'Programme', why: plan.why, prog: plan.prog || null }
   // A deload week of your own (lib/deload-cycle.js) says so, whatever the policy.
@@ -18,5 +18,10 @@ export function progressionGuidance(plan) {
   if (!plan?.why || plan.kind === 'off' || plan.policy === 'off') return null
   const policyLabel = POLICY_NAME[plan.policy]
   if (!policyLabel) return null
+  if (hideReps && plan.reps != null && plan.why.length > 1) {
+    const [key, sets] = plan.why
+    return key === '{0} sets of {1}. Time to add weight or try a harder variation.'
+      ? { policyLabel, why: [key, sets, '–'] } : null
+  }
   return { policyLabel, why: plan.why, ...(NAMES_RULE[plan.policy]?.test(String(plan.why[0])) ? { named: true } : {}) }
 }

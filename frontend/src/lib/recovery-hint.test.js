@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { recoveryHint, lastWorked, HINT_NEGLECT_DAYS, hintText, hintDay } from './recovery-hint.js'
 import { fatigueOf } from './recovery.ts'
 import { activityStimuli } from './activities.js'
+import { awardGroups, materialize } from './exercise-groups.ts'
 
 const SQUAT = '0043', BENCH = '0025', ROW = '0027', RDL = '0085', OHP = '0091'
 // Wednesday 28 Oct 2026, 09:00.
@@ -39,6 +40,16 @@ describe('recoveryHint', () => {
 
   it('a planned day that does not lean on it says nothing about it', () => {
     expect(hint(state(HISTORY, { week: { 3: ['Arms'], 5: ['Push'] } }))).toBeNull()
+  })
+
+  it('counts only the current member of a planned exercise group', () => {
+    const r = routine('Group', [SQUAT])
+    r.ex[0].members = [{ id: BENCH }, { id: ROW }]
+    const S = state(HISTORY, { routines: [r], week: { 3: [r.id] } })
+    expect(hint(S)?.kind).toBe('lighter')
+    const entry = materialize(S, r).ex[0]
+    awardGroups(S, { entries: [{ ...entry, target: entry, planned: entry, sets: sets(4) }] }, NOW)
+    expect(hint(S)).toBeNull()
   })
 
   it('a planned rest day stays calm: only that the rest comes at a good time', () => {

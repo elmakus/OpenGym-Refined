@@ -10,7 +10,7 @@ import RoutineEdit from './RoutineEdit.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { bindUI } from '../components/ui.jsx'
-import { exConfigSheet } from '../sheets.jsx'
+import { exConfigSheet, exercisePicker } from '../sheets.jsx'
 import { ROUTINE_POLICIES } from '../lib/progression.ts'
 
 vi.mock('../lib/api.js', () => ({ api: vi.fn(() => Promise.resolve({})) }))
@@ -78,4 +78,38 @@ describe('routine editor and the training-max rules', () => {
     }))
     expect(host.querySelector('.item-open .ss').textContent).toBe('3 × 3+ · TM 100 kg')
   })
+})
+
+it('creates, reorders, configures and dissolves a three-exercise group in one slot', async () => {
+  const { EXIDX } = await import('../lib/exercises.ts')
+  const host = renderRoutine({ ex: [{ id: '0017', sets: 3, repsMin: 10, reps: 15, restSec: 75 }] })
+  const slot = () => useStore.getState().S.routines[0].ex[0]
+  const click = el => act(() => el.click())
+  const top = () => mount(useUI.getState().sheets.at(-1).render(() => {}))
+  const byText = (el, text) => [...el.querySelectorAll('button')].find(b => b.textContent === text)
+  click(host.querySelector('[data-row-open]'))
+  act(() => exConfigSheet.mock.calls.at(-1)[8].onGroup())
+  const form = top()
+  exercisePicker.mockReturnValue({ close: vi.fn() })
+  for (const id of ['0652', '2330']) {
+    click(byText(form, 'Add exercise'))
+    act(() => exercisePicker.mock.calls.at(-1)[0](EXIDX[id]))
+  }
+  click(form.querySelectorAll('[data-member-up]')[1])
+  click(byText(form, 'Save'))
+  expect(slot().members.map(m => m.id)).toEqual(['2330', '0652'])
+  expect(slot().members[0].prog).toBe('adp')
+  expect(slot().members[0].sets).toBeUndefined()
+  expect(slot().restSec).toBe(75)
+  expect(host.querySelectorAll('[data-routine-row]')).toHaveLength(1)
+  click(host.querySelector('[data-row-open]'))
+  const edit = top()
+  click(edit.querySelector('[data-edit-member]'))
+  act(() => exConfigSheet.mock.calls.at(-1)[2]({ sets: 4, reps: 15, repsMin: 10, restSec: 100, inc: 1, prog: 'adp' }))
+  click(byText(edit, 'Save'))
+  expect(slot()).toMatchObject({ sets: 4, restSec: 100, inc: 1 })
+  click(host.querySelector('[data-row-open]'))
+  click(top().querySelector('[data-ungroup]'))
+  expect(slot().members).toBeUndefined()
+  expect(slot().id).toBe('0017')
 })

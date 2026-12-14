@@ -52,18 +52,18 @@ export const KIND_DETAILS = {
   carry: ['partner', 'equip', 'notes'],
 }
 export const KIND_BUTTONS = {
-  lift: ['wDown', 'wUp', 'rDown', 'rUp', 'effort', 'next', 'warm', 'addSet', 'pause'],
-  band: ['rDown', 'rUp', 'effort', 'next', 'addSet', 'pause'],
-  hold: ['next', 'addSet', 'pause'],
+  lift: ['wDown', 'wUp', 'rDown', 'rUp', 'effort', 'next', 'pause'],
+  band: ['rDown', 'rUp', 'effort', 'next', 'pause'],
+  hold: ['next', 'pause'],
   cardio: ['next', 'pause'],
-  carry: ['wDown', 'wUp', 'next', 'addSet', 'pause'],
+  carry: ['wDown', 'wUp', 'next', 'pause'],
 }
 // The order buttons are kept in when a surface has less room than the list: Log set first, then
-// a − + pair together, then the rest. iOS draws Log set last (the primary on the right), Android first.
+// a − + pair together, then the rest. iOS draws Log set last (the primary on the right).
 const PRIORITY = ['log', 'wDown', 'wUp', 'rDown', 'rUp', 'effort', 'restAdd', 'restSkip', 'next', 'pause', 'warm', 'addSet', 'finish']
 export const byPriority = list => [...new Set(list)].sort((a, b) => PRIORITY.indexOf(a) - PRIORITY.indexOf(b))
-// Buttons each surface has room for (Apple: Lock Screen about 160 pt tall; Android: three actions).
-export const BUTTON_ROOM = { lock: 4, island: 3, android: 3 }
+// Buttons each surface has room for (Apple: Lock Screen about 160 pt tall; Android: informational).
+export const BUTTON_ROOM = { lock: 4, island: 3, android: 0 }
 
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v)
 const bool = (v, d) => (typeof v === 'boolean' ? v : d)
@@ -295,7 +295,7 @@ export function glanceView (attributes, state, surface = 'lock', now = Date.now(
     out.title = done < total ? (L.openApp || '') : (L.allDone || '')
     out.sub = st.name || ''
     if (elapsedOn) out.clock = { kind: 'elapsed', start }
-    out.buttons = g.lk ? ['finish'] : []
+    if (g.lk && surface !== 'android') out.buttons = ['finish']
     return out
   }
   out.still = g.pic ? cur.img || null : null
@@ -305,7 +305,7 @@ export function glanceView (attributes, state, surface = 'lock', now = Date.now(
     out.title = cur.exName
     out.sub = cur.setLine
     out.big = bigOf(cur)
-    out.buttons = [...(st.auto ? ['stopAuto'] : []), 'log']
+    if (surface !== 'android') out.buttons = [...(st.auto ? ['stopAuto'] : []), 'log']
     // The time since the start under the hold's clock, as during a rest.
     if (elapsedOn) out.since = start
     out.logWords = out.buttons.length === 1
@@ -346,7 +346,7 @@ export function glanceView (attributes, state, surface = 'lock', now = Date.now(
   // iOS (the Lock Screen and the island) draws a − + pair beside its number, a stepper in place
   // of the big line, so weight, reps and the effort button all fit: four − + buttons in the row
   // left no room for anything else and squeezed it (TestFlight 67). Only for a plain lift, whose
-  // big line is just those numbers; Android has no room for steppers and keeps them as actions.
+  // big line is just those numbers.
   if (phase === 'work' && (surface === 'lock' || surface === 'island') && !cur.kd && !cur.bg && cur.tv?.weight && cur.tv?.reps) {
     for (const [f, down, up] of [['w', 'wDown', 'wUp'], ['r', 'rDown', 'rUp']]) {
       const list = cur.adj?.[f]
