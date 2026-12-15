@@ -912,7 +912,7 @@ export const useStore = create((set, get) => {
   let noGzip = false   // a gzipped push was refused this run: send plain from now on
   const doPush = async (tok, attempt = 0) => {
     const S = get().S
-    const { base } = metaOf()
+    const { base, owed } = metaOf()
     // A forced push is one attempt. One that fails is retried as an ordinary push against the
     // revision this copy descends from: kept armed, it went out later without a baseRev and
     // replaced whatever another device had written in the meantime.
@@ -928,6 +928,8 @@ export const useStore = create((set, get) => {
     const body = { state: S, stamped: !(legacy && legacy.owner === get().user?.id) }
     if (asReplace != null) { body.baseRev = asReplace.rev; if (asReplace.wid) body.baseWid = asReplace.wid }
     else if (!force && base) { body.baseRev = base.rev; if (base.wid) body.baseWid = base.wid }
+    // A mirror can owe a refused plan merge without a revision. Only an empty server can take it as is.
+    else if (!force && owed) body.baseRev = 0
     try {
       // Gzipped only to a server that said it takes it (#1489). One that refuses the gzipped body
       // anyway (a proxy that mangles it, a config read from a server this phone has since left)

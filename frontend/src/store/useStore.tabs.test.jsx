@@ -298,6 +298,31 @@ describe('two valid plans that reserve the same exercise and range', () => {
     expect(ids(srv.doc).sort()).toEqual(['here', 'new', 'old'])
   })
 
+  it.each(['restart', 'offline'])('keeps both conflicting plans after %s without a revision marker', async interruption => {
+    const srv = seed()
+    localStorage.removeItem('gym_sync')
+    localStorage.setItem('gym_dirty', '1')
+    let A = await openTab()
+    await A.getState().pullState()
+    refused(A)
+    if (interruption === 'restart') A = await openTab()
+    else {
+      h.api = async () => { throw new TypeError('offline') }
+      await A.getState().syncNow()
+      h.api = srv.handler
+    }
+    A.getState().update(s => { s.restSec++ })
+    await A.getState().syncNow()
+    expect(srv.doc.routines).toEqual([group])
+    expect(saved().routines).toEqual([other])
+    refused(A)
+    A.getState().update(correct)
+    await A.getState().syncNow()
+    expect(srv.puts().at(-1)).toMatchObject({ baseRev: 2, baseWid: 'remote' })
+    expect(srv.doc.routines).toHaveLength(2)
+    expect(A.getState().sync.status).toBe('ok')
+  })
+
   it.each([1, 2])('ends %i Sync now calls when the debounced PUT meets a plan conflict', async calls => {
     const srv = seed()
     const A = await openTab()
