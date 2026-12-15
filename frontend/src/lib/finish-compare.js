@@ -4,7 +4,7 @@
 // after this workout was saved, so the summary cannot promise a number the next session won't.
 import { isWarmupRow, isFailureSet, isSideSet, dropsOf } from './workout-model.ts'
 import { buildPlannedEntry } from './session-start.js'
-import { actual, compatible, eligible, helps, meaningOf, massAt, ordinaryWork } from './work-evidence.ts'
+import { actual, canProgress, compatible, helps, indexedWork, meaningOf, massAt } from './work-evidence.ts'
 import { adpHistory, adpResults } from './adp.ts'
 import { materialize } from './exercise-groups.ts'
 import { workoutAt, modeOf, burstRepsOf, repStep, isBw } from './history.ts'
@@ -54,7 +54,7 @@ export function trendOf(today, last) {
 
 // Partial work belongs on Today even when it supplies no comparison anchor.
 function performed(e) {
-  return ordinaryWork(e.sets).flatMap(row => {
+  return e.sets.flatMap(row => {
     if (!isSideSet(row)) return actual(row) || []
     return ['L', 'R'].flatMap(side => {
       const a = actual(row, side)
@@ -71,10 +71,10 @@ function comparePlan(st, w, e, routine, cfg) {
   const prior = anchor && adpHistory({ ...st, active: w }, e).find(p => compatible(p.entry, e))?.entry
   const sign = helps(meaningOf(e)) ? -1 : 1
   const last = prior ? performed(prior) : null
-  const prev = prior && actual(ordinaryWork(prior.sets)[0])
+  const prev = prior && actual(indexedWork(prior.sets)[0])
   const trend = prev ? Math.sign(sign * (anchor.w - prev.w) || anchor.r - prev.r) : null
   let next = null
-  if (cfg && eligible(w, e)) {
+  if (cfg && canProgress(w, e)) {
     const start = Math.max(Date.now(), (w.completedAt ?? w.end ?? 0) + 1)
     const active = { start, mass: massAt(st, { start }) }
     const { target } = buildPlannedEntry({ ...st, active }, cfg, routine)

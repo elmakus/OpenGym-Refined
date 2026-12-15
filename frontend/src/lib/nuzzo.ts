@@ -2,7 +2,7 @@
 import type { Entry, State } from '../types/model.ts'
 import type { Resistance, Side } from '../types/training.ts'
 import { canonicalExId, EXIDX } from './exercises.ts'
-import { massAt, meaningOf, ordinaryWork, priorWork, unweighted, validLoad, workFact } from './work-evidence.ts'
+import { massAt, meaningOf, indexedWork, priorWork, unweighted, validLoad, workFact } from './work-evidence.ts'
 
 const general = [87.79, 72.75, 60.48, 50.50, 42.37, 35.75, 30.37, 25.99, 22.43, 19.53, 17.11, 14.80, 12.37, 9.75, 7.15, 4.94, 3.28, 1]
 const bench = [127.49, 100.02, 78.88, 62.62, 50.10, 40.45, 33.01, 27.25, 22.79, 19.34, 16.59, 14.08, 11.51, 8.82, 6.23, 4.11, 2.59, 1]
@@ -56,7 +56,7 @@ function recent(S: State, e: Entry, prior: Prior, ordinal: number, side?: Side) 
   for (const { entry, workout, at } of prior) {
     if (at < after || out.length === 3) break
     const mass = massAt(S, workout)
-    const a = workFact(entry, ordinaryWork(entry.sets)[ordinal], mass, side)
+    const a = workFact(entry, indexedWork(entry.sets)[ordinal], mass, side)
     if (!a) continue
     out.push({ ...a, load: effectiveLoad(kind, a.w, mass) })
   }

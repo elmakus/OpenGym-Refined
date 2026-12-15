@@ -23,7 +23,11 @@ const day = 86400000, start = 100 * day
 const active = { start: start + day, exposureStart: start, mass: 90 }
 const entry = { id: '2330' }
 const row = (r, w = 60) => ({ w, r, done: true })
-const workout = (sets, e = entry, ms = 1) => ({ entries: [{ ...e, sets }], completedAt: start - ms, mass: 90 })
+const workout = (sets, e = entry, ms = 1) => {
+  let workIndex = 0
+  const rows = sets.map(s => s.warmup ? s : { ...s, workIndex: workIndex++ })
+  return { entries: [{ ...e, sets: rows }], completedAt: start - ms, mass: 90 }
+}
 const state = (...reps) => ({ active, workouts: reps.map((r, i) => workout([row(r)], entry, i + 1)) })
 
 it('forecasts from up to three actual capacities, subtracts two once and ignores effort', () => {
@@ -64,4 +68,16 @@ it('inverts a fractional midpoint with one observation, with no extrapolation', 
   const prior = priorWork(S, entry, start)
   expect(initialLoad(S, entry, prior, 9.5)).toBeCloseTo(60 * fractionAt(entry.id, 11.5) / fractionAt(entry.id, 17), 10)
   expect(initialLoad(S, entry, prior, 100)).toBeNull()
+})
+
+it('uses factual overrides, excludes this workout and never invents a planned ordinal', () => {
+  const S = state(12)
+  S.workouts[0].entries[0].override = true
+  expect(forecast(S, entry, 0, 60)).toBe(12)
+  S.active = { ...active, id: 'same' }
+  S.workouts[0].id = 'same'
+  expect(forecast(S, entry, 0, 60)).toBeNull()
+  S.workouts[0].id = 'prior'
+  delete S.workouts[0].entries[0].sets[0].workIndex
+  expect(forecast(S, entry, 0, 60)).toBeNull()
 })

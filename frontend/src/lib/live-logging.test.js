@@ -172,7 +172,7 @@ it('copies only from the matching side and never overwrites a reveal', () => {
 it('reveals the per-ordinal Forecast on either direction, preserves the seed on fallback, and respects actual deload', () => {
   const e = entry([row(35), row(35)])
   const s = state(e)
-  s.workouts = [{ end: 5000, entries: [entry([{ ...row(35, 13), done: true }])] }]
+  s.workouts = [{ end: 5000, entries: [entry([{ ...row(35, 13), done: true, workIndex: 0 }])] }]
   for (const d of [-1, 1]) expect(repStepValue(s, e, 0, d)).toEqual([13, 'revealed'])
   expect(repStepValue(s, e, 1, -1)).toEqual([8, 'revealed'])
   changeSet(s, e, 0, 'r', 13, undefined, 'revealed')
@@ -191,4 +191,28 @@ it('does not turn a blank first load into zero or an inventory minimum, initiali
   expect(completion(s, e, 0).error).toBe('load')
   expect(changeSet(s, e, 0, 'w', 35)).toBe(true)
   expect(e.sets.map(r => r.w)).toEqual([10, 35, 35])
+})
+
+it.each([false, true])('numbers work before filtering after ramp insertion and Undo (paired %s)', side => {
+  const s = { ...state(), hideSuggestedReps: false }
+  s.active.exposureStart = s.active.start
+  const cfg = { id: '2330', sets: 2, side, reps: side ? 16 : 8, warmup: 'own', warmupRows: [{ wp: 50, r: 6 }] }
+  const [e] = buildSessionEntries(s, { id: 'r', ex: [cfg] })
+  s.active.entries = [e]
+  const limbs = side ? ['R', 'L'] : [undefined]
+  expect(changeSet(s, e, 0, 'w', 40, limbs[0])).toBe(true)
+  expect(e.sets.map(set => set.w)).toEqual([20, 40, 40])
+  for (const i of [1, 2, 1]) for (const limb of limbs) expect(toggleLogged(s, e, i, limb)).toBe(true)
+  const [warmup, first, second] = buildCompletedWorkout(s.active).entries[0].sets
+  expect(warmup.workIndex).toBeUndefined()
+  expect(first).toMatchObject({ done: false, workIndex: 0 })
+  expect(second).toMatchObject({ done: true, workIndex: 1 })
+})
+
+it.each([null, 0, 5, 6, 10])('checks manual timed load %s against stock and requires positive seconds', w => {
+  const e = { id: '0289', target: { mode: 'time' }, sets: [{ sec: 0, w }] }
+  const s = { ...state(e), dumbbells: { kg: { weights: [5, 10] } } }
+  expect(toggleLogged(s, e, 0)).toBe(false)
+  e.sets[0].sec = 32
+  expect(toggleLogged(s, e, 0)).toBe(w !== 6)
 })

@@ -103,3 +103,15 @@ describe('a hold across a reload', () => {
     expect(restoreWork()).toBe(false)
   })
 })
+
+it.each([null, 0, 5, 6, 10])('checks the restored timed load %s before the screen binds', w => {
+  useStore.getState().update(s => {
+    s.dumbbells = { kg: { weights: [5, 10] } }
+    s.active.entries[1] = { id: '0289', target: { mode: 'time' }, sets: [{ sec: 45, w, weightOrigin: 'manual' }] }
+  }, false)
+  expect(plankSet().w).toBe(w)
+  localStorage.setItem(WORK_KEY, JSON.stringify({ endsAt: Date.now() - 5000, total: 32, owner: { ...owner, id: '0289' } }))
+  expect(restoreWork()).toBe(true)
+  expect(plankSet().sec).toBe(32)
+  expect(!!plankSet().done).toBe(w !== 6)
+})

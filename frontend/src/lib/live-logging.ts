@@ -10,7 +10,7 @@ import { liveReramp } from './history/warmups.ts'
 import { forecast } from './nuzzo.ts'
 import { loadChoices } from './plates.ts'
 import { withWarmupBlock } from './warmup-ramp.js'
-import { actual, eligible, helps, massAt, meaningOf, ordinary, ordinaryWork, shapeOf, unweighted } from './work-evidence.ts'
+import { actual, canProgress, helps, massAt, meaningOf, ordinary, shapeOf, unweighted } from './work-evidence.ts'
 import { hasCompletedWork, isSideSet, isWarmupRow, markWarmupEdited, setSideField, syncSideAggregate, toggleSide, WEIGHT_ORIGIN_MANUAL } from './workout-model.ts'
 
 export function mayLog(e: Entry, i: number, side?: Side) {
@@ -35,7 +35,7 @@ export function hiddenReps(S: State, e: Entry, row: SetRow, part = row): boolean
 export function repStepValue(S: State, e: Entry, i: number, direction: number, side?: Side): [number, 'revealed' | 'manual'] {
   const row = e.sets[i]!, part = side ? row.sides![side]! : row
   if (hiddenReps(S, e, row, part)) {
-    const ordinal = ordinaryWork(e.sets).indexOf(row)
+    const ordinal = e.sets.filter(ordinary).indexOf(row)
     const estimate = ordinal >= 0 ? forecast(S, e, ordinal, part.w ?? null, side) : null
     return [estimate ?? part.r ?? 0, 'revealed']
   }
@@ -59,7 +59,7 @@ export function completion(S: State, e: Entry, i: number, side?: Side): CheckRes
   }
   if (mode !== 'reps') return {}
   if (hiddenReps(S, e, row, part)) {
-    const work = ordinaryWork(e.sets)
+    const work = e.sets.filter(ordinary)
     const prev = work[work.indexOf(row) - 1]
     const source = actual(prev, side)
     return source ? { copy: source.r } : { error: 'reps' }
@@ -91,7 +91,7 @@ export function toggleLogged(S: State, e: Entry, i: number, side?: Side) {
     else delete logged.floor
   }
   if ((kind === 'assisted' || kind === 'weighted') && e.planned?.policy === 'adp' && !active.massPrompt &&
-      eligible(active, e) && !e.sessionTarget && !massAt(S, active) && actual(ordinaryWork(e.sets)[0])) active.massPrompt = 'pending'
+      canProgress(active, e) && !massAt(S, active) && actual(e.sets.find(ordinary))) active.massPrompt = 'pending'
   refreshAdp(S, e)
   return true
 }

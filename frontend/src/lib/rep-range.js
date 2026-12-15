@@ -1,3 +1,13 @@
+export const RANGE_POLICIES = ['adp', 'double', 'steady', 'triple', 'accumulation']
+export const climbsRange = policy => RANGE_POLICIES.includes(policy)
+
+// A saved single target already has both bounds. Don't widen it when reopening the plan.
+export function prescribedRange(reps, repsMin, stride = 1) {
+  return reps === repsMin && reps > 0 && reps % stride === 0
+    ? { reps, repsMin }
+    : normalizeRepRange(reps, repsMin, stride)
+}
+
 // Normalize the two bounds used by double progression.
 // `reps` is the upper bound and `repsMin` is the lower bound in persisted configs.
 export function normalizeRepRange(reps, repsMin, stride = 1) {

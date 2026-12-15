@@ -5,6 +5,7 @@ import type { ExerciseCfg, Resistance, Side } from '../types/training.ts'
 import { canonicalExId, EXIDX, isAssisted, isLoadedEq } from './exercises.ts'
 import { mergedInto } from './exercise-merge.js'
 import { isBw, isPerSide, modeOf, repStep } from './history/modes.ts'
+import { climbsRange, normalizeRepRange } from './rep-range.js'
 import { entryExcluded } from './history/lookups.ts'
 import { isSideSet, isWarmupRow, setType } from './workout-model.ts'
 import { allReadings, readingAt } from './weigh-ins.js'
@@ -15,12 +16,16 @@ import { entryAs, entryDbLoad } from './dumbbells.ts'
 export const exerciseKey = (S: Partial<State>, id: string): string => canonicalExId(mergedInto(S, canonicalExId(id)))
 
 /** Effective bounds per limb. Odd totals cannot represent a whole number on both limbs. */
-export function repBounds(cfg: ExerciseCfg): [number, number] | null {
+export function repBounds(cfg: ExerciseCfg, policy = cfg.prog): [number, number] | null {
   const step = repStep(cfg)
   const bw = isBw(cfg)
-  const lo = Number(bw ? cfg.reps : cfg.repsMin ?? cfg.reps) / step
-  const hi = Number(bw ? cfg.repsMax ?? cfg.reps : cfg.reps) / step
-  return Number.isInteger(lo) && Number.isInteger(hi) && lo > 0 && hi >= lo ? [lo, hi] : null
+  const { reps, repsMin } = cfg
+  if (reps == null || !Number.isInteger(reps) || reps <= 0 || reps % step) return null
+  const range = !bw && repsMin == null && climbsRange(policy) ? normalizeRepRange(reps, repsMin, step) : cfg
+  const lo = bw ? reps : range.repsMin ?? reps
+  const hi = bw ? cfg.repsMax ?? reps : range.reps!
+  return Number.isInteger(lo) && Number.isInteger(hi) && !(lo % step || hi % step) && lo > 0 && hi >= lo && hi <= PLAN_MAX_REPS
+    ? [lo / step, hi / step] : null
 }
 
 export function resistanceOf(cfg: ExerciseCfg): Resistance {
@@ -56,12 +61,13 @@ export const PLAN_MAX_REPS = 1000
 
 export const ordinary = (row: SetRow) => !isWarmupRow(row) && setType(row) === 'straight'
 
-export function ordinaryWork(sets: SetRow[]) {
+// Saved rows have no planned position unless the original Finish assigned one.
+export function indexedWork(sets: SetRow[]) {
   const rows: SetRow[] = []
   for (const row of sets) {
     if (!row || !ordinary(row)) continue
     const i = row.workIndex
-    rows[Number.isSafeInteger(i) && i! >= 0 && i! < PLAN_MAX_SETS ? i! : rows.length] = row
+    if (i != null && Number.isInteger(i) && i >= 0 && i < PLAN_MAX_SETS) rows[i] = row
   }
   return rows
 }
@@ -89,7 +95,7 @@ export function workFact(e: Entry, row: SetRow | undefined, mass: number | null,
 /** Missing ordinals and partial pairs must fail an all-work test, even in a sparse array. */
 export function allRequired(e: Entry, count: number, goal: number, mass: number | null = null) {
   if (!Number.isInteger(count) || count < 1 || !(goal > 0)) return false
-  const rows = ordinaryWork(e.sets)
+  const rows = indexedWork(e.sets)
   for (let i = 0; i < count; i++) {
     const row = rows[i], a = workFact(e, row, mass)
     if (!a || a.r < goal) return false
@@ -101,7 +107,7 @@ export function allRequired(e: Entry, count: number, goal: number, mass: number 
 export const originalBounds = (e: Entry) => repBounds({
   id: e.id, side: e.target?.side, bodyweight: e.target?.bodyweight,
   reps: e.planned?.reps, repsMin: e.planned?.repsMin, repsMax: e.planned?.repsMax,
-})
+}, e.planned?.policy)
 
 // Called on the same exercise/meaning after priorWork's selection.
 export function compatible(e: Entry, current: Entry) {
@@ -111,7 +117,11 @@ export function compatible(e: Entry, current: Entry) {
 }
 
 export function eligible(w: Workout, e: Entry) {
-  return !entryExcluded(w, e) && !e.deload && !e.override && modeOf(shapeOf(e)) === 'reps'
+  return !entryExcluded(w, e) && !e.deload && modeOf(shapeOf(e)) === 'reps'
+}
+
+export function canProgress(w: Workout, e: Entry) {
+  return eligible(w, e) && !w.lighter && !e.override && !e.sessionTarget
 }
 
 export function comparable(a: Entry, b: Entry) {
@@ -125,7 +135,7 @@ export function priorWork(S: Partial<State>, current: Entry, before: number) {
   const prior = []
   for (const w of S.workouts || []) {
     const at = w.completedAt ?? w.end
-    if (at == null || !(at < before)) continue
+    if ((w.id != null && w.id === S.active?.id) || at == null || !Number.isFinite(at) || !(at < before)) continue
     const e = w.entries.find(x => exerciseKey(S, x.id) === key)
     if (!e || !eligible(w, e) || !comparable(e, current)) continue
     prior.push({ at, workout: w, entry: entryAs(e, db) })

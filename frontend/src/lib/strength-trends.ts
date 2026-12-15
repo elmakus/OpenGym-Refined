@@ -1,7 +1,7 @@
 // A read-only comparison of two disjoint samples. Nothing here feeds a
 // prescription or the native strength and record statistics.
 import type { Entry, State, Workout } from '../types/model.ts'
-import { comparable, eligible, exerciseKey, massAt, meaningOf, ordinaryWork, workFact } from './work-evidence.ts'
+import { comparable, eligible, exerciseKey, massAt, meaningOf, workFact } from './work-evidence.ts'
 import { effectiveLoad, fractionAt, median } from './nuzzo.ts'
 import { entryAs } from './dumbbells.ts'
 import { EXIDX } from './exercises.ts'
@@ -27,7 +27,7 @@ type Sample = { d: string; w: Workout; e: Entry }
 function firstIndex(S: State, id: string, { w, e }: Sample) {
   const kind = meaningOf(e)
   const mass = massAt(S, w)
-  for (const row of ordinaryWork(entryAs(e, 'each').sets)) {
+  for (const row of entryAs(e, 'each').sets) {
     const a = workFact(e, row, mass)
     if (!a) continue
     const load = effectiveLoad(kind, a.w, mass)

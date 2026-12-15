@@ -204,3 +204,10 @@ describe('holds that start by themselves', () => {
     expect(useUI.getState().work).not.toBeNull()
   })
 })
+
+it.each([null, 0, 5, 6, 10])('checks a timed hold with load %s against the available dumbbells', w => {
+  renderWorkout([{ ...plank(1), id: '0289', sets: [{ sec: 10, w, done: false }] }], { dumbbells: { kg: { weights: [5, 10] } } })
+  tapStart()
+  wait(10000)
+  expect(doneOf()).toEqual([w !== 6])
+})

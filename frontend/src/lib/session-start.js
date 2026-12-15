@@ -4,7 +4,7 @@
 // Imports both history.js and progression.js (which itself imports history.js); nothing in
 // either imports this file, so there is no cycle.
 import { materialize } from './exercise-groups.ts'
-import { resistanceOf, unweighted } from './work-evidence.ts'
+import { originalBounds, resistanceOf, unweighted } from './work-evidence.ts'
 import { buildSets, applyIntensifierPlan, modeOf, barFloor, isBw, isPerSide, lastEntryFor, insertWarmupRow, bandClimbReps } from './history.ts'
 import { isWarmupRow, isSideSet, syncSideAggregate } from './workout-model.ts'
 import { nextPrescription, applyPrescription, defaultIncrement, weightIncrement, plannedOf, deloadTo, DELOAD_FACTOR, sessionsFor } from './progression.ts'
@@ -312,6 +312,12 @@ export function plannedConfigOf(entry) {
     if (planned[key] != null) out[key] = planned[key]
     // A plan with no range has no bottom to keep.
     else if (key === 'repsMin' || key === 'repsMax') delete out[key]
+  }
+  const bounds = originalBounds(entry)
+  if (bounds && !isBw({ ...out, id: entry.id }) && bounds[0] !== bounds[1]) {
+    const step = isPerSide(out) ? 2 : 1
+    out.repsMin = bounds[0] * step
+    out.reps = bounds[1] * step
   }
   // The training max the plan named, not the one the session ran on (a cycle may have raised it);
   // none when the plan named none and the TM is the session's own stamp. The week, the phase and

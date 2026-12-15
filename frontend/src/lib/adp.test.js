@@ -17,7 +17,7 @@ const open = (S, c = cfg, later = false) => buildSessionEntries(S, { id: 'r', ex
 const row = (w, r) => ({ w, r, done: true })
 const work = (rows, c = cfg, later = false) => ({ ...open(state(), c, later), sets: rows })
 const prior = (entry, age = 1000, mass = 80) => ({
-  id: String(age), entries: [entry], completedAt: start - age, mass,
+  id: String(age), entries: [{ ...entry, sets: entry.sets.map((set, workIndex) => ({ workIndex, ...set })) }], completedAt: start - age, mass,
 })
 const result = (rows, c = cfg, S = state()) => adpResults(S, work(rows, c), S.active)
 
@@ -183,6 +183,7 @@ it('shows floor cap advice only for a capped plan, until the next set increase r
   const three = { ...six, sets: 3 }
   train(S, atFloor(6), six)
   expect(train(S, atFloor(6), six).plan.why[0]).toContain('harder variation')
+  expect(open(S, three).target).toMatchObject({ sets: 3, reps: 10 })
   expect(open(S, three).plan.why).toBeUndefined()
   const next = train(S, atFloor(3), three)
   expect(next.target).toMatchObject({ sets: 4, reps: 9 })
@@ -288,4 +289,15 @@ it('holds a confirmed weighted zero when the suggested weekly deload is accepted
   const e = open(S, c)
   expect(e).toMatchObject({ deload: true, noProg: true, target: { weight: 0, sets: 2, reps: 12 } })
   expect(e.sets.map(r => r.w)).toEqual([0, 0])
+})
+
+it('cannot earn, initialize or seed from an override or a row without a planned position', () => {
+  for (const patch of [{ override: true }, { sessionTarget: { id: 'target' } }]) {
+    const saved = prior({ ...work([row(50, 12)]), ...patch })
+    expect(open(state([saved])).target.weight).toBeNull()
+  }
+  const saved = prior(work([row(50, 12)]))
+  delete saved.entries[0].sets[0].workIndex
+  expect(open(state([saved])).target.weight).toBeNull()
+  expect(finishCompare(state([saved]), saved)[0]).toMatchObject({ today: [{ w: 50, r: 12 }], last: null })
 })

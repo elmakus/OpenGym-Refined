@@ -13,6 +13,8 @@ const S = { workouts: [], unit: 'kg' }
 describe('a free swap keeps the slot\'s plan (Discord)', () => {
   it('reps to reps: the slot\'s sets, range and rest, the new exercise\'s own weight', () => {
     const slot = { id: BENCH, mode: 'reps', sets: 4, reps: 12, repsMin: 8, weight: 80, restSec: 150, prog: 'double' }
+    expect(freeSwapConfig({ ...slot, prog: 'adp', repsMin: undefined }, ONE_ARM, S)).toMatchObject({ repsMin: 20, reps: 24 })
+    expect(freeSwapConfig({ ...slot, repsMin: 12 }, ONE_ARM, S)).toMatchObject({ repsMin: 24, reps: 24 })
     const cfg = freeSwapConfig(slot, PULLDOWN, S)
     expect(cfg).toMatchObject({ mode: 'reps', sets: 4, reps: 12, repsMin: 8, restSec: 150 })
     // 80 kg on the bench says nothing about the pulldown.

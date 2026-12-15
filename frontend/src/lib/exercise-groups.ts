@@ -4,26 +4,28 @@ import type { Entry, GroupContext, GroupIdentity, Routine, RoutineSlot, State, W
 import { dbLoadFor } from './dumbbells.ts'
 import { policyFor, profileRule } from './progression.ts'
 import { isBw, modeOf, repStep } from './history/modes.ts'
-import { allRequired, eligible, exerciseKey, massAt, originalBounds, PLAN_MAX_REPS, PLAN_MAX_SETS, repBounds, resistanceOf } from './work-evidence.ts'
+import { allRequired, canProgress, exerciseKey, massAt, originalBounds, PLAN_MAX_REPS, PLAN_MAX_SETS, repBounds, resistanceOf } from './work-evidence.ts'
 
 type Bounds = [number, number]
 type Profile = Partial<State>
+
+export const slotBounds = (S: Profile, r: Pick<Routine, 'prog'>, slot: RoutineSlot) =>
+  repBounds(slot, policyFor(slot, r, null, profileRule(S)))
 
 export function withBounds(member: RoutineSlot, [lo, hi]: Bounds): RoutineSlot | null {
   const step = repStep(member)
   if (modeOf(member) !== 'reps' || !Number.isInteger(lo) || !Number.isInteger(hi) || lo < 1 || lo > hi || hi * step > PLAN_MAX_REPS) return null
   const { repsMin, repsMax, ...out } = member
   if (isBw(member)) return { ...out, weight: member.weight ?? 0, reps: lo * step, repsMax: hi * step }
-  return { ...out, ...(lo < hi ? { repsMin: lo * step } : {}), reps: hi * step }
+  return { ...out, repsMin: lo * step, reps: hi * step }
 }
 
 const shared = ['sets', 'restSec', 'restOff', 'nextRestSec', 'nextRestOff', 'sg', 'sgName', 'sgGap', 'sgRest', 'sgCircuit']
 const slotFields = (slot: RoutineSlot) => Object.fromEntries(shared.filter(k => slot[k] != null).map(k => [k, slot[k]]))
 
-export function groupMembers(slot: RoutineSlot): RoutineSlot[] {
+export function groupMembers(slot: RoutineSlot, bounds = repBounds(slot)): RoutineSlot[] {
   if (!slot.members) return [slot]
   const { members, ...first } = slot
-  const bounds = repBounds(first)
   if (!bounds || !Array.isArray(members) || members.length !== 2) return []
   const result = [first]
   for (const m of members) {
@@ -54,10 +56,11 @@ export function materialize(S: Profile, r: Routine): Routine {
   if (!r?.ex?.some(slot => slot?.members)) return r
   return { ...r, ex: r.ex.map((slot, i) => {
     if (!slot.members) return slot
-    const members = groupMembers(slot)
-    if (members.length !== 3) return slot
+    const bounds = slotBounds(S, r, slot)
+    const members = groupMembers(slot, bounds)
+    if (!bounds || members.length !== 3) return slot
     const context: GroupContext = [
-      identity(S, members, repBounds(slot)!), i === 0,
+      identity(S, members, bounds), i === 0,
       members.map(m => [policyFor(m, r, 'reps', profileRule(S)), resistanceOf(m), !!m.side, dbLoadFor(S, m) === 'as']),
     ]
     const earned = (n: number) => S.groupStages?.[stageKey(context, n)]?.earned
@@ -78,14 +81,14 @@ function validate(S: Profile, occurrences?: Entry[], prev?: Profile): Issue | nu
     const changed = new Set(routines.filter(r => old.get(r.id) !== JSON.stringify(r.ex)))
     routines.sort((a, b) => Number(changed.has(a)) - Number(changed.has(b)))
   }
-  const plans: { id?: string; name: string; ex: (RoutineSlot & { bounds?: Bounds | null })[] }[] = occurrences ? [...routines, { name: '', ex: occurrences.map(e => ({
+  const plans: { id?: string; prog?: string; name: string; ex: (RoutineSlot & { bounds?: Bounds | null })[] }[] = occurrences ? [...routines, { name: '', ex: occurrences.map(e => ({
     ...e.target, id: e.id, group: e.group, bounds: originalBounds(e) ?? repBounds({ ...e.target, id: e.id }),
   })) }] : routines
   for (const plan of plans) {
     const here = new Map<string, number>()
     for (const slot of plan.ex || []) {
-      const bounds = slot.bounds ?? repBounds(slot)
-      const members = groupMembers(slot)
+      const bounds = slot.bounds ?? slotBounds(S, plan, slot)
+      const members = groupMembers(slot, bounds)
       if (slot.members && (!bounds || members.length !== 3 || !Number.isInteger(slot.sets) ||
           slot.sets! < 1 || slot.sets! > PLAN_MAX_SETS || !withBounds(slot, bounds))) return { kind: 'invalid', id: slot.id }
       const group = slot.group?.context[0] ?? (slot.members ? identity(S, members, bounds!) : null)
@@ -95,7 +98,7 @@ function validate(S: Profile, occurrences?: Entry[], prev?: Profile): Issue | nu
         // A pure reorder introduces no new occurrence.
         if (count > 1) {
           const previous = prev?.routines?.find(r => r.id === plan.id)
-          const before = previous?.ex.flatMap(groupMembers).filter(m => exerciseKey(prev!, m.id) === id).length || 0
+          const before = previous?.ex.flatMap(s => groupMembers(s)).filter(m => exerciseKey(prev!, m.id) === id).length || 0
           if (count > before) return { kind: 'duplicate', id, routine: plan.name }
         }
         here.set(id, count)
@@ -139,7 +142,7 @@ export const activeIssue = (S: Profile, entries: Entry[]) => validate(S, entries
 export function awardGroups(S: State, w: Workout, now: number) {
   const awards: [string, string][] = []
   for (const e of w.entries) {
-    if (!e.group || !eligible(w, e) || e.sessionTarget) continue
+    if (!e.group || !canProgress(w, e)) continue
     const { stage, context } = e.group
     const [ids, , max] = context[0]
     if ((stage !== 1 && stage !== 2) || ids.length !== 3 || ids[stage - 1] !== exerciseKey(S, e.id)) continue

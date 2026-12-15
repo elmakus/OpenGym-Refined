@@ -128,7 +128,7 @@ it('qualifies the weaker completed limb of a loaded member and uses assistance r
   S.routines = [routine('new', [{ ...lat, side: true, sets: 3, repsMin: 20, reps: 30, members: [{ id: '0017', prog: 'adp' }, bw] }])]
   const w = logged(S)
   const limb = () => ({ done: true, r: 15, w: 40 })
-  w.entries[0].sets = Array.from({ length: 3 }, () => ({ sides: { L: limb(), R: limb() }, done: true }))
+  w.entries[0].sets = Array.from({ length: 3 }, (_, workIndex) => ({ workIndex, sides: { L: limb(), R: limb() }, done: true }))
   for (const patch of [{ done: false }, { r: 14 }, { w: 39 }]) {
     w.entries[0].sets[2].sides.R = { ...limb(), ...patch }
     expect(awardGroups(S, w, 20)).toEqual([])
@@ -145,7 +145,7 @@ it('qualifies the weaker completed limb of a loaded member and uses assistance r
 it('keeps bodyweight at its earned stage on fatigue and uses standalone history at the final member', () => {
   const S = state()
   const [standalone] = buildSessionEntries(S, routine('before', [{ ...lat, sets: 1, repsMin: 10, reps: 15, inc: 2.5 }]))
-  standalone.sets[0] = { w: 50, r: 15, done: true }
+  standalone.sets[0] = { workIndex: 0, w: 50, r: 15, done: true }
   S.workouts = [{ ...active, completedAt: 5, entries: [standalone] }]
   expect(awardGroups(S, S.workouts[0], 10)).toEqual([])
   expect(awardGroups(S, logged(S), 20)).toEqual([['0017', '0652']])
@@ -182,4 +182,17 @@ it('unions earned keys, respects explicit backup replacement and native reset', 
   expect(localExtras({ groupStages: S.groupStages }, restored).setup).toBe(1)
   const reset = mergeStates({ ...state(), resetAt: 60, resetIds: resetIdsOf(S) }, S)
   expect(first(reset, routine()).id).toBe('0017')
+})
+
+it('reserves inherited effective ranges, including paired totals, and preserves singletons', () => {
+  const grouped = { ...slot, repsMin: 13 }
+  const other = { id: lat.id, sets: 1, reps: 15 }
+  const S = { progDefault: 'adp', routines: [routine('a', [grouped]), routine('b', [other])] }
+  expect(planIssue(S)).toMatchObject({ kind: 'reserved', range: [13, 15] })
+  const paired = { ...other, side: true, reps: 30 }
+  S.routines = [routine('a', [{ ...grouped, repsMin: 14 }]), routine('b', [paired])]
+  expect(planIssue(S)).toMatchObject({ kind: 'reserved', range: [14, 15] })
+  S.routines[1].prog = 'linear'
+  expect(planIssue(S)).toBeNull()
+  expect(withBounds(lat, [15, 15])).toMatchObject({ reps: 15, repsMin: 15 })
 })

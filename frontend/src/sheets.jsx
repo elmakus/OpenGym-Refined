@@ -92,7 +92,7 @@ import { isBellEx, dbLoadOf, dbLoadFor, withDbLoad, entryDbLoad, currentDbLoad, 
 import { nextStep } from './lib/weight-step.js'
 import { mergeSlotEdit } from './lib/slot-edit.ts'
 import { policyFor, profileRule, defaultIncrement, weightIncrement, POLICIES_FOR, POLICY_NAME, POLICY_DESC, MAX_BW_SETS, MAX_TRIPLE_SETS, DENSITY_FLOOR, dupReps } from './lib/progression.ts'
-import { normalizeRepRange } from './lib/rep-range.js'
+import { climbsRange, prescribedRange } from './lib/rep-range.js'
 import { isBackoff, backoffWeights, backoffPctAt, BACKOFF_PCT_MIN, BACKOFF_PCT_MAX } from './lib/backoff.js'
 import { isTmPolicy, tmParams, TM_DEFAULTS, TM_FACTOR } from './lib/training-max.ts'
 import { failureSetsOf, failureFieldsOf } from './lib/failure-selection.ts'
@@ -2453,10 +2453,6 @@ const weightlessOf = (c, mode, bw) => mode === 'reps' && bw && !(Number(c.weight
 const backoffOffered = (c, mode, ex, bw) => mode === 'reps' && !bw && !isAssisted({ ...c, id: ex.id })
   && !(Array.isArray(c.pyramid) && c.pyramid.length) && c.intensifier?.type !== 'restpause'
 
-// Double and triple progression both climb a rep range (`repsMin`..`reps`), so the sheet keeps it
-// normalised for either.
-// Accumulation (lib/training-max.ts) climbs the same range before its heavy phase.
-const climbsRange = policy => policy === 'adp' || policy === 'double' || policy === 'steady' || policy === 'triple' || policy === 'accumulation'
 // The default % of a top set for "Top set, then % lighter" (giulioleuci's engine v2 template).
 const BACKOFF_PCT_DEFAULT = 90
 // Triple progression's set ceiling while it is being edited: never below the starting sets.
@@ -2510,7 +2506,7 @@ function ProgressionFields({ ex, mode, c, setC, routine, unit, perSide, bw, fall
       : backoffWeights(c.weight, setCount, inc)).map(fmtNum).join(' → ') + ' ' + unit
     : ''
   const stride = mode === 'reps' && perSide ? 2 : 1
-  const range = climbsRange(active) ? normalizeRepRange(c.reps, c.repsMin, stride) : null
+  const range = climbsRange(active) ? prescribedRange(c.reps, c.repsMin, stride) : null
   const epleyEligible = mode === 'reps' && !isBw({ ...c, id: ex.id }) && !tmRule && active !== 'adp' && (active === 'linear' || climbsRange(active))
   // What is typed is shown as typed, 0 for an emptied field included: shown as the default 90
   // instead, the field could not be emptied to type a new percentage.
@@ -2525,7 +2521,7 @@ function ProgressionFields({ ex, mode, c, setC, routine, unit, perSide, bw, fall
     // Triple progression opens with room for two more sets, the usual 3 to 5.
     if (picked === 'triple' && !(next.setsMax > 0)) next.setsMax = Math.min(MAX_TRIPLE_SETS, Math.max(1, Math.round(next.sets) || 1) + 2)
     return climbsRange(picked)
-      ? { ...next, ...normalizeRepRange(next.reps, next.repsMin, stride) }
+      ? { ...next, ...prescribedRange(next.reps, next.repsMin, stride) }
       : next
   })
   return <>
@@ -2752,7 +2748,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, close, r
     // one that only repeats the exercise's own default is not the slot's choice, so it is not kept.
     if (cfg.dbLoad != null && dbLoadOf(cfg.dbLoad) === dbLoadFor(st, ex.id)) delete cfg.dbLoad
     return climbsRange(policyFor({ ...cfg, id: ex.id }, routine, modeOf({ ...cfg, id: ex.id }), profileRule(st)))
-      ? { ...cfg, ...normalizeRepRange(cfg.reps, cfg.repsMin, isPerSide(cfg) ? 2 : 1) }
+      ? { ...cfg, ...prescribedRange(cfg.reps, cfg.repsMin, isPerSide(cfg) ? 2 : 1) }
       : cfg
   })
   // Cardio keeps its own duration+speed form; the reps/time choice (issue #16) is offered for
@@ -2854,7 +2850,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, close, r
     const crossing = (m === 'cardio') !== (modeOf({ ...x, id: ex.id }) === 'cardio')
     const next = { ...defaultConfig(ex.id, m, S()), ...(crossing ? rest : x), mode: m }
     return m === 'reps' && climbsRange(policyFor({ ...next, id: ex.id }, routine, 'reps', profileRule(st)))
-      ? { ...next, ...normalizeRepRange(next.reps, next.repsMin, isPerSide(next) ? 2 : 1) }
+      ? { ...next, ...prescribedRange(next.reps, next.repsMin, isPerSide(next) ? 2 : 1) }
       : next
   })
   // Back in the profile's unit, a number shown and left alone kept exactly as it was stored.
@@ -2962,7 +2958,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, close, r
       let reps = perSide ? Math.ceil(typed / stride) * stride : typed
       let range = null
       if (ranged) {
-        range = normalizeRepRange(reps, c.repsMin, stride)
+        range = prescribedRange(reps, c.repsMin, stride)
         reps = range.reps
       }
       // The bands each set starts with (lib/bands.js), only on a band exercise and only when picked.
@@ -3270,7 +3266,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, close, r
           if (mode === 'time') return { ...x, side: v || undefined }
           const next = { ...x, side: v || undefined, reps: v ? Math.ceil((x.reps || 0) / 2) * 2 : x.reps }
           return climbsRange(policyFor({ ...next, id: ex.id }, routine, 'reps', profileRule(st)))
-            ? { ...next, ...normalizeRepRange(next.reps, next.repsMin, v ? 2 : 1) }
+            ? { ...next, ...prescribedRange(next.reps, next.repsMin, v ? 2 : 1) }
             : next
         })} />
       </Row>}

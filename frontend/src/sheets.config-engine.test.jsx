@@ -229,6 +229,7 @@ describe('exercise settings: an existing slot saved unchanged', () => {
     'all sets to failure': { ...base, failureSets: 'all' },
     'back-off by the step': { ...base, inc: 2.5, backoff: true },
     'back-off by a share': { ...base, inc: 2.5, backoff: true, backoffPct: 85, backoffReps: 8 },
+    'ADP with equal endpoints': { ...base, prog: 'adp', repsMin: base.reps },
     'double progression': { sets: 3, mode: 'reps', reps: 12, weight: 40, prog: 'double', repsMin: 8, deloadFactor: 0.8 },
     '5/3/1 with a TM': { ...base, prog: 'wendler', tm: 100, tmU: 'kg', tmInc: 5 },
     'accumulation': { sets: 3, mode: 'reps', reps: 12, weight: 40, prog: 'accumulation', repsMin: 8, tm: 90, tmU: 'kg', accPct: 70, intWins: 3 },

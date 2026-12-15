@@ -26,7 +26,7 @@ it('clamps calendar months through leap day and includes both endpoints, never t
 
 it('uses the first valid ordinary set, one point per workout, and no age or reserve subtraction', () => {
   const alias = Object.keys(EXALIAS)[0]
-  const e = lift(20, alias, { planned: { resistance: 'external' }, sets: [
+  const e = lift(20, alias, { override: true, planned: { resistance: 'external' }, sets: [
     { ...row(200), warmup: true }, { ...row(90), done: false }, row(0), row(null), row(40, 999), row(40, 0), row(50), row(120),
   ] })
   const w = workout('2026-01-01', [e, { ...e, id: EXALIAS[alias] }])

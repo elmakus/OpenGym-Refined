@@ -191,7 +191,8 @@ export function deviceZone(): string | null {
 export function buildCompletedWorkout(active: FinishActive, { end = Date.now(), completedAt = active.completedAt ?? end, prs = [], snapshotFor, brandFor, nameFor, tz = null }: { end?: Millis; completedAt?: Millis; prs?: string[]; snapshotFor?: (entry: FinishEntry) => unknown; brandFor?: (exId: string) => unknown; nameFor?: (routineIds: string[]) => string | null | undefined; tz?: string | null } = {}): Workout {
   // The zone the session started in, else the one it finishes in (#1594).
   const zone = [active?.tz, tz].find(z => typeof z === 'string' && z)
-  const links = active?.exposureStart != null && !active.editingWorkoutId ? successors(active, completedAt) : null
+  const firstFinish = active?.exposureStart != null && !active.editingWorkoutId
+  const links = firstFinish ? successors(active, completedAt) : null
   const entries = (active?.entries || []).map(entry => {
     let ordinal = 0
     const completed: DoneEntry = {
@@ -200,10 +201,7 @@ export function buildCompletedWorkout(active: FinishActive, { end = Date.now(), 
       sets: (entry.sets || []).map(row => {
         const nextAt = links?.get(row)
         const saved = nextAt == null ? finishedRow(row) : { ...finishedRow(row), nextAt }
-        if (active.exposureStart == null || !ordinary(row)) return saved
-        const workIndex = row.workIndex ?? ordinal
-        ordinal = workIndex + 1
-        return { ...saved, workIndex }
+        return firstFinish && ordinary(row) ? { ...saved, workIndex: ordinal++ } : saved
       }),
       topW: bestWeightForEntry(entry) || null,
       target: entry.target || null,

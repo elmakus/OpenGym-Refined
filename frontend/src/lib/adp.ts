@@ -2,7 +2,7 @@
 // performed rows so that a correction or Undo can withdraw a previous increase.
 import type { Entry, SetRow, State, Workout } from '../types/model.ts'
 import type { ExerciseCfg, Prescription } from '../types/training.ts'
-import { actual, allRequired, compatible, eligible, helps, massAt, meaningOf, ordinaryWork, originalBounds, priorWork, resistanceOf, shapeOf, workFact } from './work-evidence.ts'
+import { actual, allRequired, canProgress, compatible, helps, indexedWork, massAt, meaningOf, ordinary, originalBounds, priorWork, resistanceOf, shapeOf, workFact } from './work-evidence.ts'
 import { effectiveLoad, enteredLoad, initialLoad } from './nuzzo.ts'
 import { loadChoices } from './plates.ts'
 import { repStep } from './history/modes.ts'
@@ -11,9 +11,9 @@ import { withMeaning } from './dumbbells.ts'
 
 export function adpResults(S: State, e: Entry, workout: Workout, loads = loadChoices(S, shapeOf(e))) {
   const bounds = originalBounds(e)
-  if (!bounds || !eligible(workout, e) || e.sessionTarget || e.planned?.policy !== 'adp') return null
+  if (!bounds || !canProgress(workout, e) || e.planned?.policy !== 'adp') return null
   const [min, max] = bounds
-  const rows = ordinaryWork(e.sets)
+  const rows = workout === S.active && !workout.editingWorkoutId ? e.sets.filter(ordinary) : indexedWork(e.sets)
   const mass = massAt(S, workout), kind = meaningOf(e)
   const anchor = workFact(e, rows[0], mass)
   if (!anchor) return null
@@ -41,11 +41,11 @@ export function adpResults(S: State, e: Entry, workout: Workout, loads = loadCho
 
 export function refreshAdp(S: State, e: Entry) {
   const active = S.active
-  if (!active || active.editingWorkoutId || e.planned?.policy !== 'adp' || !eligible(active, e) || e.sessionTarget) return
+  if (!active || active.editingWorkoutId || e.planned?.policy !== 'adp' || !canProgress(active, e)) return
   if (active.massPrompt === 'pending' && ['weighted', 'assisted'].includes(meaningOf(e))) return
   const loads = loadChoices(S, shapeOf(e))
   const result = adpResults(S, e, active, loads)
-  const first = ordinaryWork(e.sets)[0]
+  const first = e.sets.find(ordinary)
   const original = e.target?.weight
   const seed = first?.weightOrigin === 'manual' ? first.w : original
   const weight = result ? result.live : typeof seed === 'number' ? loads.suggested(seed) : null
@@ -53,8 +53,8 @@ export function refreshAdp(S: State, e: Entry) {
   const atFloor = weight != null && weight === loads.floor
   const hint = atFloor && original !== weight ? originalBounds(e)![0] * step
     : result && !atFloor ? result.hint * step : Number(e.target?.reps)
-  for (const row of ordinaryWork(e.sets)) {
-    if (!row || hasCompletedWork(row)) continue
+  for (const row of e.sets) {
+    if (!ordinary(row) || hasCompletedWork(row)) continue
     const update = (part: SetRow) => {
       if (row.weightOrigin !== 'manual' && part.weightOrigin !== 'manual') part.w = weight
       if (!part.repOrigin && hint > 0) part.r = hint / step
@@ -71,7 +71,7 @@ type Prior = ReturnType<typeof priorWork>
 export function adpHistory(S: State, e: Entry) {
   const before = S.active?.exposureStart ?? S.active?.start ?? Date.now()
   return priorWork(S, e, before).filter(({ entry, workout }) =>
-    workFact(entry, ordinaryWork(entry.sets)[0], massAt(S, workout)))
+    canProgress(workout, entry) && workFact(entry, indexedWork(entry.sets)[0], massAt(S, workout)))
 }
 
 // Replay only exposures since entry into this floor. An earned extra set is
@@ -81,7 +81,7 @@ function floorPlan(prior: Prior, floor: number, bounds: [number, number], cfg: E
   let goal = min, extra = 0, capped = false
   const count = (base: number) => Math.max(base, Math.min(cap, base + extra))
   for (const { entry } of prior.slice().reverse()) {
-    const first = ordinaryWork(entry.sets)[0]
+    const first = indexedWork(entry.sets)[0]
     const a = actual(first)!
     if (a.w !== floor || first?.floor !== floor) {
       goal = min; extra = 0; capped = false
@@ -114,7 +114,7 @@ export function adpPrescription(S: State, cfg: ExerciseCfg, first: boolean, cap:
     else if (prior.length && bounds) {
       const estimate = initialLoad(S, e, prior, (bounds[0] + bounds[1]) / 2)
       if (estimate != null && (!loads.list || loads.conservative(estimate) != null)) weight = loads.nearest(estimate)
-      if (weight == null) weight = loads.conservative(actual(ordinaryWork(prior[0]!.entry.sets)[0])!.w)
+      if (weight == null) weight = loads.conservative(actual(indexedWork(prior[0]!.entry.sets)[0])!.w)
     }
   }
   const harder = result && weight != null && (weight - result.anchor.w) * (helps(meaningOf(e)) ? -1 : 1) > 0

@@ -15,5 +15,8 @@ export function freeSwapConfig(slot: ExerciseCfg | null | undefined, id: string,
   }
   if (modeOf(start) === 'time') return slot.sec! > 0 ? { ...out, sec: slot.sec } : null
   const bounds = repBounds(slot)
-  return modeOf(start) === 'reps' && bounds ? withBounds({ ...out, id }, bounds) : null
+  if (modeOf(start) !== 'reps' || !bounds) return null
+  const cfg = withBounds({ ...out, id }, bounds)
+  if (cfg && bounds[0] === bounds[1] && slot.repsMin == null && slot.repsMax == null && !cfg.prog) delete cfg.repsMin
+  return cfg
 }

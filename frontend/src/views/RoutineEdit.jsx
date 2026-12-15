@@ -3,8 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI, editPlan, reportConflict } from '../store/useUI.js'
-import { activeRoutines, groupMembers, groupSlot, materialize, withBounds } from '../lib/exercise-groups.ts'
-import { exerciseKey, PLAN_MAX_REPS, PLAN_MAX_SETS, repBounds } from '../lib/work-evidence.ts'
+import { activeRoutines, groupMembers, groupSlot, materialize, slotBounds, withBounds } from '../lib/exercise-groups.ts'
+import { exerciseKey, PLAN_MAX_REPS, PLAN_MAX_SETS } from '../lib/work-evidence.ts'
 import { exOr } from '../lib/exercises.ts'
 import { activeProfile, exAvailable } from '../lib/equipment.js'
 import { uid, exerciseNameText } from '../lib/format.ts'
@@ -388,9 +388,10 @@ export function undoRemoveRoutineExercise({ routineId, i, before, after, base, d
 
 function ExerciseGroup({ routine, slot, current, save, remove, close }) {
   const suggest = m => !m.prog && policyFor({ ...m, prog: 'adp' }) === 'adp' ? { ...m, prog: 'adp' } : m
-  const [members, setMembers] = useState(() => slot.members ? groupMembers(slot) : [suggest(slot)])
+  const boundsOf = m => slotBounds(useStore.getState().S, routine, m)
+  const [members, setMembers] = useState(() => slot.members ? groupMembers(slot, boundsOf(slot)) : [suggest(slot)])
   const [plan, setPlan] = useState(slot)
-  const [[lo, hi], setRange] = useState(() => repBounds(slot) || [slot.reps, slot.reps])
+  const [[lo, hi], setRange] = useState(() => boundsOf(slot) || [slot.reps, slot.reps])
   const change = (i, m) => setMembers(list => { const next = [...list]; next[i] = m; return next })
   const choose = i => {
     const picker = exercisePicker(ex => {
@@ -411,7 +412,7 @@ function ExerciseGroup({ routine, slot, current, save, remove, close }) {
     const { sets, restSec, restOff, nextRestSec, nextRestOff } = plan
     exConfigSheet(exOr(m.id), { ...cfg, sets, restSec, restOff, nextRestSec, nextRestOff }, edited => {
       const next = mergeSlotEdit(m, edited)
-      const bounds = repBounds(next)
+      const bounds = boundsOf(next)
       if (!bounds || !withBounds(next, bounds)) return reportConflict({ kind: 'invalid', id: m.id })
       change(i, next)
       setPlan({ ...plan, sets: next.sets, restSec: next.restSec, restOff: next.restOff, nextRestSec: next.nextRestSec, nextRestOff: next.nextRestOff })
