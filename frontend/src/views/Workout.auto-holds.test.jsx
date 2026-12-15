@@ -193,6 +193,24 @@ describe('holds that start by themselves', () => {
     { sec: 10, w: 0, done: false, side: 'L' }, { sec: 10, w: 0, done: false, side: 'R' },
     { sec: 10, w: 0, done: false, side: 'L' }, { sec: 10, w: 0, done: false, side: 'R' },
   ] })
+  it.each([['Left', false], ['Right', true]])('does not start the prior load when the %s input is refused', (side, blur) => {
+    renderWorkout([{ ...sideHold(), id: '0334' }], { dumbbells: { kg: { weights: [5, 10] } } })
+    const input = container.querySelector(`input[aria-label="Set 1 (${side}): Weight (kg)"]`)
+    const enter = value => act(() => {
+      input.focus()
+      Object.getOwnPropertyDescriptor(input.constructor.prototype, 'value').set.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      if (blur) input.blur()
+    })
+    enter('6')
+    tapStart()
+    expect(useUI.getState().work).toBeNull()
+    expect(entriesNow()[0].sets[0].w).toBe(0)
+    enter('5')
+    tapStart()
+    expect(useUI.getState().work?.owner.i).toBe(0)
+    expect(entriesNow()[0].sets.slice(0, 2).map(r => r.w)).toEqual([5, 5])
+  })
   it('with the setting off, the other side starts when the switch pause ends, and the next set waits for Play', () => {
     renderWorkout([sideHold()], { autoHolds: false })
     tapStart()

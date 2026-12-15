@@ -32,6 +32,14 @@ describe('upcomingSets', () => {
 })
 
 describe('buildLiveActivity', () => {
+  it('keeps a fractional timed load on both notification lines', () => {
+    const active = { id: 'hold', start: 1000, cur: 0, entries: [
+      entry('0334', [{ sec: 45, w: 12.125, done: false }], { target: { mode: 'time' } }),
+    ] }
+    const { cur } = L.buildLiveActivity(S(active)).state
+    expect(cur.target).toContain('12.125')
+    expect(cur.bg).toContain('12.125 kg')
+  })
   it('distinguishes a blank load from confirmed zero and preserves the actual assistance pin', () => {
     const target = w => L.buildLiveActivity(S({ id: 'first', start: 1000, cur: 0,
       entries: [entry('0017', [set({ w })])] }, { stackWeights: { '0017': { weights: [0, 6.125] } } })).state.cur.target

@@ -32,7 +32,7 @@ export function restNextLine(S, forIdx) {
   } else if (mode === 'time') {
     const sec = Number(s.sec ?? entry.target?.sec) || 0
     const hold = sec > 0 ? t('{0} s', sec) : ''
-    what = [w > 0 ? `${fmtNum(w)} ${unit}` : '', hold].filter(Boolean).join(', ')
+    what = [w > 0 ? `${fmtPlate(w)} ${unit}` : '', hold].filter(Boolean).join(', ')
   } else if (hiddenReps(S, entry, s, side || s)) {
     if (w > 0) what = `${fmtPlate(w)} ${unit}`
   } else if (r > 0) {

@@ -1654,7 +1654,7 @@ function ActiveWorkout() {
     if (field === 'w' && v != null) {
       const error = editable ? !Number.isFinite(v) && 'load' : loadChoices(st, { ...e.target, id: e.id }).error(v)
       if (error) {
-        rejected.current = { idx, i }
+        rejected.current = { idx, i: setSpanAt(e.sets, i)[0] }
         return warn(error)
       }
     }
@@ -2185,7 +2185,7 @@ function ActiveWorkout() {
   // `startedAt`/`auto`: a hold the chain started by itself when its count-in ended (lib/auto-holds.js).
   const startTimed = (idx, i, onFocusProgress, { startedAt = null } = {}) => {
     if (editing) return
-    const e = currentEntry(idx)
+    const e = startedAt == null ? commitRow(idx, i)?.e : currentEntry(idx)
     if (!e?.sets[i] || e.sets[i].done || !timedAt(idx)) return
     const { error } = completion(useStore.getState().S, e, i, undefined, true)
     if (error) return warn(error)
@@ -2312,10 +2312,9 @@ function ActiveWorkout() {
     if (typeof document !== 'undefined') { const a = document.activeElement; if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) a.blur?.() }
     const blocked = rejected.current
     rejected.current = null
-    if (blocked?.idx === idx && blocked.i === i) return
-    // Committing the first work load on blur can prepend its automatic warmups.
     const e = currentEntry(idx)
-    if (!e) return
+    if (!e || (blocked?.idx === idx && blocked.i === setSpanAt(e.sets, i)[0])) return
+    // Committing the first work load on blur can prepend its automatic warmups.
     if (!editable && e.sets.length > before) i += e.sets.length - before
     return { e, i }
   }

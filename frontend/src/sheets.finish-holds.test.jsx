@@ -55,6 +55,18 @@ describe('timed holds in the finish summary', () => {
       .toBe('L 0:30, 0:30  ·  R 0:30, 0:25')
   })
 
+  it('keeps the actual and next hold at the available fractional dumbbell', async () => {
+    const lift = { ...cfg, id: '0334', bodyweight: false, weight: 12.125 }
+    const routine = { id: 'r1', name: 'Timed', ex: [lift] }
+    install([{ id: lift.id, rid: 'r1', target: lift, sets: [hold(30, { w: 12.125 })] }], { routines: [routine] })
+    useStore.getState().update(s => { s.dumbbells = { kg: { weights: [10, 12.125] } } })
+    act(() => finishWorkoutNow())
+    const text = block(await topSheet()).textContent
+    expect(text).toContain('Today: 12.125 kg × 0:30')
+    expect(text).toContain('Next time: 12.125 kg')
+    expect(holdsLine([{ sec: 30, w: 10 }, { sec: 15, w: 12.125 }], 'kg')).toContain('12.125×0:15')
+  })
+
   it('a session of planks shows them, with last time and what the next session opens at', async () => {
     const routine = { id: 'r1', name: 'Core', prog: 'time', ex: [cfg] }
     const before = { id: 'w0', d: '2026-11-08', start: new Date(2026, 10, 8, 18).getTime(), end: new Date(2026, 10, 8, 18, 20).getTime(), name: 'Core', routineIds: ['r1'],

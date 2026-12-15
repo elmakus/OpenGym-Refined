@@ -22,7 +22,7 @@
 import { hiddenReps } from './live-logging.ts'
 import { isWarmupRow, isSideSet } from './workout-model.ts'
 import { modeOf, supersetUnits } from './history.ts'
-import { fmtNum } from './format.ts'
+import { fmtNum, fmtPlate } from './format.ts'
 import { t, tn, tnf, exerciseNameFor } from './i18n-core.ts'
 import { EXIDX } from './exercises.ts'
 import { viewEntry, exUnitOf } from './ex-unit.js'
@@ -65,7 +65,7 @@ export function nextSetAfter(active, forIdx) {
   return null
 }
 
-const weightWords = (w, unit) => (unit === 'lb' ? tnf('{0} pound', '{0} pounds', w, fmtNum(w)) : tnf('{0} kilo', '{0} kilos', w, fmtNum(w)))
+const weightWords = (w, unit) => (unit === 'lb' ? tnf('{0} pound', '{0} pounds', w, fmtPlate(w)) : tnf('{0} kilo', '{0} kilos', w, fmtPlate(w)))
 
 /**
  * What to say for set `i` of `entry` ("Set 3, 80 kilos, 8 reps"). `name` (the exercise's) goes

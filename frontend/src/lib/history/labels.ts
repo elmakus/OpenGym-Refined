@@ -65,7 +65,7 @@ function setLabelText(id: string | undefined, s: SetRow, cfg?: ExerciseCfg | nul
   // Hold each rep (lib/rep-hold.ts): " · hold 5 s" after a rep set done with one, the set's own
   // or the plan's it was logged under. A warm-up is not held; a set without a hold reads as before.
   const hold = mode === 'reps' && !isWarmupRow(s) ? holdTail(repHoldOf(cfg, s)) : ''
-  const formatLoad = mode === 'reps' && !s.done ? fmtPlate : fmtNum
+  const formatLoad = !s.done && (mode === 'reps' || mode === 'time') ? fmtPlate : fmtNum
   const amount = (w: number): string => formatLoad(w) + (wUnit ? ' ' + wUnit : '')
   if (mode === 'time') return fmtSec(s.sec) + (s.w! > 0 ? ` · ${amount(s.w!)}` : '') + fail
   // A carry or a sled (Reddit, #1011): the distance, then the load, "40 m · 32".

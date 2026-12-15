@@ -15,6 +15,7 @@ describe('the next set, in a line', () => {
 
   it('a hold, a cardio block, bodyweight reps, a per-side set, a warm-up and pounds', () => {
     expect(restNextLine(S([{ id: 'x1', n: 'Plank', target: { mode: 'time', sec: 45 }, sets: [{ done: false }] }]), 0)).toBe('Plank, 45 s')
+    expect(restNextLine(S([{ id: '0334', target: { mode: 'time' }, sets: [{ sec: 45, w: 12.125 }] }]), 0)).toContain('12.125 kg, 45 s')
     expect(restNextLine(S([{ id: 'x2', n: 'Treadmill', target: { mode: 'cardio' }, sets: [{ min: 20, done: false }] }]), 0)).toBe('Treadmill, 20 min')
     expect(restNextLine(S([{ id: 'x3', n: 'Pull-up', target: { mode: 'reps' }, sets: [{ w: 0, r: 8, done: false }] }]), 0)).toBe('Pull-up, 8 reps')
     expect(restNextLine(S([{ id: 'x4', n: 'Lunge', target: { mode: 'reps' }, sets: [{ sides: { L: { w: 20, r: 10, done: false }, R: { w: 20, r: 10, done: false } } }] }]), 0)).toBe('Lunge, 20 kg × 10 per side')

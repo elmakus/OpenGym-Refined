@@ -36,7 +36,7 @@ import { stripBidi } from './bidi.js'
 import { MOBILE, nativePlatform } from './mobile.js'
 import { EXIDX, imgSrc, figureOf } from './exercises.ts'
 import { t } from './i18n.js'
-import { exerciseNameText, fmtNum } from './format.ts'
+import { exerciseNameText, fmtNum, fmtPlate } from './format.ts'
 import { setLabel, supersetUnits, fmtSec, fmtMetres } from './history.ts'
 import { viewRow, exUnitTag, exUnitOf } from './ex-unit.js'
 import { isWarmupRow } from './workout-model.ts'
@@ -199,7 +199,7 @@ function setExtras (S, A, entryIdx, setIdx, needs, withAdj) {
     const sec = num(Number(row.sec)) ?? num(Number(e.target?.sec))
     if (sec != null) {
       out.sh = secText(sec)
-      out.bg = out.sh + (Number(row.w) > 0 ? ` · ${fmtNum(Number(row.w))} ${unit}` : '')
+      out.bg = out.sh + (Number(row.w) > 0 ? ` · ${fmtPlate(Number(row.w))} ${unit}` : '')
     }
   } else if (kind === 'carry') {
     const m = num(Number(row.m)) ?? num(Number(e.target?.m))
