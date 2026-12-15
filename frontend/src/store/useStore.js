@@ -699,7 +699,10 @@ export const useStore = create((set, get) => {
   const savedIsMine = () => {
     if (readOwner() !== seenOwner) return false
     const tag = readWidOwner()
-    return tag === null || tag === (seenOwner || '')
+    if (tag === null || tag === (seenOwner || '')) return true
+    // A held sign-in can correct its own guest plan before adoption, never a different guest write.
+    const held = tag === '' && adoptHold && adoptOwed()
+    return held?.rejoined === false && held.uid === seenOwner && !!seenWid && readWid() === seenWid
   }
   const readSaved = () => {
     try { const raw = localStorage.getItem(KEY); return raw ? Object.assign(clone(DEF), JSON.parse(raw)) : null } catch { return null }
