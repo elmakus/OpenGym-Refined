@@ -2272,7 +2272,9 @@ function ActiveWorkout() {
     forecast: owner => forecastHolds(useStore.getState().S, owner, { isTimed: timedAt, switchSec: SWITCH_SIDES_SEC }),
     stop: () => update(s => { if (s.active) s.active.autoHoldsOff = true }),
   }), [])
-  // A hold that came back from a reload has no handler yet: this screen gives it its own.
+  // Bind on return to this screen or when startup restores a hold. A new Play already
+  // supplied this screen's handler, including its optional Focus callback.
+  const ready = useStore(s => s.ready)
   const holdDoneRef = useRef(holdDone)
   holdDoneRef.current = holdDone
   useEffect(() => {
@@ -2283,7 +2285,7 @@ function ActiveWorkout() {
       holdAt = { owner, idx: owner.idx, i: owner.i }
       return (...a) => holdDoneRef.current(owner, wk.total)(...a)
     })
-  }, [working])
+  }, [ready])
 
   // `quiet`: the hold that ticks this set has just ended with the chime and its buzz pattern
   // (store/useUI.js). The tick's own beep would sound over the chime's first note and clip it,

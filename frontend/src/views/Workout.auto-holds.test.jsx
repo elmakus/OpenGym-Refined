@@ -39,6 +39,10 @@ const entriesNow = () => useStore.getState().S.active.entries
 const doneOf = (idx = 0) => entriesNow()[idx].sets.map(s => s.done)
 const tapStart = () => act(() => container.querySelector('button[aria-label*=": Start set"]').click())
 const wait = ms => act(() => { vi.advanceTimersByTime(ms) })
+const returnToWorkout = () => {
+  act(() => root.render(null))
+  act(() => root.render(<MemoryRouter><Workout /></MemoryRouter>))
+}
 const enter = (input, value, blur = false) => act(() => {
   input.focus()
   Object.getOwnPropertyDescriptor(input.constructor.prototype, 'value').set.call(input, value)
@@ -111,11 +115,12 @@ describe('holds that start by themselves', () => {
     expect(doneOf()).toEqual([true, false])
   })
 
-  it.each([5, 6])('checks a focused load of %i before announcing a completed hold', weight => {
+  it.each([[5, false], [6, false], [6, true]])('checks a focused load of %i before announcing a completed hold (resumed %s)', (weight, resumed) => {
     renderWorkout([{ ...plank(2), id: '0289' }], { timerFlash: true, dumbbells: { kg: { weights: [5, 10] } } })
     const flash = useUI.getState().timerFlashId
     tapStart()
     wait(8000)
+    if (resumed) returnToWorkout()
     enter(container.querySelector('.setrow input[aria-label*="Weight"]'), String(weight))
     wait(2000)
     const accepted = weight === 5
@@ -135,16 +140,30 @@ describe('holds that start by themselves', () => {
     expect(vibrate).not.toHaveBeenCalled()
   })
 
-  it.each(['hold', 'count-in', 'rest'])('an accepted insertion before a %s follows the original exercise, a duplicate leaves it alone', async phase => {
+  it('binds a hold restored after the workout is already on screen', () => {
+    renderWorkout([plank(2)])
+    const { ready, ownerSession } = useStore.getState()
+    const owner = { workout: 'auto-test', idx: 0, i: 0, id: '1001', session: ownerSession() }
+    act(() => useStore.setState({ ready: false }))
+    localStorage.setItem(WORK_KEY, JSON.stringify({ endsAt: Date.now() + 1000, total: 10, owner }))
+    act(() => useStore.setState({ ready: true }))
+    wait(1000)
+    expect(doneOf()).toEqual([true, false])
+    expect(useUI.getState().timer).toMatchObject({ total: REST, forIdx: 0, forSet: 0 })
+    act(() => useStore.setState({ ready }))
+  })
+
+  it.each(['hold', 'resumed hold', 'count-in', 'rest'])('an accepted insertion before a %s follows the original exercise, a duplicate leaves it alone', async phase => {
     const first = { id: '0025', target: { mode: 'reps' }, sets: [{ w: 50, r: 12, done: true }] }
     const second = plank(2)
     second.sets[0].done = true
     renderWorkout([first, second])
     const select = cur => act(() => useStore.getState().update(s => { s.active.cur = cur }))
     select(1)
-    if (phase === 'hold') act(() => container.querySelector('.setgo:not([disabled])').click())
+    if (phase.endsWith('hold')) act(() => container.querySelector('.setgo:not([disabled])').click())
     else if (phase === 'count-in') act(() => useUI.getState().autoAfterHold())
     else act(() => useUI.getState().startRest(5, 1, { forSet: 0 }))
+    if (phase === 'resumed hold') returnToWorkout()
     select(0)
     const add = async id => {
       act(() => [...container.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add exercise').click())
@@ -163,7 +182,7 @@ describe('holds that start by themselves', () => {
       expect(JSON.parse(localStorage.getItem(REST_KEY))).toMatchObject({ forIdx: 2, forSet: 0, nextHold: { idx: 2, i: 1 } })
     } else {
       expect(clock().owner).toMatchObject({ idx: 2, i: 1, id: '1001' })
-      if (phase === 'hold') expect(JSON.parse(localStorage.getItem(WORK_KEY)).owner.idx).toBe(2)
+      if (phase.endsWith('hold')) expect(JSON.parse(localStorage.getItem(WORK_KEY)).owner.idx).toBe(2)
     }
     wait(19_000)
     expect(doneOf(1).some(Boolean)).toBe(false)

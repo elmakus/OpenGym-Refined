@@ -631,11 +631,10 @@ export const useUI = create((set, get) => ({
     // Started late (the phone was locked through the count-in): caught up now, not in a second.
     if (from < Date.now() - 1000) workTick?.()
   },
-  // The workout screen, back on a hold restored after a reload: `make(work)` gives it the handler
-  // its own start would have. Nothing to do for a hold that has one, or whose set is gone.
+  // On Resume a running hold still has the *previous* screen's edit and completion handlers.
   bindWork(make) {
     const wk = get().work
-    if (!wk?.owner || workDone || !ownerSet(useStore.getState(), wk.owner)) return
+    if (!wk?.owner || !ownerSet(useStore.getState(), wk.owner)) return
     workDone = make(wk)
   },
   // Ended the hold early — log what was actually held.
