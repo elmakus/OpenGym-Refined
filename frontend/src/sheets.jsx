@@ -5077,11 +5077,12 @@ export function setsLine(sets, unit, showZero = false) {
     + (s.bands?.length ? ' × ' + bandText(s.bands) : '') + (s.f ? ' ' + t('F') : '')
   const one = (s, nums) => (tail(s) ? isoRun(ltrRun(nums) + tail(s)) : isoRun(nums))
   const reps = s => (s.side ? t(s.side) + ' ' : '') + (s.rt || String(s.r))
+  const hasWeight = s => s.w > 0 || (showZero && s.w === 0 && !s.bands)
   if (ws.size === 1) {
     const w0 = sets[0].w
-    return isoRun((w0 > 0 || showZero ? fmtPlate(w0) + ' ' + unit + ' × ' : '') + sets.map(s => one(s, reps(s))).join(', '))
+    return isoRun((hasWeight(sets[0]) ? fmtPlate(w0) + ' ' + unit + ' × ' : '') + sets.map(s => one(s, reps(s))).join(', '))
   }
-  return sets.map(s => one(s, (s.w > 0 || showZero ? fmtPlate(s.w) + '×' : '') + reps(s))).join(' · ')
+  return sets.map(s => one(s, (hasWeight(s) ? fmtPlate(s.w) + '×' : '') + reps(s))).join(' · ')
 }
 // The holds of a session the same way: "0:45, 0:45, 0:45", "10 kg × 1:00, 1:00" with weight added,
 // and a per-side hold side by side, "L 0:30, 0:30  ·  R 0:30, 0:25". Each hold isolated as above.
@@ -5114,7 +5115,7 @@ function LastAndNext({ st, w }) {
             : !row.adp && !next?.id && <span className="tag nocap">{t('First time')}</span>}
         </div>
         <div className="small">{t('Today')}: {line(row.id, row.today, row.holds, row.adp || row.showZero)}</div>
-        {(row.last || row.lastHolds) && <div className="small dim">{t('Last time')}: {line(row.id, row.last, row.lastHolds, row.adp)}</div>}
+        {(row.last || row.lastHolds) && <div className="small dim">{t('Last time')}: {line(row.id, row.last, row.lastHolds, row.adp || row.showZero)}</div>}
         {next && <div className="small accent">{t('Next time')}: {nextId !== row.id && exNameOf(nextId) + ' · '}
           {next.manual && t('Enter an available weight.') + ' · '}
           {isoRun((next.w != null ? fmtPlate(shownWeight(st, nextId, next.w)) + ' ' + exUnitOf(st, nextId) : '') + (next.w != null && next.r != null ? ' × ' : '') + (next.r != null ? next.r + (next.amrap ? '+' : '') : '') + (next.bands ? ' × ' + bandText(next.bands) : ''))}
@@ -5297,7 +5298,10 @@ function FinishSummary({ w, owner, prs, awards, e1prs = [], additions = [], offe
 export function discardWorkoutNow() {
   const A = S().active
   if (!A || A.editingWorkoutId || A.massPrompt === 'pending' || !useStore.getState().ownerSession()) return
-  if (!update(s => { s.active = null })) return
+  if (!update(s => { s.active = null }, true, undefined, A.backfill ? undefined : A.id)) {
+    toast(t('Your workout is still open. Check the profile and available storage.'))
+    return
+  }
   // A connected watch sees leftUnsaved synchronously. Retain the ID for a later connection too.
   markDiscarded(A.id)
   nav('/home')

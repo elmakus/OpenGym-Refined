@@ -640,7 +640,7 @@ describe('a paired workout on recreation', { timeout: 30000 }, () => {
   const mirror = () => readFile('opengym-state.json')
   const owner = () => readFile('opengym-state-owner.json')
   const primary = () => JSON.parse(localStorage.getItem(key))
-  let stub, files, listeners, storage, refused, writes, srv
+  let stub, files, listeners, refused, writes, srv, setNav
 
   beforeAll(async () => {
     stub = await import('./useUI.js')
@@ -665,7 +665,7 @@ describe('a paired workout on recreation', { timeout: 30000 }, () => {
     refused = null
     writes = []
     const write = Storage.prototype.setItem
-    storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (name, value) {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (name, value) {
       if (name === refused) throw new DOMException('quota', 'QuotaExceededError')
       if (name === key) writes.push(JSON.parse(value))
       return write.call(this, name, value)
@@ -687,8 +687,8 @@ describe('a paired workout on recreation', { timeout: 30000 }, () => {
 
   afterEach(() => {
     detach()
-    for (const [, spy] of listeners) spy.mockRestore()
-    storage.mockRestore()
+    setNav?.(() => {})
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
     delete files.rename
   })
@@ -725,6 +725,141 @@ describe('a paired workout on recreation', { timeout: 30000 }, () => {
     })
     return { store, state, ui, sheets, start, log, WORK_KEY, REST_KEY }
   }
+
+  async function qualifyingWorkout() {
+    const p = await phone()
+    setNav = (await import('../lib/nav.js')).setNav
+    const { todayISO } = await import('../lib/format.ts')
+    const group = { id: '0017', sets: 2, repsMin: 18, reps: 20, side: true, prog: 'adp',
+      members: [{ id: '0652' }, { id: '2330', prog: 'adp' }] }
+    p.store.getState().update(s => {
+      s.routines = [{ id: 'main', name: 'Main', ex: [group, { id: '0025', sets: 1, reps: 8 }] }]
+      s.stackWeights = { '0017': { weights: [5, 10, 15] } }
+      s.sessionTargets = { today: { rid: 'main', unit: 'kg', d: todayISO(), ex: [{ id: '0025', rows: [{ w: 40, r: 8 }] }] } }
+    })
+    p.sheets.beginWorkout(['main'], 80)
+    for (const i of [0, 1]) {
+      p.log(i, { w: 5, r: 10 }, 'R')
+      p.log(i, { r: 10 }, 'L')
+    }
+    expect(p.state().active.entries[1].sessionTarget.id).toBe('today')
+    expect(p.state().active.entries[0].sets.slice(0, 2).map(r => r.floor)).toEqual([5, 5])
+    p.ui().startRest(90, 0, { forSet: 1 })
+    expect(p.ui().timer.left).toBe(90)
+    const navigate = vi.fn()
+    setNav(navigate)
+    const backup = vi.spyOn(p.store.getState(), 'autoBackupNow')
+    const beep = vi.spyOn(await import('../lib/sound.js'), 'beep')
+    return { ...p, navigate, backup, beep, before: p.state(), id: p.state().active.id }
+  }
+
+  it.each(['save', 'discard'])('retains active work on a real primary refusal and retries %s once', async action => {
+    const p = await qualifyingWorkout()
+    const stored = primary()
+    const finish = action === 'save' ? p.sheets.finishWorkoutNow : p.sheets.discardWorkoutNow
+    refused = key
+    finish()
+    expect(p.state()).toBe(p.before)
+    expect(primary()).toEqual(stored)
+    expect(p.state().sessionTargets.today.used).toBeUndefined()
+    expect(p.state().exWeights['0017']).toBeUndefined()
+    expect(localStorage.getItem('gym_watch_discarded')).toBeNull()
+    expect(p.ui().timer.left).toBe(90)
+    expect(p.navigate).not.toHaveBeenCalled()
+    expect(p.backup).not.toHaveBeenCalled()
+    expect(p.beep).not.toHaveBeenCalled()
+    refused = null
+    if (action === 'save') {
+      const retry = p.ui().sheets.at(-1)
+      expect(retry.render(() => {}).props.message).toContain('Your workout is still open.')
+      p.ui().closeSheet(retry.id)
+      const { changeSet } = await import('../lib/live-logging.ts')
+      p.store.getState().update(s => { expect(changeSet(s, s.active.entries[0], 1, 'r', 9, 'R')).toBe(true) })
+      finish()
+      expect(primary().workouts.find(w => w.id === p.id).entries[0].sets[1].sides.R.r).toBe(9)
+      expect(primary().sessionTargets.today.used).toBe(p.id)
+      expect(p.backup).toHaveBeenCalledOnce()
+      expect(p.ui().sheets.at(-1).render(() => {}).props.awards).toEqual([])
+    } else {
+      expect(p.ui().toastMsg).toContain('Your workout is still open.')
+      finish()
+      expect(JSON.parse(localStorage.getItem('gym_watch_discarded'))).toEqual([{ id: p.id, at: Date.now() }])
+      expect(p.navigate).toHaveBeenCalledExactlyOnceWith('/home')
+      expect(primary().sessionTargets.today.used).toBeUndefined()
+    }
+    expect(ids(primary().workouts)).toEqual(action === 'save' ? ['w1', p.id] : ['w1'])
+    expect(primary().groupStages).toEqual({})
+    expect(primary().active).toBeNull()
+    expect(p.ui().timer).toBeNull()
+  })
+
+  it('publishes once when only the write ID fails and joins a remote change after recreation before upload', async () => {
+    const p = await qualifyingWorkout()
+    p.sheets.finishWorkoutSheet()
+    const save = p.ui().sheets.at(-1).render(() => {}).props.sections[0].items[0].onClick
+    refused = 'gym_state_wid'
+    save()
+    save()
+    const saved = primary()
+    expect(saved.active).toBeNull()
+    expect(saved.sessionTargets.today.used).toBe(p.id)
+    expect(ids(saved.workouts)).toEqual(['w1', p.id])
+    expect(saved.workouts.at(-1)).toMatchObject({ mass: 80, prs: ['0017'], entries: [{ id: '0017', topW: 5 }] })
+    expect(saved.exWeights['0017'].w).toBe(5)
+    expect(Object.keys(saved.groupStages)).toHaveLength(1)
+    expect(p.ui().timer).toBeNull()
+    expect(p.backup).toHaveBeenCalledOnce()
+    expect(p.beep).toHaveBeenCalledTimes(3)
+    expect(p.ui().sheets).toHaveLength(1)
+    expect(p.ui().sheets[0].render(() => {}).props.awards).toEqual([['0017', '0652']])
+    expect(localStorage.getItem('gym_sync')).toBeNull()
+    expect(localStorage.getItem('gym_dirty')).toBe('1')
+    expect(srv.puts).toHaveLength(0)
+    refused = null
+    srv.doc.workouts.push(workout('remote', '2026-09-20'))
+    srv.doc._rev++
+    const recovered = await phone()
+    await sleep(900)
+    expect(srv.puts.at(-1).baseRev).toBe(6)
+    expect(srv.puts.at(-1).state.active).toBeFalsy()
+    expect(srv.doc).not.toHaveProperty('active')
+    expect(recovered.ui().sheets).toEqual([])
+    const again = await phone()
+    expect(again.ui().sheets).toEqual([])
+    for (const copy of [srv.doc, recovered.state(), again.state()]) {
+      expect(ids(copy.workouts).sort()).toEqual(['remote', 'w1', p.id].sort())
+      expect(copy.groupStages).toEqual(saved.groupStages)
+      expect(copy.active).toBeFalsy()
+    }
+    expect(localStorage.getItem('gym_dirty')).toBeNull()
+  })
+
+  it('routes the current idle prompt to Finish and a gym-leave Discard to confirmation', async () => {
+    const p = await phone()
+    const { useUI } = await import('./useUI.js')
+    const { openForgottenPrompt } = await import('../components/ForgottenPrompt.jsx')
+    const { startForgotten, noteLeftGym } = await import('../lib/forgotten-phone.js')
+    p.start({ id: '2330', sets: 2, reps: 10 })
+    p.log(0, { w: 40, r: 9 })
+    const before = p.state().active
+    vi.setSystemTime(Date.now() + 46 * 60000)
+    const stop = startForgotten({ useStore: p.store, useUI, gymOn: () => true, openPrompt: openForgottenPrompt(useUI),
+      finish: p.sheets.finishWorkoutSheet, discard: p.sheets.discardWorkout })
+    const top = () => p.ui().sheets.at(-1).render(() => {}).props
+    try {
+      expect(top().state).toBe('ask')
+      top().onFinish()
+      expect(top().sections[0].items.map(x => x.label)).toEqual(['Finish and save', 'Continue workout'])
+      p.ui().closeAll()
+      vi.setSystemTime(Date.now() + 60000)
+      noteLeftGym(Date.now())
+      expect(top().state).toBe('left')
+      top().onDiscard()
+      expect(top().title).toBe('Discard workout?')
+      expect(p.state().active).toBe(before)
+      expect(primary().active.entries[0].sets[0]).toMatchObject({ done: true, w: 40, r: 9 })
+    } finally { stop() }
+  })
 
   it.each(['Undo', 'valid', 'other user', 'other workout'])('restores the emitted hold only on its authoritative owner and row (%s)', async mode => {
     const first = await phone()

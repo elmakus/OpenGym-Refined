@@ -104,9 +104,15 @@ function askedAtOf(st, now) {
 
 function running(wid) {
   const store = deps?.useStore.getState(), A = store?.S?.active
-  if (!A || (wid && wid !== A.id) || A.editingWorkoutId || A.backfill || A.massPrompt === 'pending' ||
+  if (!A || (wid && wid !== A.id) || A.editingWorkoutId || A.backfill ||
       store.tourSandbox || !store.ownerSession()) return null
   return A
+}
+
+// A mass question blocks reminder choices, but the idle clock still runs.
+function interruptible(wid) {
+  const A = running(wid)
+  return A?.massPrompt === 'pending' ? null : A
 }
 
 function decision(A, st, now) {
@@ -127,6 +133,7 @@ export function checkForgotten(now = Date.now()) {
   if (!A) { hide(); if (planned !== '') planNotification(null, 0); return null }
   const d = decision(A, readForgottenState(A.id), now)
   if (d.state === 'ask' || d.state === 'left') {
+    if (A.massPrompt === 'pending') { hide(); return null }
     if (d.askNow) writeForgottenState(A.id, { askedAt: now })
     show(A.id, d)
     return d
@@ -161,7 +168,7 @@ function hide() {
 
 /** "Keep going", from the card, the notification or a watch (`at`: when it was tapped). */
 export function keepGoing(at = Date.now(), wid) {
-  const A = running(wid)
+  const A = interruptible(wid)
   if (!A) return
   writeForgottenState(A.id, keepGoingPatch(at))
   hide()
@@ -171,7 +178,7 @@ export function keepGoing(at = Date.now(), wid) {
 
 // Opening a menu answers the reminder even if the user then continues.
 function answer(wid, action) {
-  const A = running(wid)
+  const A = interruptible(wid)
   if (!A) return
   hide()
   writeForgottenState(A.id, keepGoingPatch())
@@ -185,7 +192,7 @@ const finishFromPrompt = wid => answer(wid, deps.finish)
  * notification ('finish', 'keep'), if the app was opened from one of its buttons.
  */
 export function noteLeftGym(at, answer = '') {
-  const A = running()
+  const A = interruptible()
   if (!A || !(at > 0)) return
   const st = readForgottenState(A.id)
   if (at < st.leftAt || decision(A, { ...st, leftAt: at }, Date.now()).state !== 'left') return
@@ -210,7 +217,7 @@ export function startForgotten({ useStore, useUI, ...rest }) {
     if (run) timer = setTimeout(() => { checkForgotten(); tick() }, CHECK_MS)
   }
   const readLeft = async action => {
-    const A = running(), owner = useStore.getState().ownerSession()
+    const A = interruptible(), owner = useStore.getState().ownerSession()
     if (!A) return
     try {
       const r = await deps.readLeft?.()

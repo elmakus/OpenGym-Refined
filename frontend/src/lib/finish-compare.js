@@ -20,7 +20,7 @@ const workSets = entry => (Array.isArray(entry?.sets) ? entry.sets : [])
     const r = Math.round(Number(s.r))
     const rt = burstRepsOf(s, entry.target)
     const drops = dropsOf(s).filter(d => Number(d?.r) > 0).map(d => ({ w: Number(d.w) || 0, r: Math.round(Number(d.r)) }))
-    return { w: Number(s.w) || 0, r, ...(isFailureSet(s) ? { f: true } : {}), ...(setBandsOf(s).length ? { bands: setBandsOf(s) } : {}),
+    return { w: s.w === 0 ? 0 : Number(s.w) || null, r, ...(isFailureSet(s) ? { f: true } : {}), ...(setBandsOf(s).length ? { bands: setBandsOf(s) } : {}),
       ...(String(rt) !== String(r) ? { rt: String(rt) } : {}), ...(drops.length ? { drops } : {}) }
   })
 
@@ -63,34 +63,37 @@ function performed(e) {
   })
 }
 
-function comparePlan(st, w, e, routine, cfg) {
+function nextPlan(st, w, e, routine, cfg, anchor) {
+  if (!cfg || (!e.deload && !canProgress(w, e))) return null
+  const start = Math.max(Date.now(), (w.completedAt ?? w.end ?? 0) + 1)
+  const active = { start, mass: massAt(st, { start }) }
+  const built = buildPlannedEntry({ ...st, active }, cfg, routine)
+  const work = built.sets.filter(s => !isWarmupRow(s))
+  const first = work[0]
+  if (!first) return null
+  const side = isSideSet(first)
+  const opening = side ? first.sides.L : first
+  const body = unweighted(built.planned.resistance)
+  const weight = body ? null : opening.w ?? null
+  const change = cfg.id === e.id && anchor && weight != null
+    ? (helps(meaningOf(e)) ? -1 : 1) * (weight - anchor.w) : null
+  return {
+    id: cfg.id, w: weight, sets: work.length, r: opening.r, side,
+    ...(!body && weight == null ? { manual: true } : {}),
+    kind: change == null ? null : change > 0 ? 'up' : change < 0 ? 'down' : 'hold',
+  }
+}
+
+function compareAdp(st, w, e, routine, cfg) {
   const today = performed(e)
   if (!today.length) return null
-  const changed = cfg && cfg.id !== e.id
   const anchor = adpResults(st, e, w)?.anchor
-  const prior = e.planned?.policy === 'adp' && adpHistory({ ...st, active: w }, e).find(p => compatible(p.entry, e))?.entry
+  const prior = adpHistory({ ...st, active: w }, e).find(p => compatible(p.entry, e))?.entry
   const sign = helps(meaningOf(e)) ? -1 : 1
   const last = prior ? performed(prior) : null
   const prev = prior && actual(indexedWork(prior.sets)[0])
   const trend = anchor && prev ? Math.sign(sign * (anchor.w - prev.w) || anchor.r - prev.r) : null
-  let next = null
-  if (cfg && (e.deload || canProgress(w, e))) {
-    const start = Math.max(Date.now(), (w.completedAt ?? w.end ?? 0) + 1)
-    const active = { start, mass: massAt(st, { start }) }
-    const built = buildPlannedEntry({ ...st, active }, cfg, routine)
-    const work = built.sets.filter(s => !isWarmupRow(s))
-    const first = work[0]
-    const opening = isSideSet(first) ? first.sides.L : first
-    const body = unweighted(built.planned.resistance)
-    const weight = body ? null : opening?.w ?? null
-    const change = !changed && anchor && weight != null ? sign * (weight - anchor.w) : null
-    if (opening) next = {
-      id: cfg.id, w: weight, sets: work.length, r: opening.r, side: isSideSet(first),
-      ...(!body && weight == null ? { manual: true } : {}),
-      kind: change == null ? null : change > 0 ? 'up' : change < 0 ? 'down' : 'hold',
-    }
-  }
-  return { id: e.id, today, last, trend, next, adp: e.planned?.policy === 'adp' }
+  return { id: e.id, today, last, trend, next: nextPlan(st, w, e, routine, cfg, anchor), adp: true }
 }
 
 /**
@@ -114,8 +117,8 @@ export function finishCompare(st, w) {
     const cfg = routine && !routine.excludeFromProgression && (!entry.noProg || (adp && entry.deload)) && !w.noProg && !entry.sessionOnly
       ? (routine.ex || []).find(c => entry.group
         ? JSON.stringify(c?.group?.context) === JSON.stringify(entry.group.context) : c?.id === entry.id) : null
-    if (adp || (entry.group && cfg && cfg.id !== entry.id)) {
-      const row = comparePlan(st, w, entry, routine, cfg)
+    if (adp) {
+      const row = compareAdp(st, w, entry, routine, cfg)
       if (row) { rows.push(row); seen.add(entry.id) }
       continue
     }
@@ -132,8 +135,11 @@ export function finishCompare(st, w) {
       if (today.length && !last) { const sets = workSets(prev); if (sets.length) last = sets }
       if (holds.length && !lastHolds) { const sets = holdSets(prev); if (sets.length) lastHolds = sets }
     }
+    const loaded = entry.planned?.resistance && !unweighted(entry.planned.resistance)
     let next = null, nextHold = null
-    if (cfg && modeOf(cfg) === 'time') {
+    if (cfg && cfg.id !== entry.id) {
+      next = nextPlan(st, w, entry, routine, cfg)
+    } else if (cfg && modeOf(cfg) === 'time') {
       // What Start will put in the first hold's row, and whether the plan moved it.
       try {
         const built = buildPlannedEntry(st, cfg, routine)
@@ -161,13 +167,13 @@ export function finishCompare(st, w) {
           const rows = (Array.isArray(built.sets) ? built.sets : []).filter(s => s && !isWarmupRow(s))
           const ref = rows.reduce((m, s) => (!m || (Number(s.w) || 0) > (Number(m.w) || 0) ? s : m), null)
           const rw = Number(ref?.w) || 0, rr = Math.round(Number(ref?.r)) || 0
-          nw = rw > 0 ? rw : null
+          nw = rw > 0 || (loaded && ref?.w === 0) ? rw : null
           nr = rr > 0 ? rr : null
           if (nw == null && top(today) > 0) nr = null
         }
         // Nothing on the bar today and nothing next time (a dip, a band curl): no "0 kg" either,
         // the way the Today line leaves it out (night QA 146).
-        if (nw === 0 && top(today) === 0) nw = null
+        if (!loaded && nw === 0 && top(today) === 0) nw = null
         // A training-max rule plans every set's weight (lib/training-max.ts): 5/3/1 opens each week
         // light and ends on its heaviest set, so its first set against today's top set said
         // "lighter" going into the heaviest week (QA 1.4.7). Its top set against today's is the
@@ -210,13 +216,16 @@ export function finishCompare(st, w) {
                         : nw != null && nr != null && offPlan && repsAt > 0 && nr > repsAt ? 'up' : 'hold'
           // `amrap`: the top set of a 5/3/1 week is as many reps as you can, "95 kg × 1+".
           next = { w: nw ?? null, r: nr ?? null, sets: built.target?.sets ?? null, kind, ...(nb.length ? { bands: nb } : {}), ...(tmTop && isFailureSet(tmTop) ? { amrap: true } : {}) }
+          if (nr != null && isSideSet(firstWork)) {
+            next.r = firstWork.sides.L.r
+            next.side = true
+          }
         }
       } catch { /* a routine the builder cannot read keeps its row without a "next" */ }
     }
     // Lifted and held in one session: the lift decides the arrow where it has a last time.
     const trend = today.length && (last || !holds.length) ? trendOf(today, last) : holdTrendOf(holds, lastHolds)
-    const weightedZero = entry.planned?.resistance && !unweighted(entry.planned.resistance) && shown.some(s => s.w === 0 && !s.bands)
-    rows.push({ id: entry.id, today: shown, last, trend, next, ...(weightedZero ? { showZero: true } : {}), ...(holds.length ? { holds, lastHolds, nextHold } : {}) })
+    rows.push({ id: entry.id, today: shown, last, trend, next, ...(loaded ? { showZero: true } : {}), ...(holds.length ? { holds, lastHolds, nextHold } : {}) })
   }
   return rows
 }

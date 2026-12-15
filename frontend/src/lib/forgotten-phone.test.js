@@ -80,6 +80,31 @@ describe('forgotten workouts on the phone', () => {
     expect(calls.used).toEqual([])
   })
 
+  it.each(['keep', 'finish'])('retains a future reminder while mass is pending but never consumes %s', async actionId => {
+    vi.setSystemTime(last + MIN)
+    const active = { ...workout(), massPrompt: 'pending' }
+    const { st, calls } = start(active)
+    await flush()
+    expect(ln.pending).toHaveLength(1)
+    expect(ln.pending[0].schedule.at.getTime()).toBe(last + 45 * MIN)
+    st.useUI.setState({ timer: { endsAt: last + 3 * MIN } })
+    await flush()
+    expect(ln.pending[0].schedule.at.getTime()).toBe(last + 48 * MIN)
+    vi.setSystemTime(last + 50 * MIN)
+    st.useUI.setState({ timer: null })
+    ln.listeners.localNotificationActionPerformed({ actionId, notification: ln.pending[0] })
+    expect(calls).toMatchObject({ prompts: [], finish: [], used: [], discard: 0 })
+    expect(readForgottenState('w1')).toMatchObject({ snoozeAt: 0, askedAt: 0 })
+    st.useStore.set({ active: { ...active, massPrompt: 'answered' } })
+    expect(calls.prompts).toHaveLength(1)
+    expect(calls.finish).toEqual([])
+    expect(calls.used).toEqual([])
+    calls.prompts[0][actionId === 'keep' ? 'onKeep' : 'onFinish']()
+    expect(calls.finish).toHaveLength(actionId === 'finish' ? 1 : 0)
+    expect(calls.used).toHaveLength(actionId === 'keep' ? 1 : 0)
+    expect(st.useStore.getState().S.active.entries).toEqual(workout().entries)
+  })
+
   it('plans the notification for when the question is due, with its buttons', async () => {
     vi.setSystemTime(last + MIN)
     start()
@@ -371,7 +396,9 @@ describe('forgotten workouts on the phone', () => {
     }
     prompt.onFinish()
     prompt.onKeep()
+    prompt.onDiscard()
     expect(calls.finish).toEqual([])
+    expect(calls.discard).toBe(0)
     expect(calls.used).toEqual([])
     expect(readForgottenState('w1').snoozeAt).toBe(0)
   })
