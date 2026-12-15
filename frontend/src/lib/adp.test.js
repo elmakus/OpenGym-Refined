@@ -134,6 +134,17 @@ it('previews the legal assistance at the latest weigh-in without replacing a fro
   expect(opening({ start: Date.now(), mass: null })).toBe(60)
 })
 
+it.each([[[], 75], [[70, 72.5, 75, 77.5, 80], 75], [[77.5, 80], null]])('uses the current legal assistance limit after a regression at a higher mass (pins %j)', (weights, expected) => {
+  const c = { ...help, inc: 2.5 }
+  const saved = { ...prior(work([row(77.5, 5)], c)), routineId: 'r', completedAt: Date.now() - 86400000 }
+  const S = state([saved], {
+    active: null, routines: [{ id: 'r', ex: [c] }], stackWeights: withStack({}, c.id, weights),
+    bodyweight: [{ d: todayISO(), ins: [{ w: 77.5, at: '00:00', id: 'b' }] }],
+  })
+  expect([open(S, c).sets[0].w, finishCompare(S, saved)[0].next.w]).toEqual([expected, expected])
+  expect(saved.entries[0].sets[0].w).toBe(77.5)
+})
+
 it('enters the floor at MIN as soon as the first pin is chosen and preserves a typed draft', () => {
   const S = state([], pins)
   const e = open(S, help)

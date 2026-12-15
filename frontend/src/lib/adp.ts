@@ -30,7 +30,7 @@ export function adpResults(S: State, e: Entry, workout: Workout, loads = loadCho
       const load = effectiveLoad(kind, w, mass)
       if (load == null) return loads.step(w, direction) ?? hold
       const raw = load * (1 + Math.max(-0.30, Math.min(0.30, 0.04 * deviation)))
-      return loads.nearest(enteredLoad(kind, raw, mass)!, w, direction)
+      return loads.nearest(enteredLoad(kind, raw, mass)!, w, direction) ?? hold
     }
     const candidate = r < min ? correction(r - min) : r > max ? correction(r - max) : hold
     live = harder(live, candidate)
