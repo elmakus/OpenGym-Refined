@@ -390,20 +390,29 @@ export function loadChoices(S: PlateState, cfg: ExerciseCfg, mass?: number | nul
   const nearest = (ideal: number, from?: number, direction = 0): number | null => {
     if (!Number.isFinite(ideal)) return null
     const anchor = from ?? 0
-    if (!list) {
-      const capped = Math.min(ideal, limit)
-      const count = direction ? direction * Math.max(1, Math.ceil(Math.abs(capped - anchor) / inc - 0.5 - 1e-9)) : 0
-      let w = direction ? addStep(anchor, count * inc, inc) : Math.max(0, snapWeight(capped, inc))
-      if (w >= limit) w = stepWeight(w, inc, -1)
-      return valid(w) ? w : valid(from) ? from : null
+    let candidates = list
+    if (!candidates) {
+      const capped = Math.max(0, Math.min(ideal, limit))
+      const first = direction ? step(anchor, direction) : null
+      if (first == null) {
+        let w = snapWeight(capped, inc)
+        if (w >= limit) w = stepWeight(w, inc, -1)
+        return valid(w) ? w : valid(from) ? from : null
+      }
+      // The first tap can round a manual load close enough for the second to snap.
+      // Jump by whole increments from there, keeping both sides of the target.
+      const second = stepWeight(first, inc, direction)
+      const count = Math.max(0, Math.ceil((capped - second) * direction / inc - 1e-9) - 1)
+      const before = roundToStep(second + direction * count * inc, inc)
+      candidates = [first, before, stepWeight(before, inc, direction)].filter(valid)
     }
     let best: number | null = null
-    for (const w of list) {
+    for (const w of candidates) {
       if (direction && (w - anchor) * direction <= 0) continue
       const diff = Math.abs(w - ideal) - Math.abs((best ?? Infinity) - ideal)
       if (best == null || diff < -1e-9 || (Math.abs(diff) < 1e-9 && Math.abs(w - anchor) < Math.abs(best - anchor))) best = w
     }
-    return best ?? (valid(from) ? from : direction > 0 ? list.at(-1) : list[0]) ?? null
+    return best ?? (valid(from) ? from : direction > 0 ? candidates.at(-1) : candidates[0]) ?? null
   }
   const conservative = (w: number) => valid(w) ? w : assisted ? ownedUp(list, w) : ownedDown(list, w)
   const suggested = (w: number) => conservative(w) ?? nearest(w)

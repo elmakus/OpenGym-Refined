@@ -12,6 +12,8 @@ import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { buildCompletedWorkout, savedIntervals } from '../lib/finish-workout.ts'
 import { buildSessionEntries } from '../lib/session-start.js'
+import { finishCompare } from '../lib/finish-compare.js'
+import { todayISO } from '../lib/format.ts'
 import { _setLangState, _setDetails } from '../lib/i18n-core.ts'
 import pl from '../locales/pl.js'
 import { EXIDX, registerCustom } from '../lib/exercises.ts'
@@ -352,6 +354,29 @@ describe('live Cards', () => {
   it('displays the exact selected pin including hundredths', () => {
     mount([entry('0017', [work(6.25)])], { workoutView: 'cards', stackWeights: { '0017': { weights: [0, 6.25] } } })
     expect(weight(0).value).toBe('6.25')
+  })
+  it.each([
+    ['0017', 80, 5, 75.1, 4, 75.1, 'hold'],
+    ['0841', 72, 2.5, 3, 7, 0, 'down'],
+    ['2330', 80, 1, 38.1, 7, 37, 'down'],
+    ['2330', 80, 1, 37.9, 13, 39, 'up'],
+  ])('uses the nearest native step in Live, Finish and Start for %s at mass %i, step %s and actual %s', (id, mass, inc, w, r, expected, kind) => {
+    const routine = { id: 'r', ex: [{ id, sets: 2, repsMin: id === '0017' ? 6 : 8, reps: id === '0017' ? 10 : 12, inc, prog: 'adp' }] }
+    const S = { ...clone(DEF), workoutView: 'cards', routines: [routine],
+      bodyweight: [{ d: todayISO(), ins: [{ w: mass, at: '00:00', id: 'b' }] }] }
+    mount(buildSessionEntries(S, routine), S, routine.id)
+    act(() => useStore.getState().update(s => { s.active.mass = mass; s.active.d = todayISO() }))
+    type(weight(0), String(w))
+    type(reps(0), String(r))
+    tick(0)
+    const { active } = useStore.getState().S
+    expect(sets()[0]).toMatchObject({ w, r, done: true })
+    const end = Date.now()
+    const saved = buildCompletedWorkout(active, { end })
+    const after = { ...S, workouts: [saved], active: null }
+    const [{ next }] = finishCompare(after, saved)
+    const [start] = buildSessionEntries({ ...after, active: { id: 'next', start: end + 1 } }, routine)
+    expect([sets()[1].w, next.w, next.kind, start.sets[0].w]).toEqual([expected, expected, kind, expected])
   })
   it('shows the actual off-grid ADP hold before the rack has been configured', () => {
     const routine = { id: 'r', ex: [{ id: BENCH, sets: 2, repsMin: 6, reps: 10, prog: 'adp', inc: 2.5 }] }

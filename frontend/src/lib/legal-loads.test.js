@@ -81,6 +81,20 @@ it('keeps bell units, manual blanks and completed sides intact, and retains nati
   expect(loadChoices({}, a, 80).step(79, 1)).toBe(79)
 })
 
+it('compares actual native steps after snapping and prefers the smaller move on ties', () => {
+  const help = loadChoices({}, { ...a, inc: 5 }, 80)
+  for (const w of [75, 75.1, 75.2]) expect(help.nearest(76, w, 1)).toBe(w)
+  expect(help.nearest(80, 60, 1)).toBe(75)
+  expect(loadChoices({}, { ...a, inc: 2.5 }, 77).nearest(76.312, 78.2, -1)).toBe(75.7)
+  const native = loadChoices({}, { ...cfg, inc: 1 })
+  // 38.12 → 37.1 → 36 → 35
+  expect(native.nearest(36.55, 38.12, -1)).toBe(37.1)
+  expect(native.nearest(35.5, 38.12, -1)).toBe(36)
+  const added = loadChoices({}, { id: '0841', inc: 2.5 })
+  expect(added.nearest(0.25, 3, -1)).toBe(0.5)
+  expect(added.nearest(0.24, 3, -1)).toBe(0)
+})
+
 import { buildSessionEntries } from './session-start.js'
 import { liveReramp } from './history/warmups.ts'
 import { weightLadder } from './live-adjust.js'
