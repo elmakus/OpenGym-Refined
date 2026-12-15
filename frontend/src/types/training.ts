@@ -181,6 +181,7 @@ export interface Prescription {
   next?: unknown
   target1RM?: number | null
   deloadFactor?: number
+  harderVariation?: true
   why?: Why
 }
 

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Workout from './Workout.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
+import { buildCompletedWorkout, savedIntervals } from '../lib/finish-workout.ts'
 import { buildSessionEntries } from '../lib/session-start.js'
 import { _setLangState, _setDetails } from '../lib/i18n-core.ts'
 import { EXIDX, registerCustom } from '../lib/exercises.ts'
@@ -79,6 +80,7 @@ const tick = i => act(() => rows()[i].querySelector('[role=checkbox]').click())
 const sets = () => useStore.getState().S.active.entries[0].sets
 
 describe('exercise technique on Cards', () => {
+  beforeEach(() => vi.stubGlobal('Capacitor', { getPlatform: () => 'android' }))
   const one = { id: 'demo-one', n: 'A', eq: 'dumbbell', custom: true, desc: 'Sample cue.' }
   const two = { id: 'demo-two', n: 'B', eq: 'dumbbell', custom: true, desc: '  ... ' }
   const control = () => [...container.querySelectorAll('button')].find(b => /Exercise technique|Technika wykonania/.test(b.textContent))
@@ -90,6 +92,7 @@ describe('exercise technique on Cards', () => {
   }
   const change = fn => act(() => useStore.getState().update(s => fn(s.active)))
   afterEach(() => {
+    vi.unstubAllGlobals()
     registerCustom([])
     _setLangState('en', {}, null, null, true, false)
     _setDetails({}, {}, null)
@@ -100,6 +103,8 @@ describe('exercise technique on Cards', () => {
     expect(control().compareDocumentPosition(container.querySelector('.exhd')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     open()
     const content = document.getElementById(control().getAttribute('aria-controls'))
+    expect(content.getAttribute('aria-labelledby')).toBe(control().id)
+    expect(content.getAttribute('role')).toBe('region')
     expect(content.textContent).toContain('Sample cue.')
     expect(useUI.getState().sheets).toHaveLength(0)
     tick(0)
@@ -117,7 +122,7 @@ describe('exercise technique on Cards', () => {
     expect(control()).toBeUndefined()
   })
   it('prefers localized steps, deduplicates and resets on superset navigation with minimized media', () => {
-    _setLangState('pl', { 'Exercise technique': 'Technika wykonania' }, { [one.id]: ['  Cue A. ', 'Cue A.', '  ', 'Cue B.'] }, null, true, false)
+    _setLangState('pl', { 'Exercise technique': 'Technika wykonania' }, { [one.id]: ['  Cue A. ', 'Cue A.', 'cue   a!', '...', '  ', 'Cue B.'] }, null, true, false)
     start({ gifSize: 'mini' })
     change(a => { for (const e of a.entries) e.sg = 'g' })
     expect(control().textContent).toContain('Technika wykonania')
@@ -127,6 +132,34 @@ describe('exercise technique on Cards', () => {
     expect(useStore.getState().S.active.cur).toBe(1)
     expect(control().getAttribute('aria-expanded')).toBe('false')
   })
+  it.each(['web', 'ios'])('leaves the native detail sheet as the technique route on %s', platform => {
+    vi.stubGlobal('Capacitor', { getPlatform: () => platform })
+    start()
+    expect(control()).toBeUndefined()
+  })
+
+  it('uses a meaningful local description before English and names both controls in a superset', () => {
+    _setLangState('pl', {}, { [two.id]: [' ... '] }, null, true, false)
+    _setDetails({ [two.id]: ['Fallback.'] }, {}, { [two.id]: 'Local cue.' })
+    start()
+    change(a => { for (const e of a.entries) e.sg = 'g' })
+    const controls = [...container.querySelectorAll('button')].filter(b => b.textContent.includes('Exercise technique'))
+    expect(controls.map(c => c.getAttribute('aria-label'))).toEqual(['Exercise technique, A', 'Exercise technique, B'])
+    expect(new Set(controls.map(c => c.getAttribute('aria-controls'))).size).toBe(2)
+    act(() => controls[1].click())
+    expect(container.textContent).toContain('Local cue.')
+    expect(container.textContent).not.toContain('Fallback.')
+  })
+
+  it.each([{ steps: [] }, { steps: ['...', ' '] }])('falls back when translated steps contain no words (%j)', ({ steps }) => {
+    _setLangState('pl', {}, { [two.id]: steps }, null, true, false)
+    _setDetails({ [two.id]: ['Useful fallback.'] }, {}, { [two.id]: '...' })
+    start()
+    change(a => { a.cur = 1 })
+    open()
+    expect(container.querySelector('.steps-list li').textContent).toBe('Useful fallback.')
+  })
+
   it('uses English steps when localized content is absent', () => {
     _setLangState('pl', {}, null, null, true, false)
     _setDetails({ [two.id]: ['Fallback cue.'] }, {}, {})
@@ -158,6 +191,36 @@ describe('live Cards', () => {
     expect(menu()).toContain('9')
     expect(container.textContent).toContain('go for 9')
   })
+  it('keeps a revealed limb in the set menu without disclosing the other suggestion', () => {
+    const pair = { ...work(20), r: 28, sides: { L: { ...work(20), r: 13 }, R: { ...work(20), r: 15 } } }
+    mount([entry(ROW, [pair], { side: true })], { workoutView: 'cards', hideSuggestedReps: true })
+    const inputs = container.querySelectorAll('.setrow-side .r input')
+    expect([...inputs].map(el => el.value)).toEqual(['', ''])
+    act(() => inputs[1].closest('.r').querySelector('button').click())
+    expect(inputs[1].value).toBe('15')
+    act(() => container.querySelector('.setrow-side button.n').click())
+    const top = useUI.getState().sheets.at(-1)
+    expect(top.render(() => {}).props.subtitle).toMatch(/L – · R .*20×15/)
+    expect(sets()[0].sides.L.r).toBe(13)
+  })
+
+  it('saves the original 120 s rest through +15 and Skip, then shows 155 s and +35 s', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      mount([entry(BENCH, [work(10), work(10)])], { workoutView: 'cards', restSec: 120 })
+      act(() => useStore.getState().update(s => { s.active.exposureStart = s.active.start }))
+      tick(0)
+      expect(useUI.getState().timer.total).toBe(120)
+      act(() => useUI.getState().addRest(15))
+      expect(useUI.getState().timer.total).toBe(135)
+      act(() => useUI.getState().skipRest())
+      vi.setSystemTime(Date.now() + 155000)
+      tick(1)
+      const saved = buildCompletedWorkout(useStore.getState().S.active)
+      expect([...savedIntervals(saved).values()]).toMatchObject([{ i: 1, seconds: 155, diff: 35 }])
+    } finally { vi.useRealTimers() }
+  })
+
   it('describes the available menu and locks it for later unfinished work', () => {
     mount([entry(BENCH, [work(10), work(10)])], { workoutView: 'cards' })
     const menu = i => rows()[i].querySelector('button.n')

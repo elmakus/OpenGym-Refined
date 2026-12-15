@@ -224,6 +224,27 @@ export function _setDetails(newEnInstr: Record<string, string[]> | null | undefi
   return current
 }
 
+/** The collapsed workout cue prefers meaningful local content, then the English detail. */
+export function techniqueFor(ex: Partial<Exercise>) {
+  const id = ex.id!
+  const text = (s: unknown) => typeof s === 'string' && /[\p{L}\p{N}]/u.test(s) ? s.trim() : ''
+  const unique = (values?: string[]) => {
+    const seen = new Set<string>()
+    return (values || []).map(text).filter(s => {
+      const key = s.replace(/\s+/g, ' ').replace(/[\p{P}\s]+$/u, '').toLowerCase()
+      if (!key || seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+  }
+  const steps = unique(instr?.[id])
+  const desc = text(descs?.[id]) || (ex.custom ? text(ex.desc) : '')
+  if (steps.length || desc) return { steps, desc }
+  if (!enInstr || !enDescs) askDetails()
+  const english = unique(enInstr?.[id])
+  return { steps: english.length ? english : unique(ex.st), desc: text(enDescs?.[id]) || text(ex.desc) }
+}
+
 // Built-in catalogue names are bilingual when a translated name pack is active. A pack need not
 // be complete: German covers the equipment exercises and not the body-weight ones, and an
 // exercise the pack has no entry for keeps its English title, one exercise at a time.

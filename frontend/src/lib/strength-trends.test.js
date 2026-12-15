@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { strengthTrends, trendFrom, trendDirection } from './strength-trends.ts'
+import { primaryMuscle } from './muscles.ts'
 import { fractionAt } from './nuzzo.ts'
 import { EXALIAS } from './exercises-data.js'
 import { registerCustom } from './exercises.ts'
@@ -101,4 +102,34 @@ it('aggregates once per canonical exercise with equal weight, never credits seco
   expect(group(null).exercises).toHaveLength(2)
   expect(group(null).change).toBeNull()
   expect(S).toEqual(before)
+})
+
+it('uses only a stated primary and prefers the selected target when it belongs to that list', () => {
+  expect(primaryMuscle({ tg: 'chest', primaries: ['abs', 'pectorals'] })).toBe('chest')
+  expect(primaryMuscle({ tg: 'chest', primaries: ['unknown', 'abs', 'calves'] })).toBe('abs')
+  expect(primaryMuscle({ muscleSnapshot: { primaryMuscles: ['?', 'abs'] } })).toBe('abs')
+  expect(primaryMuscle({ tg: 'pectorals' })).toBe('chest')
+  expect(primaryMuscle({ primaries: ['unknown'], secondaries: ['abs'], bp: 'chest' })).toBeNull()
+})
+
+it('uses the latest eligible shape even if it is incomplete and explains omitted samples', () => {
+  const ws = days([50, 50, 51, 51])
+  ws.push(workout('2026-03-05', [lift(20, '2330', { target: { side: true },
+    sets: [{ sides: { L: row(20), R: { done: false } } }] })]))
+  ws.push(workout(today, [lift(53, '2330', { deload: true })]))
+  expect(trend(ws)).toMatchObject({ observed: 6, change: null, points: [], reasons: ['shape', 'incomplete', 'excluded'] })
+  const reason = (e, mass) => trend([workout(today, [e], { mass })]).reasons
+  expect(reason(lift(30, '0017'), null)).toEqual(['mass'])
+  expect(reason(lift(30, '1755'), 90)).toEqual(['resistance'])
+  expect(reason(lift(0))).toEqual(['resistance'])
+  expect(reason(lift(30, '2330', { sets: [row(30, 99)] }))).toEqual(['range'])
+  expect(reason(lift(30, '2330', { sets: [row(30, 99), row(40)] }))).toEqual([])
+})
+
+it('gives exercise changes of 2% and 6% equal weight despite unequal frequencies', () => {
+  registerCustom(['a','b'].map(id => ({ id, n: id, tg: 'abs', eq: 'cable' })))
+  const workouts = days([50,50,50,53,53,53]).map((w, i) => ({ ...w, entries: [
+    lift(i < 3 ? 50 : 53, 'b'), ...(i < 4 ? [lift(i < 2 ? 50 : 51, 'a')] : []),
+  ] }))
+  expect(strengthTrends({ workouts }, 3, today)[0].change).toBeCloseTo(4)
 })

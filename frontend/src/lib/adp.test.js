@@ -182,7 +182,9 @@ it('shows floor cap advice only for a capped plan, until the next set increase r
   const six = { ...help, sets: 6, repsMin: 9 }
   const three = { ...six, sets: 3 }
   train(S, atFloor(6), six)
-  expect(train(S, atFloor(6), six).plan.why[0]).toContain('harder variation')
+  const { plan } = train(S, atFloor(6), six)
+  expect(plan.why[0]).toContain('harder variation')
+  expect(plan.harderVariation).toBe(true)
   expect(open(S, three).target).toMatchObject({ sets: 3, reps: 10 })
   expect(open(S, three).plan.why).toBeUndefined()
   const next = train(S, atFloor(3), three)

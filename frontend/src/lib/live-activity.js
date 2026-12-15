@@ -136,8 +136,10 @@ function setView (S, A, { entryIdx, setIdx, restAfter, unit }, needs = null, wit
   const n = warmup ? (e.sets || []).filter(isWarmupRow).indexOf(s) + 1 : work.indexOf(s) + 1
   let label = ''
   // An exercise in a weight unit of its own (#657) reads in it, and says which.
-  if (hiddenReps(S, e, s)) label = setValues(S, A, entryIdx, setIdx, ['weight']).weight || ''
-  else try { label = stripBidi(setLabel(e.id, viewRow(S, e.id, s), target, speedUnitOf(S))) + exUnitTag(S, e.id) } catch { label = '' }
+  if (hiddenReps(S, e, s)) {
+    const tiles = setValues(S, A, entryIdx, setIdx, ['target', 'weight'])
+    label = tiles.target || tiles.weight || ''
+  } else try { label = stripBidi(setLabel(e.id, viewRow(S, e.id, s), target, speedUnitOf(S))) + exUnitTag(S, e.id) } catch { label = '' }
   return {
     exId: String(e.id),
     entryIdx,

@@ -32,7 +32,7 @@ export interface SetRow {
   /** Before a skip or adjustment. nextAt links only reliable adjacent events. */
   plannedRest?: number
   nextAt?: Millis
-  undoneAt?: Millis[]
+  rechecked?: boolean
   floor?: number
   repSeed?: number | null
   repOrigin?: 'manual' | 'revealed' | 'copied'
@@ -107,6 +107,7 @@ export interface Workout {
   d: ISODate
   /** Independent of the pause-adjusted start and a trimmed end. */
   exposureStart?: Millis
+  undoneAt?: Millis[]
   completedAt?: Millis
   mass?: number | null
   massPrompt?: 'pending' | 'answered'

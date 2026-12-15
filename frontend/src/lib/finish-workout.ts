@@ -34,8 +34,8 @@ function finishedRow(set: SetRow): SetRow {
   if (!set) return set
   const sideMarked = isSideSet(set) && (set.sides.L.weightOrigin != null || set.sides.R.weightOrigin != null || set.sides.L.repOrigin || set.sides.R.repOrigin)
   // A set's own rest (#609) was for this session only, so it isn't kept with the workout.
-  if (!set.undoneAt && set.held == null && set.planSec == null && set.weightOrigin == null && !set.repOrigin && set.restSec === undefined && !sideMarked) return set
-  const { planSec, held, weightOrigin, repOrigin, repSeed, undoneAt, restSec: _ownRest, ...rest } = set
+  if (!set.rechecked && set.held == null && set.planSec == null && set.weightOrigin == null && !set.repOrigin && set.restSec === undefined && !sideMarked) return set
+  const { planSec, held, weightOrigin, repOrigin, repSeed, rechecked, restSec: _ownRest, ...rest } = set
   if (sideMarked) {
     const side = ({ weightOrigin: _, repOrigin, repSeed, ...kept }: SetRow) => kept
     rest.sides = { ...rest.sides, L: side(rest.sides!.L!), R: side(rest.sides!.R!) }
@@ -56,7 +56,7 @@ function completions(w: Workout) {
       if (pair && !pair.done) continue
       if (isSideSet(row) && !(row.sides.L.done && row.sides.R.done)) continue
       const at = pair ? Math.max(row.at!, pair.at!) : row.at!
-      events.push({ at, row: pair && pair.at === at ? pair : row, e, i, rechecked: !!(row.undoneAt || pair?.undoneAt) })
+      events.push({ at, row: pair && pair.at === at ? pair : row, e, i, rechecked: row.rechecked || pair?.rechecked })
     }
     return events
   }).sort((a, b) => a.at - b.at)
@@ -69,7 +69,7 @@ function successors(active: Workout, end: number) {
   const events = completions(active)
   if (events.some(x => !Number.isFinite(x.at) || x.at < active.exposureStart! || x.at > end)) return links
   const pauses = pauseSpans(active, end)
-  const removed = active.entries.flatMap(e => e.sets.flatMap(row => row.undoneAt ?? []))
+  const removed = active.undoneAt ?? []
   for (let i = 1; i < events.length; i++) {
     const a = events[i - 1]!, b = events[i]!
     if (a.rechecked || b.rechecked || events[i - 2]?.at === a.at || a.at === b.at || events[i + 1]?.at === b.at) continue

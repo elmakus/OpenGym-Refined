@@ -31,3 +31,11 @@ describe('the next set, in a line', () => {
     expect(restNextLine({}, 0)).toBe('')
   })
 })
+
+it('keeps the upcoming load and shows reps only for a visible open side', () => {
+  const sides = { L: { done: true, w: 20, r: 15 }, R: { done: false, w: 20, r: 13 } }
+  const st = S([{ ...bench, sets: [{ sides }] }], { hideSuggestedReps: true })
+  expect(restNextLine(st, 0)).toMatch(/, 20 kg$/)
+  sides.R.repOrigin = 'revealed'
+  expect(restNextLine(st, 0)).toMatch(/, 20 kg × 13 per side$/)
+})

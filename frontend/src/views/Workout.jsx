@@ -15,7 +15,7 @@ import { autoHoldsFor, forecastHolds, holdPlanSec, nextAutoHold, ownerSet, ownsT
 import { EXIDX, exOr, betterWeight, isAssisted } from '../lib/exercises.ts'
 import { bestsFor, lastRowFor, oddValues } from '../lib/typo-check.js'
 import { usesBar } from '../lib/bar.ts'
-import { changeSet, completion, hiddenReps, keepHeld, mayLog, repStepValue, toggleLogged, weightLocked } from '../lib/live-logging.ts'
+import { changeSet, completion, hiddenReps, keepHeld, mayLog, repStepValue, toggleLogged, visibleSet, weightLocked } from '../lib/live-logging.ts'
 import { loadChoices, stepWeight, loadKindFor, baseWeightFor, inventoryFor, rowLoad, sameLoad, plateDelta, dropGrid } from '../lib/plates.ts'
 import { plateText } from '../lib/plate-text.js'
 import { effectiveRoutines, effectiveRoutineIds, dayOverridden, lastEntryFor, bestWeightFor, bestWeightForEntry, freestyleConfig, pickedExerciseConfig, setsDoneActive, setUnitsTotal, supersetUnits, unitOf, setLabel, modeOf, isBw, isPerSide, repStep, EFFORT, effortOf, warmupEffortOn, stepEffort, capEffort, insertWarmupRow, barFloor, makeWarmupAt, canBeWarmup, makeWorkAt, removeRowAt, removeLastSet, setSpanAt, copyRowAt, copySpanAt, insertRowAt, pairAdjacent, unpairSuperset, cleanupSg, pinnedNoteFor, exNoteFor, setsRepsOf, entryPlan, sessionVolume } from '../lib/history.ts'
@@ -24,7 +24,9 @@ import { speedUnitOf, toSpeed, fromSpeed } from '../lib/speed.js'
 import { byDistance, withCardioBy, distUnitOf, distLabel, toDist, fromDist, distanceKmOf, settleSpeed } from '../lib/distance.js'
 import { clampIncline, inclineFrom, INCLINE_STEP, clampLevel, levelFrom, cardioCol } from '../lib/incline.js'
 import { beep, vibrate, unlock, prepareAudio } from '../lib/sound.js'
-import { t, tn, exerciseNameFor, exerciseNameClass, instrFor, instrTranslated, descFor, getLang, useLang } from '../lib/i18n.js'
+import { t, tn, exerciseNameFor, exerciseNameClass, useLang } from '../lib/i18n.js'
+import { techniqueFor } from '../lib/i18n-core.ts'
+import { platformNow } from '../lib/platform-now.js'
 import { nameIn, said } from '../lib/a11y-name.js'
 import { api, beacon } from '../lib/api.js'
 import { pyramidRestFor, maxRecordAt, isPyramid, pyramidLabel } from '../lib/pyramid.js'
@@ -185,21 +187,19 @@ function LadderNext ({ next }) {
   </div>
 }
 
-function Technique({ ex }) {
+function Technique({ ex, inEx }) {
   useLang()
   const [open, setOpen] = useState(false)
   const id = useId()
-  const meaningful = s => typeof s === 'string' && /[\p{L}\p{N}]/u.test(s)
-  const steps = [...new Set(instrFor(ex).filter(meaningful).map(s => s.trim()))]
-  const desc = descFor(ex)
-  if (!steps.length && !meaningful(desc)) return null
-  const useSteps = steps.length && (getLang() === 'en' || instrTranslated(ex) || !meaningful(desc))
+  const { steps, desc } = techniqueFor(ex)
+  if (!steps.length && !desc) return null
+  const label = t('Exercise technique')
   return <div style={{ marginBottom: 8 }}>
-    <button type="button" className="chip nocap" aria-expanded={open} aria-controls={id} onClick={() => setOpen(v => !v)}>
-      {t('Exercise technique')}<Icon name={open ? 'chevronUp' : 'chevronDown'} />
+    <button id={id + '-button'} type="button" className="chip nocap" aria-label={inEx(label)} aria-expanded={open} aria-controls={id} onClick={() => setOpen(v => !v)}>
+      {label}<Icon name={open ? 'chevronUp' : 'chevronDown'} />
     </button>
-    <div id={id} hidden={!open}>
-      {open && (useSteps ? <ol className="steps-list">{steps.map(s => <li key={s}>{s}</li>)}</ol>
+    <div id={id} role="region" aria-labelledby={id + '-button'} hidden={!open}>
+      {open && (steps.length ? <ol className="steps-list">{steps.map(s => <li key={s}>{s}</li>)}</ol>
         : <div className="exnote">{desc}</div>)}
     </div>
   </div>
@@ -379,7 +379,7 @@ function ExerciseBlock({ entryIdx, showTechnique, compact, listed, dense, editin
   const plan = entry.plan
   // Rows set for today by a session target (#972) are not the policy's, so its "why" would explain
   // numbers that are not on screen. The plan line below still shows what the routine asks for.
-  const hideWork = entry.sets.some(s => !isWarmupRow(s) && hiddenReps(S, entry, s))
+  const hideWork = entry.sets.some(s => hiddenReps(S, entry, s))
   const guidance = entry.sessionTarget ? null : progressionGuidance(plan, hideWork)
   // The plan this exercise was built from (issue #275), on one quiet line in every view — the
   // routine's "2 × 10" is the thing the rows are measured against. When today's rows open
@@ -732,10 +732,11 @@ function ExerciseBlock({ entryIdx, showTechnique, compact, listed, dense, editin
     const video = setVideoOf(entry.sets[spanStart])
     const noteHere = setNoteOf(entry.sets[spanStart])
     const tagHere = setTagOf(entry.sets[spanStart])
+    const visible = visibleSet(S, entry, s)
     const tagItem = { icon: 'palette', label: t('Colour tag'), sub: tagHere ? `${tagHere.shape} ${setTagName(tagHere.id)}` : t('Your own code for this set'), onClick: () => tagSheet(spanStart, warm ? t('Warm-up') : t('Set {0}', setNumOf(s, i))) }
     menuSheet({
       title: warm ? t('Warm-up') : sideTag ? t('Set {0} ({1})', setNumOf(s, i), sideTag) : t('Set {0}', setNumOf(s, i)),
-      subtitle: hiddenReps(S, entry, s) ? null : setLabel(entry.id, s, entry.target, speedUnit),
+      subtitle: visible && setLabel(entry.id, visible, entry.target, speedUnit),
       // What you do to a set mid-workout comes first (failure, a drop or a burst on top, a copy);
       // the phase and the set's own rest are rarer and fold under More (v1.4.4). Remove stays last.
       sections: [
@@ -954,7 +955,7 @@ function ExerciseBlock({ entryIdx, showTechnique, compact, listed, dense, editin
     {/* Animations set to Small: a thumbnail beside the name instead of a strip above it, so the
         first set is on screen without scrolling; a tap brings the full animation back. */}
     {!dense && !thumb && <Media ex={ex} notes={entry.target?.notes} key={entry.id} compact={compact} minimizable sayAs={exSay} />}
-    {showTechnique && <Technique key={[S.active.id, S.active.cur, entryIdx, entry.id].join('|')} ex={ex} />}
+    {showTechnique && <Technique key={[S.active.id, S.active.cur, entryIdx, entry.id].join('|')} ex={ex} inEx={inEx} />}
     <div className="row between exhd" style={{ marginBottom: 8 }}>
       {thumb && <WorkoutThumb ex={ex} dense={dense} sayAs={exSay} onExpand={dense ? () => exerciseDetailSheet(ex) : () => update(s => { s.gifSize = 'full' })} />}
       <div style={{ flex: 1, minWidth: 0, fontSize: (compact || dense) ? 'var(--fs-body)' : 'var(--fs-title3)', fontWeight: 600, letterSpacing: '-.02em', lineHeight: 1.2 }} className={exerciseNameClass(ex)}>{exerciseNameFor(ex)}</div>
@@ -1813,7 +1814,7 @@ function ActiveWorkout() {
   }
   const blockProps = idx => ({
     editing,
-    showTechnique: !editable && workoutView === 'cards',
+    showTechnique: !editable && workoutView === 'cards' && platformNow() === 'android',
     onSwap: swappable(idx) && (() => swapExercise(idx)),
     onSwapBackup: swappable(idx) && (id => {
       if (focusMode) focusPointerEpoch.current++

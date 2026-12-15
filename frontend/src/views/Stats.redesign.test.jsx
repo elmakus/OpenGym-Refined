@@ -14,11 +14,11 @@ import { DEF } from '../store/useStore.js'
 import Stats from './Stats.jsx'
 import { pickFrom, pickerOptions } from './stats-pick.test-util.js'
 
-const mocks = vi.hoisted(() => ({ S: null, nav: vi.fn(), charts: [], maps: [], history: vi.fn() }))
+const mocks = vi.hoisted(() => ({ S: null, owner: {}, nav: vi.fn(), charts: [], maps: [], history: vi.fn() }))
 vi.mock('../store/useStore.js', async importOriginal => {
   const actual = await importOriginal()
-  const useStore = selector => selector({ S: mocks.S, update: fn => fn(mocks.S) })
-  useStore.getState = () => ({ S: mocks.S, update: () => {} })
+  const useStore = selector => selector({ S: mocks.S, ownerSession: () => mocks.owner, update: fn => fn(mocks.S) })
+  useStore.getState = () => ({ S: mocks.S, ownerSession: () => mocks.owner, update: () => {} })
   return { ...actual, useStore }
 })
 vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.nav }))
@@ -89,6 +89,7 @@ it('shows independent Strength trends with all calendar periods, retained prefer
   expect(mocks.history).toHaveBeenCalledWith('0025')
   mount(small({ workouts: [workouts[4]] }))
   expect(trends().textContent).toContain('No comparable set with known resistance.')
+  expect(trends().textContent).toContain('Excluded or non-rep work')
   mount(S)
   expect(pickerOptions(trends(), 'Period')).toEqual([...Array.from({ length: 24 }, (_, i) => i ? (i + 1) + ' months' : '1 month'), 'All time'])
   pickFrom(trends(), 'Period', '1 month')
@@ -99,6 +100,16 @@ it('shows independent Strength trends with all calendar periods, retained prefer
   expect(mocks.S.trendMonths).toBe(0)
   mount({ ...mocks.S })
   expect(trends().textContent).toContain('4 of 5')
+})
+
+it('a deferred period choice belongs to the profile that opened it', () => {
+  const original = small({ trendMonths: 3 })
+  mount(original)
+  mocks.S = small({ trendMonths: 2 })
+  mocks.owner = {}
+  pickFrom(card('[data-strength-trends]'), 'Period', 'All time')
+  expect(mocks.S.trendMonths).toBe(2)
+  expect(original.trendMonths).toBe(3)
 })
 
 describe('Stats redesign: Overview', () => {

@@ -26,7 +26,7 @@ import { TILES } from './live-layout.js'
 import { recordBaseline, recordHint, recordHintText, recordHintsOn } from './set-records.js'
 import { sessionHistory } from './backfill.js'
 import { entryDbLoad } from './dumbbells.ts'
-import { hiddenReps } from './live-logging.ts'
+import { visibleSet } from './live-logging.ts'
 import { formulaOf } from './onerm.ts'
 import { setBandsOf, bandText, bandsOf } from './bands.js'
 
@@ -153,15 +153,15 @@ export function setValues (S, A, entryIdx, setIdx, keys, opts = {}) {
   const row = (() => { try { return viewRow(S, e.id, s) } catch { return s } })()
   const work = (e.sets || []).filter(x => !isWarmupRow(x))
   const warm = !!isWarmupRow(s)
-  const hide = hiddenReps(S, e, s)
+  const visible = visibleSet(S, e, row)
   const put = (k, v) => { const c = clip(v, k === 'notes' ? NOTE_MAX : TEXT_MAX); if (c) out[k] = c }
   for (const k of keys) {
-    if (!TILES[k]?.set || (hide && ['target', 'reps', 'pr'].includes(k))) continue
+    if (!TILES[k]?.set || (visible !== row && (k === 'reps' || k === 'pr'))) continue
     try {
       switch (k) {
         case 'ex': put(k, exName(e)); break
         case 'setOf': put(k, warm ? t('Warm-up') + ' ' + ((e.sets || []).filter(isWarmupRow).indexOf(s) + 1) : t('Set {0} of {1}', work.indexOf(s) + 1, work.length)); break
-        case 'target': put(k, stripBidi(setLabel(e.id, row, cfg, speedUnitOf(S))) + exUnitTag(S, e.id)); break
+        case 'target': if (visible) put(k, stripBidi(setLabel(e.id, visible, cfg, speedUnitOf(S))) + exUnitTag(S, e.id)); break
         case 'weight': {
           if (mode !== 'reps') break
           const w = numish(row.w)

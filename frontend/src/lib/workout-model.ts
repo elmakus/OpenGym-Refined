@@ -251,6 +251,7 @@ const loadOf = (w: unknown) => typeof w === 'number' && Number.isFinite(w) ? w :
 const sideOf = (value: unknown): SideRow => {
   const v = objectOf(value)
   const out: SideRow = { w: loadOf(v.w), r: Number(v.r) || 0, done: v.done === true }
+  if (out.done && Number.isFinite(v.at)) out.at = v.at
   if (v.repOrigin) out.repOrigin = v.repOrigin
   if (v.repOrigin === 'copied') out.repSeed = v.repSeed
   if (v.rir != null) out.rir = v.rir

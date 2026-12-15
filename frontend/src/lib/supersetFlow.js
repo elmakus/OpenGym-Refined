@@ -268,9 +268,10 @@ function completionRest(S, idx, i) {
   }
   const within = step && !unitDone && !step.roundDone
   const gap = within && supersetGapRest(entries, unit, idx)
-  const seconds = within ? (gap ? own ?? gap : 0) : restAfter
+  const workoutDone = unitDone && !nextUnit
+  const seconds = workoutDone ? 0 : within ? (gap ? own ?? gap : 0) : restAfter
   const kind = within ? 'work' : restKindAfter({ row, unitDone, superset: !!step })
-  return { seconds, kind, unit, unitDone, nextUnit, workoutDone: unitDone && !nextUnit, step }
+  return { seconds, kind, unit, unitDone, nextUnit, workoutDone, step }
 }
 
 // An undone completion is still a boundary. A recheck cannot establish a new
@@ -278,21 +279,26 @@ function completionRest(S, idx, i) {
 export function recordCompletion(S, idx, i, side, at = Date.now()) {
   const A = S.active, sets = A.entries[idx].sets, row = sets[i]
   const [start, span] = setSpanAt(sets, i)
+  const partner = side && row.sides[side === 'L' ? 'R' : 'L']
   if (!(side ? row.sides[side].done : row.done)) {
     const rows = sets.slice(start, start + span)
-    const wasComplete = side ? row.sides[side === 'L' ? 'R' : 'L'].done : rows.every(r => r === row || r.done)
+    const wasComplete = side ? partner.done : rows.every(r => r === row || r.done)
     if (!A.editingWorkoutId && wasComplete && rows.every(r => Number.isFinite(r.at))) {
-      (row.undoneAt ??= []).push(Math.max(...rows.map(r => r.at)))
+      (A.undoneAt ??= []).push(Math.max(...rows.map(r => r.at)))
+      row.rechecked = true
     }
     for (const r of rows) {
       delete r.plannedRest
       delete r.nextAt
     }
-    delete row.at
+    if (side) delete row.sides[side].at
+    if (partner?.done && Number.isFinite(partner.at)) row.at = partner.at
+    else delete row.at
     return null
   }
   if (A.editingWorkoutId) return null
-  row.at = side && row.done && row.at ? Math.max(row.at, at) : at
+  if (side) row.sides[side].at = at
+  row.at = partner?.done ? Math.max(partner.at, at) : at
   const flow = completionRest(S, idx, i)
   if (!flow.switching && !A.backfill) {
     const last = span === 2 && sets[start].at > sets[start + 1].at ? sets[start] : span === 2 ? sets[start + 1] : row

@@ -94,7 +94,7 @@ function floorPlan(prior: Prior, floor: number, bounds: [number, number], cfg: E
     else capped = true
   }
   const reps = goal * repStep(cfg), sets = count(cfg.sets || 1)
-  return capped && sets >= cap ? { sets, reps, why: ['{0} sets of {1}. Time to add weight or try a harder variation.', sets, reps] } : { sets, reps }
+  return capped && sets >= cap ? { sets, reps, harderVariation: true, why: ['{0} sets of {1}. Time to add weight or try a harder variation.', sets, reps] } : { sets, reps }
 }
 
 export function adpPrescription(S: State, cfg: ExerciseCfg, first: boolean, cap: number): Prescription {

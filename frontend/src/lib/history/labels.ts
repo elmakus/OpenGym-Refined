@@ -97,7 +97,8 @@ function setLabelText(id: string | undefined, s: SetRow, cfg?: ExerciseCfg | nul
     const partial = s.sides.L.done !== s.sides.R.done
     return (['L', 'R'] as const).map(key => {
       const side = s.sides[key]
-      return `${t(key)} ${partial && !side.done ? '–' : oneSide(side) + effortTail(side)}`
+      const blank = side.r == null || (partial && !side.done && !side.repOrigin)
+      return `${t(key)} ${blank ? '–' : oneSide(side) + effortTail(side)}`
     }).join(' · ') + (setBandsOf(s).length ? ' · ' + bandText(setBandsOf(s)) : '') + fail + hold
   }
   // Bands (lib/bands.js, Reddit): "15 × Red + Yellow", or "20×15 + Red" with a weight as well.

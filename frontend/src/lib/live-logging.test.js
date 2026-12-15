@@ -294,3 +294,37 @@ it.each([0, -1, null, Infinity, NaN])('requires a finite positive duration, incl
   expect(changeSet(s, e, 0, 'sec', sec)).toBe(false)
   expect(e.sets[0].sec).toBe(45)
 })
+
+it('keeps warmups and past entries visible', () => {
+  const e = entry([{ ...row(20, 15), done: true }, { ...row(10, 5), warmup: true }, row(25)])
+  const S = state(e)
+  expect(hiddenReps(S, e, e.sets[1])).toBe(false)
+  expect(completion(S, e, 1)).toEqual({})
+  S.active.backfill = {}
+  expect(hiddenReps(S, e, e.sets[2])).toBe(false)
+})
+
+it('cannot skip over a warmup or special row when copying a hidden blank', () => {
+  const e = entry([{ ...row(20, 15), done: true }, row(10, 5), row(25)])
+  const S = state(e)
+  for (const barrier of [{ warmup: true }, { type: 'dropset' }, { type: 'restpause' }, { r: 0 }]) {
+    e.sets[1] = { ...row(), done: true, ...barrier }
+    expect(completion(S, e, 2)).toEqual({ error: 'reps' })
+  }
+})
+
+it.each(['L', 'R'])('copies the preceding %s actual across loads and restores its seed on Undo', side => {
+  const e = entry([makeSideSet(row(20, 16)), makeSideSet(row(25, 16))], { side: true, repsMin: 16, reps: 24 })
+  const S = state(e), other = side === 'L' ? 'R' : 'L'
+  for (const k of [other, side]) {
+    changeSet(S, e, 0, 'r', k === side ? 15 : 11, k)
+    expect(toggleLogged(S, e, 0, k)).toBe(true)
+  }
+  expect(toggleLogged(S, e, 1, side)).toBe(true)
+  changeSet(S, e, 0, 'r', 13, side)
+  expect(e.sets[1].sides[side]).toMatchObject({ w: 25, r: 15, repOrigin: 'copied', done: true })
+  expect(completion(S, e, 1, other)).toEqual({ copy: 11 })
+  expect(toggleLogged(S, e, 1, side)).toBe(true)
+  expect(hiddenReps(S, e, e.sets[1], e.sets[1].sides[side])).toBe(true)
+  expect(repStepValue(S, e, 1, -1, side)).toEqual([8, 'revealed'])
+})

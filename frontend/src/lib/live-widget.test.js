@@ -270,3 +270,20 @@ describe('the buttons, from any surface', () => {
     expect(calls).toEqual([['finish']])
   })
 })
+
+it.each(['manual', 'revealed', 'actual'])('shows one %s side in the Android glance without the hidden limb or total', origin => {
+  const part = origin === 'actual' ? { done: true } : { repOrigin: origin }
+  const row = set({ r: 28, sides: { L: set({ r: 13 }), R: set({ r: 15, ...part }) } })
+  const A = { id: 'w', start: 1, cur: 0, entries: [entry('0025', [row, set({ r: 13 })])] }
+  const st = S(A, { hideSuggestedReps: true })
+  const before = structuredClone(row)
+  const tiles = T.setValues(st, A, 0, 0, ['target', 'reps', 'weight', 'pr'])
+  expect(tiles).toEqual({ weight: '60 kg', target: 'L – · R 60×15' })
+  const { state, attributes } = LA.buildLiveActivity(st)
+  expect(state.cur.target).toBe(tiles.target)
+  expect(state.cur.sh).toBeUndefined()
+  expect(state.cur.adj?.r).toBeUndefined()
+  expect(state.ahead[0].target).toBe('60 kg')
+  expect(G.glanceView(attributes, state, 'android').big).toBe(tiles.target)
+  expect(row).toEqual(before)
+})

@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { recordCompletion } from './supersetFlow.js'
-import { buildCompletedWorkout, savedIntervals } from './finish-workout.ts'
+import { makeSideSet, toggleSide } from './workout-model.ts'
+import { swapActiveExercise } from './active-exercise-swap.js'
+import { buildCompletedWorkout, savedIntervals, sessionEnd } from './finish-workout.ts'
 import { editCompletedSession, saveWorkoutEdit } from './session-edit.js'
 import { copyRowAt } from './history/row-edit.ts'
 
@@ -94,4 +96,68 @@ it('blocks ambiguity, paused spans, missing events and Undo, without bridging th
   expect(intervals(finish(S))).toHaveLength(2)
   tick(S, 0, 1, 62000)
   expect(intervals(finish(S))).toHaveLength(2)
+})
+
+it('freezes zero when Continue is followed by an added exercise', () => {
+  const S = state(entry('a', [row()]))
+  expect(tick(S, 0, 0, 10000)).toMatchObject({ seconds: 0, workoutDone: true })
+  S.active.entries.push(entry('b', [row()]))
+  tick(S, 1, 0, 100000)
+  expect(intervals(finish(S))).toEqual([['b', 90, 90]])
+})
+
+it.each(['L', 'R'])('trims to the surviving limb after Undo %s without changing the Finish time', undo => {
+  const S = state(entry('a', [makeSideSet(row())], { side: true }))
+  const rows = S.active.entries[0].sets
+  const minute = 60000
+  const log = (side, n) => {
+    rows[0] = toggleSide(rows[0], side)
+    recordCompletion(S, 0, 0, side, n * minute)
+  }
+  log('L', 10)
+  log('R', 11)
+  expect(rows[0].at).toBe(11 * minute)
+  log(undo, 15)
+  const at = (undo === 'L' ? 11 : 10) * minute, completedAt = 41 * minute
+  const saved = buildCompletedWorkout(S.active, { end: sessionEnd(S.active, completedAt), completedAt })
+  expect(saved).toMatchObject({ end: at, completedAt })
+  const part = saved.entries[0].sets[0]
+  expect(part.at).toBe(at)
+  expect(part.sides[undo]).not.toHaveProperty('at')
+  expect(part.sides[undo === 'L' ? 'R' : 'L'].at).toBe(at)
+  expect(part).not.toHaveProperty('plannedRest')
+  expect(intervals(saved)).toEqual([])
+})
+
+it('does not join across an undone exercise after replacement and recreation', () => {
+  const S = state(...['x', 'y', 'z', 'w'].map(id => entry(id, [row()])))
+  for (let i = 0; i < 4; i++) tick(S, i, 0, 10000 * (i + 1))
+  tick(S, 1, 0, 50000)
+  expect(swapActiveExercise(S.active, 1, { ...entry('b', [row()]), sessionOnly: true })).toBeTruthy()
+  const saved = finish(JSON.parse(JSON.stringify(S)))
+  expect(intervals(saved)).toEqual([['w', 10, -110]])
+  expect(saved).not.toHaveProperty('undoneAt')
+})
+
+it('invalidates the later logical boundary when the earlier timed side is undone', () => {
+  const S = state(entry('time', ['L', 'R'].map(side => ({ side, sec: 5 })), { mode: 'time' }),
+    entry('x', [row()]), entry('y', [row()]))
+  tick(S, 0, 0, 10000)
+  tick(S, 1, 0, 20000)
+  tick(S, 0, 1, 30000)
+  tick(S, 2, 0, 40000)
+  tick(S, 0, 0, 50000)
+  expect(intervals(finish(S))).toEqual([])
+  tick(S, 0, 0, 60000)
+  expect(intervals(finish(S))).toEqual([])
+})
+
+it('sorts by event time and refuses chronology outside the exposure', () => {
+  const S = state(entry('x', [row()]), entry('y', [row()]), entry('z', [row()]))
+  tick(S, 0, 0, 40000)
+  tick(S, 1, 0, 30000)
+  tick(S, 2, 0, 10000)
+  expect(intervals(finish(S))).toEqual([['y', 20, 20], ['x', 10, -110]])
+  S.active.entries[1].sets[0].at = 500
+  expect(intervals(finish(S))).toEqual([])
 })

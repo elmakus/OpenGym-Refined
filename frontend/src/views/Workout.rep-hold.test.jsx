@@ -68,3 +68,14 @@ describe('hold each rep in the workout', () => {
     expect(tag()).toBeUndefined()
   })
 })
+
+it('keeps explicitly selected hold guidance on Cards under Hide', () => {
+  mount([{ r: 8, w: 0, done: false }], { mode: 'reps', sets: 1, reps: 8, bodyweight: true, repHold: 5 })
+  act(() => useStore.getState().update(s => {
+    s.hideSuggestedReps = true
+    s.active.workoutView = 'cards'
+  }))
+  expect(container.querySelector('.r input').value).toBe('')
+  act(() => tag().click())
+  expect(renderTop().textContent).toContain('40 s under tension')
+})

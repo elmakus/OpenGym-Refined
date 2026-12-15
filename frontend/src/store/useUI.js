@@ -916,11 +916,10 @@ const saveRest = tm => {
   } catch { /* the rest just does not outlive a reload */ }
 }
 export function restoreRest(now = Date.now()) {
-  if (!useStore.getState().ready) return false
   const ss = restStore()
   let saved = null
   try { saved = JSON.parse(ss?.getItem(REST_KEY) || 'null') } catch { saved = null }
-  if (!saved || useUI.getState().timer) return false
+  if (!saved || useUI.getState().timer || !useStore.getState().ready) return false
   const total = Math.round(Number(saved.total))
   const owner = restoredOwner(saved.owner)
   const ok = owner && useStore.getState().S?.active && restOwned({ ...saved, owner }) && total > 0 && (saved.paused ? saved.left > 0 : saved.endsAt > now)
@@ -964,11 +963,10 @@ const saveWork = wk => {
   } catch { /* the hold just does not outlive a reload */ }
 }
 export function restoreWork(now = Date.now()) {
-  if (!useStore.getState().ready) return false
   const ls = restStore()
   let saved = null
   try { saved = JSON.parse(ls?.getItem(WORK_KEY) || 'null') } catch { saved = null }
-  if (!saved || useUI.getState().work) return false
+  if (!saved || useUI.getState().work || !useStore.getState().ready) return false
   const total = Math.round(Number(saved.total))
   const drop = () => { try { ls.removeItem(WORK_KEY) } catch { /* nothing to drop */ } return false }
   const owner = restoredOwner(saved.owner)

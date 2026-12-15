@@ -29,8 +29,18 @@ export function weightLocked(e: Entry, i: number) {
 
 export function hiddenReps(S: State, e: Entry, row: SetRow, part = row): boolean {
   if (part === row && isSideSet(row)) return hiddenReps(S, e, row, row.sides.L) || hiddenReps(S, e, row, row.sides.R)
-  return S.hideSuggestedReps === true && !S.active?.editingWorkoutId && !e.deload && !part.done && !part.repOrigin &&
-    modeOf(shapeOf(e)) === 'reps' && (ordinary(row) || isWarmupRow(row))
+  return S.hideSuggestedReps === true && !!S.active && !S.active.editingWorkoutId && !S.active.backfill &&
+    !e.deload && !part.done && !part.repOrigin && modeOf(shapeOf(e)) === 'reps' && ordinary(row)
+}
+
+/** The set label may show one limb, never a total that gives away the other. */
+export function visibleSet(S: State, e: Entry, row: SetRow): SetRow | null {
+  if (!isSideSet(row)) return hiddenReps(S, e, row) ? null : row
+  const { L, R } = row.sides
+  const hideL = hiddenReps(S, e, row, L), hideR = hiddenReps(S, e, row, R)
+  if (!hideL && !hideR) return row
+  if (hideL && hideR) return null
+  return { ...row, r: undefined, sides: { L: hideL ? { ...L, r: undefined } : L, R: hideR ? { ...R, r: undefined } : R } }
 }
 
 export function repStepValue(S: State, e: Entry, i: number, direction: number, side?: Side): [number, 'revealed' | 'manual'] {
@@ -66,9 +76,7 @@ export function completion(S: State, e: Entry, i: number, side?: Side, playing =
   }
   if (mode !== 'reps') return {}
   if (hiddenReps(S, e, row, part)) {
-    const work = e.sets.filter(ordinary)
-    const prev = work[work.indexOf(row) - 1]
-    const source = actual(prev, side)
+    const source = actual(e.sets[i - 1], side)
     return source ? { copy: source.r } : { error: 'reps' }
   }
   return Number.isInteger(part.r) && part.r! > 0 ? {} : { error: 'reps' }

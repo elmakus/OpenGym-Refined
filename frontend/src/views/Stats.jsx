@@ -597,6 +597,7 @@ export function StatsIndex({ sections }) {
 
 function StrengthTrends({ S }) {
   const update = useStore(s => s.update)
+  const owner = useStore(s => s.ownerSession?.())
   const today = isoOf(new Date(useNow(S)))
   const months = Number.isInteger(S.trendMonths) && S.trendMonths >= 0 && S.trendMonths <= 24 ? S.trendMonths : 3
   const groups = useMemo(() => strengthTrends(S, months, today), [S, months, today])
@@ -605,11 +606,18 @@ function StrengthTrends({ S }) {
   options.push({ value: 0, label: t('All time') })
   const percent = new Intl.NumberFormat(dateLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' })
   const labels = { rising: t('Rising'), falling: t('Falling'), stable: t('Stable') }
+  const reasons = {
+    mass: t('Body weight unavailable'), resistance: t('Unsupported or zero resistance'),
+    incomplete: t('No complete work set'), range: t('Reps outside the model range'),
+    shape: t('Different load or side setup'), excluded: t('Excluded or non-rep work'),
+  }
   const result = change => labels[trendDirection(change)] + ' ' + isoRun(percent.format(change) + '%')
   return <div className="card" data-strength-trends>
     <h2>{t('Strength trends')}</h2>
     <div className="sect-b">
-      <SelectRow title={t('Period')} value={months} options={options} onChange={value => update(s => { s.trendMonths = value })} />
+      <SelectRow title={t('Period')} value={months} options={options} onChange={value => {
+        if (owner && owner === useStore.getState().ownerSession()) update(s => { s.trendMonths = value })
+      }} />
     </div>
     <p className="small dim">{t('Compares early and recent sets. Each exercise needs four valid workouts. Each muscle needs two exercises with trends.')}</p>
     {!groups.length && <div className="muted small">{t('No data')}</div>}
@@ -623,7 +631,8 @@ function StrengthTrends({ S }) {
         const dates = fmtDateRange(e.points[0]?.d, e.points.at(-1)?.d)
         return <Row key={e.id} title={ex ? exerciseNameText(ex) : e.id}
           subtitle={<>{[ex?.eq && t(ex.eq), t('{0} of {1} workouts valid', e.points.length, e.observed), dates].filter(Boolean).join(' · ')}
-            <br />{e.change != null ? result(e.change) : e.points.length ? t('Not enough data') : t('No comparable set with known resistance.')}</>}
+            <br />{e.change != null ? result(e.change) : e.points.length ? t('Not enough data') : t('No comparable set with known resistance.')}
+            {e.reasons.length > 0 && <><br />{e.reasons.map(key => reasons[key]).join(' · ')}</>}</>}
           accessory="chevron" onClick={() => exerciseHistorySheet(e.id)} />
       })}</div>
     </details>)}

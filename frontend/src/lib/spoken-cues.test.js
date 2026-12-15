@@ -194,3 +194,15 @@ describe('the first exercise and a circuit’s members (#1210)', () => {
     expect(speak.mock.calls.map(c => c[0])).toEqual([expect.stringMatching(/^.+\. Set 2, 80 kilos, 8 reps$/)])
   })
 })
+
+test('speaks weight but only visible reps for the next open side, including after rest', () => {
+  const pair = set(20, 28, false, { sides: { L: set(20, 15, true), R: set(20, 13) } })
+  const e = entry(BENCH, [set(10, 5, false, { warmup: true }), set(20, 12), pair])
+  const st = S([e], { hideSuggestedReps: true })
+  expect(setCueText(st, e, 0)).toBe('Warm-up, 10 kilos, 5 reps')
+  expect(setCueText(st, e, 1)).toBe('Set 1, 20 kilos')
+  e.sets[0].done = e.sets[1].done = true
+  expect(restStartText(st, 0)).toBe('Set 2, 20 kilos')
+  pair.sides.R.repOrigin = 'manual'
+  expect(restStartText(st, 0)).toBe('Set 2, 20 kilos, 13 reps per side')
+})
