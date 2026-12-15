@@ -45,7 +45,7 @@ describe('exercise settings: what the warm-up line says about volume', () => {
     expect(text).toContain('They count in your volume (Settings), but stay out of records and progression')
   })
 
-  it('previews only an available working pin and its legal warm-ups after inventory changes', () => {
+  it('previews only an available working pin and its legal warm-ups on a configured stack', () => {
     const assisted = EXDB.find(e => e.id === '0017')
     const preview = pins => {
       act(() => useStore.setState(s => ({ S: { ...s.S, unit: 'kg', stackWeights: withStack({}, assisted.id, pins),
@@ -53,7 +53,7 @@ describe('exercise settings: what the warm-up line says about volume', () => {
       exConfigSheet(assisted, { sets: 3, reps: 10, mode: 'reps', warmup: 'own', warmupRows: [{ wp: 50, r: 8 }] }, () => {})
       return render(useUI.getState().sheets.at(-1)).querySelector('.warmup-cfg').textContent
     }
-    expect(preview([30, 45.125])).toContain('With 30 kg today: 45.125 × 8')
+    expect(preview([30, 45.25])).toContain('With 30 kg today: 45.25 × 8')
     expect(preview([10, 20])).toContain('Built from your work weight when the workout starts.')
   })
 })
