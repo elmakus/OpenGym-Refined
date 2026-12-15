@@ -23,10 +23,12 @@ const mocks = vi.hoisted(() => {
     ownerSession: () => state,
     S: state.S,
     user: null,
-    update: mut => {
+    update: (mut, push, validate) => {
       const next = structuredClone(state.S)
-      mut(next)
+      const result = mut(next)
+      if (validate && !validate(next, state.S, result)) return false
       state.S = next
+      return true
     },
   })
   state.uiSnapshot = () => ({

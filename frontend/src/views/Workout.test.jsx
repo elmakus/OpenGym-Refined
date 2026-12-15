@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => {
     work: null,
     startWork: vi.fn(),
     startRest: vi.fn(),
+    shiftRestOwner: vi.fn(),
     startWork: vi.fn(),
     stopRest: null,
     stopWork: null,
@@ -66,7 +67,7 @@ const mocks = vi.hoisted(() => {
     stopRest: state.stopRest,
     stopWork: state.stopWork,
     finishWorkEarly: state.finishWorkEarly,
-    shiftRestOwner: vi.fn(),
+    shiftRestOwner: state.shiftRestOwner,
     addRest: state.addRest,
     startWork: state.startWork,
     toast: state.toast,
@@ -652,12 +653,16 @@ describe('Workout add exercise flow', () => {
     expect(mocks.S.active.entries.map(e => e.id)).toEqual(['first', '0025', '1236', 'last'])
     expect(mocks.S.active.cur).toBe(2)
     await act(async () => { expect(stale({ sets: 3, reps: 10 })).toBe(false) })
+    expect(mocks.shiftRestOwner.mock.calls).toEqual([[1, 1], [2, 1]])
+    expect(mocks.toast).toHaveBeenCalledOnce()
   })
 
   it.each([
     ['current position', a => { a.cur = 1 }],
     ['unit boundary', a => { delete a.entries[1].sg }],
     ['swap source', a => { a.entries[0].swapFrom = ['another'] }],
+    ['neighbor', a => { a.entries[1].id = 'another' }],
+    ['owner', () => { mocks.user = { id: 'other' } }],
     ['routine', a => { a.entries[0].rid = 'other' }],
     ['workout mode', a => { a.editingWorkoutId = 'old' }],
   ])('checks %s again before a configured addition', async (_, change) => {
@@ -668,8 +673,10 @@ describe('Workout add exercise flow', () => {
     mocks.S = structuredClone(mocks.S)
     change(mocks.S.active)
     const before = mocks.S
-    await act(async () => { save({ sets: 2, reps: 12, repsMin: 8 }) })
+    await act(async () => { expect(save({ sets: 2, reps: 12, repsMin: 8 })).toBe(false) })
     expect(mocks.S).toBe(before)
+    expect(mocks.shiftRestOwner).not.toHaveBeenCalled()
+    expect(mocks.toast).not.toHaveBeenCalled()
   })
 
   it.each([{ sets: 0, reps: 10 }, { sets: 1, reps: 8, repsMin: 10 }, { sets: 1, mode: 'time', sec: 0 },

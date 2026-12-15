@@ -11,7 +11,7 @@
    Real modules: store/useStore.js, lib/api.js, lib/remote.js, lib/mobile.js. Mocked: the
    Capacitor plugins (an in-memory Directory.Data), and fetch, which plays the self-hosted server
    at BASE and Capacitor's local server for any other URL. */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { syncFingerprint } from '../lib/sync-changes.js'
 
 const h = vi.hoisted(() => {
@@ -631,5 +631,233 @@ describe('the first-start permission steps (views/PermissionSteps.jsx)', () => {
     await useStore.getState().connectToServer('gym.example.com', 'ABCD2345', vi.fn(async () => false))
     expect(useStore.getState().needsMobileOnboarding).toBe(false)
     expect(useStore.getState().permSteps).toBe(true)
+  })
+})
+
+// Install the real readiness subscription before boot selects the authoritative copy.
+describe('a paired workout on recreation', { timeout: 30000 }, () => {
+  const key = 'gym_state_v1'
+  const mirror = () => readFile('opengym-state.json')
+  const owner = () => readFile('opengym-state-owner.json')
+  const primary = () => JSON.parse(localStorage.getItem(key))
+  let stub, files, listeners, storage, refused, writes, srv
+
+  beforeAll(async () => {
+    stub = await import('./useUI.js')
+    vi.doUnmock('./useUI.js')
+  })
+  afterAll(() => {
+    vi.doMock('./useUI.js', () => stub)
+    vi.resetModules()
+  })
+
+  beforeEach(async () => {
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    files = (await import('@capacitor/filesystem')).Filesystem
+    files.rename = vi.fn(async ({ directory, from, to }) => {
+      h.files.set(directory + '/' + to, h.files.get(directory + '/' + from))
+      h.files.delete(directory + '/' + from)
+    })
+    // happy-dom binds setItem on first access. Instrument a fresh instance before pairing.
+    vi.stubGlobal('localStorage', new Storage())
+    listeners = [window, document].map(target => [target, vi.spyOn(target, 'addEventListener')])
+    refused = null
+    writes = []
+    const write = Storage.prototype.setItem
+    storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (name, value) {
+      if (name === refused) throw new DOMException('quota', 'QuotaExceededError')
+      if (name === key) writes.push(JSON.parse(value))
+      return write.call(this, name, value)
+    })
+    pairedPhone()
+    srv = serverWith(SERVER_STATE)
+  })
+
+  // An old page cannot flush, advance timers or react to events on the new one.
+  function detach() {
+    const now = Date.now()
+    vi.clearAllTimers()
+    vi.setSystemTime(now)
+    for (const [target, spy] of listeners) {
+      for (const args of spy.mock.calls) target.removeEventListener(...args)
+      spy.mockClear()
+    }
+  }
+
+  afterEach(() => {
+    detach()
+    for (const [, spy] of listeners) spy.mockRestore()
+    storage.mockRestore()
+    vi.unstubAllGlobals()
+    delete files.rename
+  })
+
+  async function phone() {
+    detach()
+    writes.length = 0
+    const work = localStorage.getItem('gym_work')
+    const store = await freshStore()
+    const { useUI, WORK_KEY, REST_KEY } = await import('./useUI.js')
+    const sheets = await import('../sheets.jsx')
+    const { changeSet, toggleLogged } = await import('../lib/live-logging.ts')
+    const { recordCompletion } = await import('../lib/supersetFlow.js')
+    const state = () => store.getState().S
+    const ui = useUI.getState
+    expect(store.getState().ready).toBe(false)
+    expect(writes).toHaveLength(0)
+    expect(ui().work).toBeNull()
+    expect(localStorage.getItem(WORK_KEY)).toBe(work)
+    await store.getState().boot()
+    await sleep(0)
+    expect(store.getState().ready).toBe(true)
+    const start = (slot, extra = {}) => {
+      store.getState().update(s => {
+        Object.assign(s, { routines: [{ id: 'main', name: 'Main', ex: [slot] }], workoutView: 'cards', ...extra })
+      })
+      sheets.beginWorkout(['main'])
+    }
+    const log = (i, fields = {}, side) => store.getState().update(s => {
+      const e = s.active.entries[0]
+      for (const [field, value] of Object.entries(fields)) expect(changeSet(s, e, i, field, value, side)).toBe(true)
+      expect(toggleLogged(s, e, i, side)).toBe(true)
+      recordCompletion(s, 0, i, side)
+    })
+    return { store, state, ui, sheets, start, log, WORK_KEY, REST_KEY }
+  }
+
+  it.each(['Undo', 'valid', 'other user', 'other workout'])('restores the emitted hold only on its authoritative owner and row (%s)', async mode => {
+    const first = await phone()
+    first.start({ id: '10565', mode: 'time', sets: 2, sec: 32 }, { timerFlash: true, timedSetOvertime: false })
+    first.log(0)
+    const older = localStorage.getItem(key)
+    const { active } = first.state()
+    first.ui().startWork(32, 'Hold', null, { idx: 0, i: 1, id: active.entries[0].id })
+    const emitted = JSON.parse(localStorage.getItem(first.WORK_KEY))
+    expect(emitted).toMatchObject({ total: 32, owner: { workout: active.id, idx: 0, i: 1, session: { uid: USER.id, server: BASE } } })
+    if (mode === 'Undo') first.log(0)
+    else first.store.getState().update(s => { s.active.name = 'Newer copy' })
+    await sleep(900)
+    expect(mirror()._ts).toBeGreaterThan(JSON.parse(older)._ts)
+    expect(owner()).toEqual({ owner: USER.id, ts: mirror()._ts })
+    expect(mirror().active).toEqual(primary().active)
+    const newer = mirror().active
+    if (mode === 'other user') emitted.owner.session.uid = 'other'
+    if (mode === 'other workout') emitted.owner.workout = 'other'
+    if (mode.startsWith('other')) localStorage.setItem(first.WORK_KEY, JSON.stringify(emitted))
+    localStorage.setItem(key, older)
+    vi.setSystemTime(emitted.endsAt + 2000)
+    const second = await phone()
+    expect(writes[0].active).toEqual(newer)
+    const a = second.state().active
+    const rows = a.entries[0].sets
+    expect(Date.now()).toBe(emitted.endsAt + 2000)
+    expect(rows[0].done).toBe(mode !== 'Undo')
+    if (mode === 'valid') {
+      expect(a.name).toBe('Newer copy')
+      expect(rows[1]).toMatchObject({ held: true, done: true, sec: 32, at: emitted.endsAt })
+      expect(writes.filter(s => s.active.entries[0].sets[1].done)).toHaveLength(1)
+    } else if (mode === 'Undo') {
+      expect(rows[1]).toMatchObject({ held: true, done: false, sec: 32, planSec: 32 })
+      expect(rows[1].at).toBeUndefined()
+      second.sheets.swapActiveWorkoutExercise(0)
+      expect(second.ui().sheets).toEqual([])
+    } else expect(a).toEqual(newer)
+    expect(primary().active).toEqual(a)
+    expect(localStorage.getItem(first.WORK_KEY)).toBeNull()
+    expect(second.ui()).toMatchObject({ timerFlashId: 0, timer: null, work: null, countIn: null, sheets: [] })
+    expect(second.state().workouts.map(w => w.id)).toEqual(['w1'])
+    const third = await phone()
+    expect(third.state().active).toEqual(a)
+    expect(third.ui()).toMatchObject({ timer: null, work: null, countIn: null })
+  })
+
+  it('rebinds an unexpired hold and retains an actual four-second interruption against 32', async () => {
+    const first = await phone()
+    first.start({ id: '10565', mode: 'time', sets: 2, sec: 32 })
+    first.ui().startWork(32, 'Hold', null, { idx: 0, i: 0, id: '10565' })
+    const { owner, endsAt } = first.ui().work
+    await sleep(0)
+    vi.setSystemTime(endsAt - 28000)
+    const next = await phone()
+    expect(next.ui().work).toMatchObject({ endsAt, left: 28 })
+    expect(next.ui().work.owner.session).not.toBe(owner.session)
+    expect(next.ui().work.owner.session).toBe(next.store.getState().ownerSession())
+    next.ui().abandonWork()
+    expect(primary().active.entries[0].sets[0]).toMatchObject({ done: false, sec: 4, planSec: 32, held: true })
+    expect(localStorage.getItem(next.WORK_KEY)).toBeNull()
+  })
+
+  it.each([['Save', 15, 14, 26], ['Skip', 15, 14, 27.5], ['Skip', 9, 9, 30]])('mirrors a resolved %s after R%i/L%i before debounce', async (action, right, left, weight) => {
+    const { act } = await import('react')
+    const { createRoot } = await import('react-dom/client')
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const p = await phone()
+    p.start({ id: '0017', side: true, sets: 2, repsMin: 16, reps: 24, prog: 'adp' },
+      { stackWeights: { '0017': { weights: [5, 26, 27.5, 30, 80] } } })
+    p.log(0, { w: 30, r: right }, 'R')
+    await sleep(0)
+    expect(mirror().active.entries[0].sets[0].sides.R.done).toBe(true)
+
+    // The first write already captured 'pending'. Only a distinct write can publish the answer.
+    const rename = files.rename.getMockImplementation()
+    const held = Promise.withResolvers()
+    files.rename.mockClear().mockImplementationOnce(async args => { await held.promise; await rename(args) })
+    p.log(0, { r: left }, 'L')
+    await sleep(0)
+    const pending = localStorage.getItem(key)
+    expect(readFile('opengym-state.next.json').active.massPrompt).toBe('pending')
+    const { active } = p.state()
+    const start = Date.now()
+    p.sheets.bwSheet({ approxFor: { id: active.id, owner: p.store.getState().ownerSession() } })
+    const sheet = p.ui().sheets.at(-1)
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    try {
+      await act(async () => root.render(sheet.render(() => {})))
+      const input = host.querySelector('input')
+      act(() => {
+        input.focus()
+        Object.getOwnPropertyDescriptor(input.constructor.prototype, 'value').set.call(input, '80')
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+        input.blur()
+      })
+      const answer = () => act(() => [...host.querySelectorAll('button')].find(b => b.textContent === action).click())
+      refused = key
+      answer()
+      expect(p.state().active).toBe(active)
+      expect(input.value).toBe('80')
+      expect(p.ui().toastMsg).toContain('still open')
+      expect(localStorage.getItem(key)).toBe(pending)
+      refused = null
+      answer()
+    } finally {
+      act(() => root.unmount())
+      host.remove()
+      held.resolve()
+    }
+    await sleep(0)
+    expect(Date.now()).toBe(start)
+    expect(srv.puts).toHaveLength(0)
+    expect(files.rename.mock.calls.map(([a]) => a.to)).toEqual([
+      'opengym-state.json', 'opengym-state-owner.json', 'opengym-state.json', 'opengym-state-owner.json',
+    ])
+    const resolved = mirror()
+    expect(owner()).toEqual({ owner: USER.id, ts: resolved._ts })
+    expect(resolved._ts).toBeGreaterThan(JSON.parse(pending)._ts)
+    expect(resolved.active).toEqual(primary().active)
+    expect(resolved.active).toMatchObject({ massPrompt: 'answered', mass: action === 'Save' ? 80 : null })
+    const [fact, next] = resolved.active.entries[0].sets
+    expect(fact.sides).toMatchObject({ R: { w: 30, r: right, done: true }, L: { w: 30, r: left, done: true } })
+    for (const part of Object.values(next.sides)) expect(part).toMatchObject({ w: weight, r: left === 9 ? 9 : 12 })
+    localStorage.setItem(key, pending)
+    const recovered = await phone()
+    expect(writes[0].active).toEqual(resolved.active)
+    expect(recovered.state().active).toEqual(resolved.active)
+    expect(recovered.state().bodyweight.map(b => b.w)).toEqual(action === 'Save' ? [80] : [])
+    recovered.log(0, {}, 'L')
+    recovered.log(0, {}, 'L')
+    expect(recovered.state().active.massPrompt).toBe('answered')
+    await sleep(0)
   })
 })

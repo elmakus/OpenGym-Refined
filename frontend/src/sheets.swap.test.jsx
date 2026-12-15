@@ -3,7 +3,9 @@ import { LANGS, DERIVED_LOCALES } from './lib/i18n-core.ts'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { swapActiveWorkoutExercise } from './sheets.jsx'
+import { swapActiveWorkoutExercise, swapActiveWorkoutToBackup } from './sheets.jsx'
+import { buildCombinedEntries } from './lib/session-merge.js'
+import { buildCompletedWorkout } from './lib/finish-workout.ts'
 import { EXDB } from './lib/exercises.ts'
 import { hiddenReps } from './lib/live-logging.ts'
 import { eligible } from './lib/work-evidence.ts'
@@ -63,6 +65,9 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => { mounted.splice(0).forEach(root => root.unmount()) })
+  useUI.getState().stopRest()
+  vi.clearAllTimers()
+  vi.useRealTimers()
 })
 
 describe('active exercise swap sheet flow', () => {
@@ -159,6 +164,8 @@ describe('a rest running through a swap', () => {
 
   it.each([
     ['the swap chain', a => { a.entries[1].swapFrom = ['0289'] }],
+    ['the current unit', a => { a.cur = 2 }],
+    ['the proposed slot', a => { a.entries[1].target.reps = 8 }],
     ['the source', a => { a.entries[1].rid = 'other' }],
     ['the editor', a => { a.editingWorkoutId = 'old' }],
     ['a measured hold', a => { a.entries[1].sets[0].held = true }],
@@ -170,8 +177,11 @@ describe('a rest running through a swap', () => {
     const confirm = useUI.getState().sheets.at(-1).render(() => {}).props
     useStore.getState().update(s => change(s.active))
     const before = useStore.getState().S
+    useUI.getState().startRest(90, 1, { forSet: 0 })
+    const rest = useUI.getState().timer
     act(() => confirm.onConfirm())
     expect(useStore.getState().S).toBe(before)
+    expect(useUI.getState().timer).toBe(rest)
   })
 
   it('rejects a stale picker, a running hold, groups and duplicate exercises', () => {
@@ -187,6 +197,8 @@ describe('a rest running through a swap', () => {
     useUI.setState({ work: null })
     submitSwap(1, EXDB[1])
     expect(useStore.getState().S.active.entries[1].id).toBe(ids[0])
+    expect(useUI.getState().sheets).toHaveLength(1)
+    useUI.getState().closeSheet(useUI.getState().sheets[0].id)
     useStore.getState().update(s => { s.active.entries[1].group = {} })
     swapActiveWorkoutExercise(1)
     expect(useUI.getState().sheets).toHaveLength(0)
@@ -291,6 +303,56 @@ describe('a free swap keeps the slot\'s sets, reps and rest (Discord)', () => {
     const picker = useUI.getState().sheets.at(-1)
     act(() => picker.render(picker.close).props.onPick(exercise, true))
   }
+  it.each([[false, 45], [true, 42.5]])('opens from 0150’s own 40×12 with the replacement increment (backup %s)', (backup, expected) => {
+    const start = Date.now()
+    const id = '0150'
+    const own = { sets: 1, repsMin: 8, reps: 12, prog: 'adp', inc: 2.5 }
+    const S = { ...clone(DEF), progDefault: 'adp', routines: [{ id: 'before', name: 'Before', ex: [{ id, ...own }] }] }
+    const earlier = { id: 'earlier', start: start - 86400000, exposureStart: start - 86400000, routineIds: ['before'] }
+    const { entries } = buildCombinedEntries(S, earlier.routineIds)
+    entries[0].sets = [{ w: 40, r: 12, done: true }]
+    S.workouts = [buildCompletedWorkout({ ...earlier, entries }, { end: earlier.start + 60000 })]
+    const slot = { id: '0025', sets: 3, repsMin: 8, reps: 12, restSec: 75, weight: 80,
+      ...(backup && { subs: [id], subCfg: { [id]: own } }) }
+    S.routines = [{ id: 'now', name: 'Now', ex: [slot] }]
+    S.active = { id: 'today', start, exposureStart: start, routineIds: ['now'], cur: 0 }
+    S.active.entries = buildCombinedEntries(S, S.active.routineIds).entries
+    useStore.setState({ S })
+    if (backup) swapActiveWorkoutToBackup(0, id)
+    else pick(0, EXDB.find(e => e.id === id))
+    const after = useStore.getState().S
+    expect(after.active.entries[0]).toMatchObject({ id, rid: 'now', sessionOnly: true, swapFrom: ['0025'],
+      planned: { sets: 3, repsMin: 8, reps: 12, first: true, policy: 'adp' }, target: { restSec: 75 } })
+    expect(after.active.entries[0].sets.map(s => s.w)).toEqual([expected, expected, expected])
+    expect(after.routines).toEqual(S.routines)
+  })
+
+  it('leaves the cursor, timer and entry untouched when 501 per side would require 1002', () => {
+    useStore.getState().update(s => {
+      Object.assign(s.active.entries[1].target, { repsMin: 8, reps: 501 })
+    })
+    useUI.getState().startRest(90, 1, { forSet: 0 })
+    const before = useStore.getState().S
+    const rest = useUI.getState().timer
+    pick(1, EXDB.find(e => e.id === '1952'))
+    expect(useStore.getState().S).toBe(before)
+    expect(useUI.getState().timer).toBe(rest)
+    expect(useUI.getState().toastMsg).toContain('compatible target')
+  })
+
+  it('keeps the live picker on a duplicate and closes it after a valid replacement', () => {
+    swapActiveWorkoutExercise(1)
+    const picker = useUI.getState().sheets.at(-1)
+    const choose = picker.render(picker.close).props.onPick
+    const before = useStore.getState().S
+    act(() => choose(EXDB[1], true))
+    expect(useStore.getState().S).toBe(before)
+    expect(useUI.getState().sheets.at(-1)).toBe(picker)
+    expect(useUI.getState().toastMsg).toContain('already in this plan')
+    act(() => choose(EXDB[2], true))
+    expect(useUI.getState().sheets).toHaveLength(0)
+    expect(useStore.getState().S.active.entries[1].id).toBe(EXDB[2].id)
+  })
   it('the "+" swap opens at the slot\'s plan, at the new exercise\'s own weight', () => {
     useStore.getState().update(s => {
       Object.assign(s.active.entries[1].target, { sets: 4, reps: 12, repsMin: 8, restSec: 150, weight: 80 })

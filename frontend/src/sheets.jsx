@@ -2357,8 +2357,7 @@ export function swapActiveWorkoutExercise(index, { askCoach } = {}) {
   if (!canSwap(active, index, ui().work)) return
   const picker = exercisePicker((ex, quick) => {
     const commit = cfg => {
-      picker.close()
-      commitActiveSwap(index, ex, active, owner, cfg)
+      if (commitActiveSwap(index, ex, active, owner, cfg) || pastLog(active)) picker.close()
     }
     if (quick) commit()
     else if (pastLog(active)) exConfigSheet(ex, null, commit, null, null, swapConfig(S(), current, ex.id), null, t('Use in this workout'), { freestyle: current.rid ? false : 'add' })
@@ -2382,6 +2381,7 @@ function commitActiveSwap(index, ex, expected, owner, draft, options) {
   const st = S(), active = st.active
   const current = active?.entries?.[index], before = expected.entries[index]
   if (!owner || owner !== useStore.getState().ownerSession() || !sameOccurrence(active, expected, index) ||
+      (!pastLog(active) && active.cur !== expected.cur) ||
       !canSwap(active, index, ui().work) || ex.id === current.id ||
       JSON.stringify(plannedConfigOf(current)) !== JSON.stringify(plannedConfigOf(before))) return
   const cfg = draft || swapConfig(st, current, ex.id)
@@ -2411,6 +2411,7 @@ function commitActiveSwap(index, ex, expected, owner, draft, options) {
     const { forSet, ...kept } = rest
     useUI.setState({ timer: kept })
   }
+  return true
 }
 
 /** A logged superset member being swapped: the replacement stays in the group or goes after it. */

@@ -17,12 +17,12 @@ const kinds = offer => offer.changes.map(c => c.kind)
 const offerFor = (r, entries, ctx = {}, extra) => routineOffers(session(entries, extra), [r], { addedSlot, ...ctx })[0]
 
 describe('routineOffers: what changed', () => {
-  it('preserves the one ordinary offer alongside a projected group, temporary swap and addition', () => {
+  it.each([false, true])('preserves the one ordinary offer alongside a projected group, temporary swap and addition (replaced %s)', replaced => {
     const r = routine([slot('0017', { members: [{ id: '0652' }, { id: '2330' }] }), slot('0025'), slot('0334', { reps: 10 })])
     const entries = [
       entry('0652', three(), { group: { context: [[['0017', '0652', '2330'], 8, 8], true], stage: 2 } }),
       entry('0289', three(), { sessionOnly: true, swapFrom: ['0025', '0291'] }),
-      entry('0025', three(), { sessionOnly: true, addedInSession: true }),
+      entry(replaced ? '0291' : '0025', three(), { sessionOnly: true, addedInSession: true, ...(replaced && { swapFrom: ['0025'] }) }),
       entry('0334', three(60, 12), { planned: { sets: 3, reps: 10 }, plan: off }),
     ]
     const before = clone(r)

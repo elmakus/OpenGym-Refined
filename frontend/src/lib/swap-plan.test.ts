@@ -50,6 +50,7 @@ describe('a free swap keeps the slot\'s plan (Discord)', () => {
     expect(freeSwapConfig({ id: HOLD, mode: 'time', sets: 2, sec: 60 }, PULLDOWN, S)).toBeNull()
     expect(freeSwapConfig(null, PULLDOWN, S)).toBeNull()
     expect(freeSwapConfig({ ...slot, side: true, reps: 15 }, PULLDOWN, S)).toBeNull()
+    expect(freeSwapConfig({ ...slot, repsMin: 8, reps: 500 }, ONE_ARM, S)).toMatchObject({ repsMin: 16, reps: 1000 })
     expect(freeSwapConfig({ ...slot, reps: 501 }, ONE_ARM, S)).toBeNull()
   })
   it('preserves bodyweight bounds, side and transition rest, and the superset context', () => {

@@ -12,7 +12,7 @@ import { DEF, useStore } from '../store/useStore.js'
 import { useUI, WORK_KEY, REST_KEY } from '../store/useUI.js'
 import { EXIDX } from '../lib/exercises.ts'
 import { buildSessionEntries } from '../lib/session-start.js'
-import { vibrate } from '../lib/sound.js'
+import { beep, vibrate } from '../lib/sound.js'
 
 vi.mock('../lib/sound.js', () => ({ prepareAudio: vi.fn(), beep: vi.fn(), chime: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn(), unlock: vi.fn() }))
 vi.mock('../lib/api.js', () => ({ api: vi.fn(() => Promise.resolve({})), appBase: () => '/' }))
@@ -38,6 +38,7 @@ function renderWorkout(entries, over = {}) {
   act(() => root.render(<MemoryRouter><Workout /></MemoryRouter>))
 }
 const entriesNow = () => useStore.getState().S.active.entries
+const renderCards = (entries, options) => act(async () => { renderWorkout(entries, { ...options, workoutView: 'cards' }) })
 const doneOf = (idx = 0) => entriesNow()[idx].sets.map(s => s.done)
 const tapStart = () => act(() => container.querySelector('button[aria-label*=": Start set"]').click())
 const wait = ms => act(() => { vi.advanceTimersByTime(ms) })
@@ -67,6 +68,71 @@ afterEach(() => {
   useUI.getState().stopWork()
   vi.clearAllTimers()
   vi.useRealTimers()
+})
+
+describe('completion feedback follows publication', () => {
+  const tick = () => act(() => container.querySelector('.setrow [role=checkbox]').click())
+  function intercept(wrap, action) {
+    const { update } = useStore.getState()
+    act(() => useStore.setState({ update: wrap(update) }))
+    try { action() } finally { act(() => useStore.setState({ update })) }
+  }
+
+  it.each(['store', 'producer'])('keeps the final tick quiet on %s refusal and accepts a retry', async refusal => {
+    await renderCards([plank(1)])
+    const before = useStore.getState().S
+    const produced = vi.fn()
+    vibrate.mockClear()
+    beep.mockClear()
+    intercept(update => (mut, push, validate) => update(s => {
+      const row = s.active.entries[0].sets[0]
+      if (refusal === 'producer') row.sec = 0
+      const result = mut(s)
+      produced(row.done)
+      return result
+    }, push, refusal === 'store' ? () => false : validate), tick)
+    expect(produced).toHaveBeenCalledExactlyOnceWith(refusal === 'store')
+    expect(useStore.getState().S).toBe(before)
+    expect(vibrate).not.toHaveBeenCalled()
+    expect(beep).not.toHaveBeenCalled()
+    expect(useUI.getState()).toMatchObject({ timer: null, work: null, countIn: null, sheets: [], toastMsg: '' })
+    tick()
+    expect(doneOf()).toEqual([true])
+    expect(beep).toHaveBeenCalledWith(true, 1040, 0.12)
+    expect(vibrate).toHaveBeenCalledWith(30)
+    expect(useUI.getState().sheets).toHaveLength(1)
+  })
+
+  it('reserves the first superset advance and its gap for the accepted tick', async () => {
+    const routine = { id: 'r', ex: ['0025', '0043'].map(id => ({ id, sets: 2, reps: 10, weight: 50, sg: 'g', sgGap: 15 })) }
+    await renderCards(buildSessionEntries(DEF, routine), { routines: [routine] })
+    intercept(update => (mut, push) => update(mut, push, () => false), tick)
+    expect(doneOf()[0]).toBe(false)
+    expect(useStore.getState().S.active.cur).toBe(0)
+    expect(useUI.getState().timer).toBeNull()
+    tick()
+    expect(doneOf()[0]).toBe(true)
+    expect(useStore.getState().S.active.cur).toBe(1)
+    expect(useUI.getState().timer).toMatchObject({ total: 15, forIdx: 0, forSet: 0 })
+  })
+
+  it.each(['draft', 'tick'])('does not continue a measured hold after a refused %s', async refused => {
+    await renderCards([plank(2)], { timerFlash: true })
+    const flash = useUI.getState().timerFlashId
+    const produced = []
+    intercept(update => (mut, push, validate) => update(mut, push, (s, prev, result) => {
+      const row = s.active.entries[0].sets[0]
+      produced.push(row.done ? 'tick' : 'draft')
+      return produced.at(-1) !== refused && (!validate || validate(s, prev, result))
+    }), () => { tapStart(); wait(10000) })
+    expect(produced).toEqual(refused === 'draft' ? ['draft'] : ['draft', 'tick'])
+    const row = entriesNow()[0].sets[0]
+    expect(!!row.held).toBe(refused === 'tick')
+    expect(row.at).toBeUndefined()
+    expect(useUI.getState()).toMatchObject({ timer: null, work: null, countIn: null, timerFlashId: flash })
+    await act(async () => { await vi.advanceTimersByTimeAsync(50000) })
+    expect(doneOf()).toEqual([false, false])
+  })
 })
 
 describe('holds that start by themselves', () => {
@@ -212,16 +278,22 @@ describe('holds that start by themselves', () => {
     act(() => useStore.setState({ ready }))
   })
 
-  it.each(['hold', 'resumed hold', 'count-in', 'rest'])('an accepted insertion before a %s follows the original exercise, a duplicate leaves it alone', async phase => {
+  it.each(['hold', 'resumed hold', 'count-in', 'rest', 'switch'])('an accepted insertion before a %s follows the original exercise, a duplicate leaves it alone', async phase => {
     const first = { id: '0025', target: { mode: 'reps' }, sets: [{ w: 50, r: 12, done: true }] }
     const second = plank(2)
+    if (phase === 'switch') {
+      second.target.side = true
+      second.target.sets = 1
+      second.sets[0].side = 'L'
+      second.sets[1].side = 'R'
+    }
     second.sets[0].done = true
     renderWorkout([first, second])
     const select = cur => act(() => useStore.getState().update(s => { s.active.cur = cur }))
     select(1)
     if (phase.endsWith('hold')) act(() => container.querySelector('.setgo:not([disabled])').click())
     else if (phase === 'count-in') act(() => useUI.getState().autoAfterHold())
-    else act(() => useUI.getState().startRest(5, 1, { forSet: 0 }))
+    else act(() => useUI.getState().startRest(5, 1, { forSet: 0, kind: phase }))
     if (phase === 'resumed hold') returnToWorkout()
     select(0)
     const add = async id => {
@@ -237,8 +309,9 @@ describe('holds that start by themselves', () => {
     expect(clock()).toBe(original)
     await add('0043')
     expect(entriesNow().map(e => e.id)).toEqual(['0025', '0043', '1001'])
-    if (phase === 'rest') {
+    if (phase === 'rest' || phase === 'switch') {
       expect(JSON.parse(localStorage.getItem(REST_KEY))).toMatchObject({ forIdx: 2, forSet: 0, nextHold: { idx: 2, i: 1 } })
+      if (phase === 'switch') expect(clock()).toMatchObject({ kind: 'switch', owner: { side: 'L' }, nextHold: { side: 'R' } })
     } else {
       expect(clock().owner).toMatchObject({ idx: 2, i: 1, id: '1001' })
       if (phase.endsWith('hold')) expect(JSON.parse(localStorage.getItem(WORK_KEY)).owner.idx).toBe(2)
@@ -302,6 +375,44 @@ describe('holds that start by themselves', () => {
     { sec: 10, w: 0, done: false, side: 'L' }, { sec: 10, w: 0, done: false, side: 'R' },
     { sec: 10, w: 0, done: false, side: 'L' }, { sec: 10, w: 0, done: false, side: 'R' },
   ] })
+  it.each([['switch', true], ['switch', false], ['count-in', true], ['count-in', false]])('Undo cancels the other side during %s (auto %s)', async (phase, autoHolds) => {
+    const e = sideHold()
+    if (phase === 'count-in' && !autoHolds) e.target.autoHold = true
+    await renderCards([e], { autoHolds })
+    tapStart()
+    wait(10000)
+    expect(useUI.getState().timer).toMatchObject({ kind: 'switch', forIdx: 0, forSet: 0, owner: { side: 'L' } })
+    if (phase === 'count-in') {
+      wait(10000)
+      expect(useUI.getState().countIn.owner).toMatchObject({ i: 1, side: 'R' })
+    }
+    vibrate.mockClear()
+    act(() => container.querySelector('.setrow [role=checkbox]').click())
+    expect(doneOf()).toEqual([false, false, false, false])
+    const withdrawn = useUI.getState()
+    await act(async () => { await vi.advanceTimersByTimeAsync(25000) })
+    expect(vibrate).not.toHaveBeenCalledWith(250)
+    expect(doneOf()).toEqual([false, false, false, false])
+    expect(withdrawn).toMatchObject({ timer: null, work: null, countIn: null })
+    expect(localStorage.getItem(REST_KEY)).toBeNull()
+    expect(useUI.getState()).toMatchObject({ timer: null, work: null, countIn: null })
+  })
+
+  it.each(['rest', 'different span', 'running partner'])('Undo leaves an independent %s alone', async phase => {
+    const e = sideHold()
+    e.sets[0].done = true
+    if (phase === 'different span') e.sets[1].done = true
+    await renderCards([e])
+    const field = phase === 'rest' ? 'timer' : phase === 'different span' ? 'countIn' : 'work'
+    if (phase === 'rest') act(() => useUI.getState().startRest(60, 0, { forSet: 0 }))
+    else if (phase === 'different span') act(() => useUI.getState().autoAfterHold())
+    else act(() => container.querySelector('.setgo:not([disabled])').click())
+    const clock = useUI.getState()[field]
+    expect(clock).toBeTruthy()
+    act(() => container.querySelector('.setrow [role=checkbox]').click())
+    expect(doneOf()[0]).toBe(false)
+    expect(useUI.getState()[field]).toBe(clock)
+  })
   it.each([['Left', false], ['Right', true]])('does not start the prior load when the %s input is refused', (side, blur) => {
     renderWorkout([{ ...sideHold(), id: '0334' }], { dumbbells: { kg: { weights: [5, 10] } } })
     const input = container.querySelector(`input[aria-label="Set 1 (${side}): Weight (kg)"]`)

@@ -2220,7 +2220,7 @@ function ActiveWorkout() {
     if (mine) holdAt = null
     if (!ownerSet(useStore.getState(), { ...owner, idx, i })) return false
     // Keep the actual seconds even when order or load no longer permits a tick.
-    mutEntry(idx, en => keepHeld(en.sets[i], elapsed, plan))
+    if (!mutEntry(idx, en => keepHeld(en.sets[i], elapsed, plan))) return false
     const restBefore = useUI.getState().timer
     if (abandoned || !toggleRef.current(idx, i, undefined, { quiet: chimed, onFocusProgress, at: endedAt })) return false
     // Holds that run themselves (lib/auto-holds.js). A hold that ran out while the phone was locked
@@ -2334,11 +2334,11 @@ function ActiveWorkout() {
     if (checkTypo && !editing && m === 'reps' && copy == null && confirmTypo(idx, i, side, onFocusProgress)) return
     const cardioEntry = m === 'cardio'
     let exJustDone = false, checked = false, flow
-    update(s => {
+    const accepted = update(s => {
       const e = s.active.entries[idx]
       // A per-side tick flips just that side; the row's own `done` (both sides) is then
       // recomputed by toggleSide, so every completion check below still reads a single boolean.
-      if (!toggleLogged(s, e, i, side)) return
+      if (!toggleLogged(s, e, i, side)) return false
       checked = e.sets[i].done
       flow = recordCompletion(s, idx, i, side, at || Date.now())
       // A finished row has no use for a plan set aside by a hold that did not finish.
@@ -2346,7 +2346,6 @@ function ActiveWorkout() {
       if (e.sets[i].done && !editing) {
         // A set logged while paused (#976): you are back, and so is the clock.
         if (isPaused(s.active)) resumeWorkout(s.active)
-        if (!quiet) { beep(S.sound, 1040, 0.12); vibrate(30) }
         if (e.sets.every(x => x.done)) {
           exJustDone = true
           // topW is captured now; exWeights only at the finish (doFinishWorkout), so a typo you
@@ -2354,9 +2353,21 @@ function ActiveWorkout() {
           e.topW = bestWeightForEntry(e) || null
         }
       }
-    }, true)
-    if (editing || !flow) return
-    if (checked && !quiet) cheerRecord(idx, i)
+      return true
+    }, true, (_s, _prev, result) => result)
+    if (!accepted || editing) return
+    if (!flow) {
+      // Undo withdraws this side's pending continuation, never a hold already running.
+      const store = useStore.getState()
+      const { timer, countIn, stopCountIn } = useUI.getState()
+      if (timer?.kind === 'switch' && timer.forIdx === idx && timer.forSet === i &&
+          ownsTimer(store, timer.owner) && timer.owner.id === e.id && timer.owner.side === e.sets[i].side) stopRest()
+      const next = countIn?.owner
+      if (next?.idx === idx && next.i !== i && ownerSet(store, next) &&
+          setSpanAt(e.sets, i)[0] === setSpanAt(e.sets, next.i)[0]) stopCountIn()
+      return
+    }
+    if (checked && !quiet) { beep(S.sound, 1040, 0.12); vibrate(30); cheerRecord(idx, i) }
     if (flow.workoutDone && useStore.getState().S.active.massPrompt !== 'pending') workoutCompleteSheet()
     else if (exJustDone && cardioEntry) useUI.getState().toast(t('Cardio logged'))
     else if (exJustDone && m === 'time') useUI.getState().toast(t('Hold logged'))
