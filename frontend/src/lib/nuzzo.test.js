@@ -118,6 +118,11 @@ it('keeps decimal assistance on the same effective load and on the curve boundar
   S.workouts = [{ ...workout([row(1, 69.1)], e), mass: 80 }]
   expect(forecast(S, e, 0, 78.29)).toBe(86)
   expect(forecast(S, e, 0, 78.291)).toBeNull()
+  // 0.436 to 0.441 effective resistance yields exactly half a rep.
+  S.active.mass = 129.2
+  S.workouts = [{ ...workout([row(1, 128.764)], e), mass: 129.2 }]
+  expect(forecast(S, e, 0, 128.759)).toBe(1)
+  expect(forecast(S, e, 0, 128.7589)).toBeNull()
 })
 
 it('uses canonical aliases and comparable bell meanings across routines', () => {

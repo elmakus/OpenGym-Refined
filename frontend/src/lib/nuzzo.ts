@@ -39,7 +39,12 @@ export function effectiveLoad(kind: Resistance, w: number, mass: number | null) 
   if (!validLoad(w)) return null
   if (kind === 'external') return w
   if (mass == null) return null
-  if (kind === 'assisted') return mass > w ? mass - w : null
+  if (kind === 'assisted') {
+    if (!(mass > w)) return null
+    // Subtract close decimal weights as integers only when both round-trip exactly.
+    const body = Math.round(mass * 1000), help = Math.round(w * 1000)
+    return body / 1000 === mass && help / 1000 === w ? (body - help) / 1000 : mass - w
+  }
   return kind === 'body' || kind === 'weighted' ? mass + w : null
 }
 

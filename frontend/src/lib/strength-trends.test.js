@@ -55,6 +55,16 @@ it.each([[51, 28, 'rising'], [49, 35, 'falling'], [50.99999, 28, 'stable'], [49.
   },
 )
 
+it.each([
+  [74.2, 72.6, 74.3, 72.668, 'rising'],
+  [86.3, 85.25, 86.4, 85.371, 'falling'],
+  [74.2, 72.6, 74.3, 72.669, 'stable'],
+])('classifies assistance near body weight from %s − %s to %s − %s as %s', (before, from, after, to, direction) => {
+  const ws = [from, from, to, to].map((w, i) =>
+    workout('2026-03-0' + (i + 1), [lift(w, '0017')], { mass: i < 2 ? before : after }))
+  expect(trendDirection(trend(ws).change)).toBe(direction)
+})
+
 it('uses the latest comparable shape, and averages the indices of two completed equal-load limbs', () => {
   const pair = (l, r) => ({ sides: { L: l, R: r } })
   const side = (...sets) => lift(0, '2330', { target: { side: true }, sets })
