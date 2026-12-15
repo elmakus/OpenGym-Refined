@@ -24,6 +24,7 @@ export default {
   "Rising": "A l’alça",
   "Stable": "Estable",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "Prova amb agafades semblants i amb aquest ordre, amb assistència → pes corporal → amb càrrega. Qualsevol ordre és vàlid. Es comparteixen les sèries, l’interval de repeticions i el descans.",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "Per avançar, arriba al màxim de repeticions en totes les sèries de treball d’una mateixa sessió. En els exercicis assistits, fes servir l’assistència mínima disponible a cada sèrie.",
   "Your workout is still open. Check the profile and available storage.": "L’entrenament continua obert. Comprova el perfil i l’espai disponible.",
   "Your workout stays open until you save or discard it.": "L’entrenament continua obert fins que el desis o el descartis.",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "{0} amb {1}–{2} repeticions entra en conflicte amb {3}. Canvia l’interval o el grup d’exercicis.",

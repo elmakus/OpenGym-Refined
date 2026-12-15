@@ -24,6 +24,7 @@ export default {
   "Rising": "ارتفاع",
   "Stable": "ثابت",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "جرّب قبضات متشابهة بالتسلسل من المساعدة إلى وزن الجسم ثم الوزن الإضافي. الترتيب اختياري. عدد المجموعات ونطاق التكرارات والراحة مشتركة.",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "للانتقال إلى التمرين التالي، بلغ الحد الأعلى للتكرارات في كل مجموعات العمل خلال حصة واحدة. في التمارين بمساعدة، استخدم أقل مساعدة متاحة في كل مجموعة.",
   "Your workout is still open. Check the profile and available storage.": "لا تزال حصتك مفتوحة. تحقّق من الملف الشخصي ومساحة التخزين المتاحة.",
   "Your workout stays open until you save or discard it.": "تظل حصتك مفتوحة حتى تحفظها أو تتجاهلها.",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "يتعارض {0} في نطاق {1}–{2} مع {3}. غيّر النطاق أو مجموعة التمارين.",

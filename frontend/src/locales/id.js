@@ -24,6 +24,7 @@ export default {
   "Rising": "Meningkat",
   "Stable": "Stabil",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "Coba pegangan serupa dengan urutan bantuan → berat badan → beban tambahan. Urutan bebas. Jumlah set, rentang repetisi, dan istirahat sama.",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "Untuk maju, capai batas atas repetisi pada setiap set kerja dalam satu sesi latihan. Untuk latihan berbantuan, gunakan bantuan terkecil yang tersedia pada setiap set.",
   "Your workout is still open. Check the profile and available storage.": "Sesi latihan masih terbuka. Periksa profil dan ruang penyimpanan yang tersedia.",
   "Your workout stays open until you save or discard it.": "Sesi latihan tetap terbuka sampai kamu menyimpan atau membuangnya.",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "{0} dengan rentang {1}–{2} bentrok dengan {3}. Ubah rentang atau grup latihan.",

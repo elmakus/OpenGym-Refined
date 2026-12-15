@@ -8,7 +8,7 @@ const m = vi.hoisted(() => ({ toasts: [], imports: [], confirms: [], routine: []
 
 vi.mock('../store/useStore.js', () => {
   const useStore = sel => sel({ S: { unit: 'kg' } })
-  useStore.getState = () => ({ S: { unit: 'kg' }, config: {} })
+  useStore.getState = () => ({ S: { unit: 'kg' }, config: {}, ownerSession: () => m.owner || 'one' })
   return { useStore }
 })
 vi.mock('../store/useUI.js', () => {
@@ -103,6 +103,17 @@ describe('opening a library link', () => {
     expect(m.opened).toEqual(['https://opengym.ch/routines/bar-and-floor/index.html'])
   })
 
+  it('drops a fetched plan when the owner changes before preview', async () => {
+    const fetchImpl = async () => {
+      m.owner = 'two'
+      return { ok: true, json: async () => plan, text: async () => JSON.stringify(plan) }
+    }
+    try {
+      expect(await openLibraryLink(link, { fetchImpl })).toBe(false)
+      expect(m.imports).toEqual([])
+      expect(m.confirms).toEqual([])
+    } finally { delete m.owner }
+  })
   it('a routine the library no longer has says so', async () => {
     await openLibraryLink(link, { fetchImpl: async () => ({ ok: false, status: 404, text: async () => '' }) })
     expect(m.confirms[0].message).toMatch(/isn’t in the library/)

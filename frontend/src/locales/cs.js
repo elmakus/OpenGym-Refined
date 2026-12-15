@@ -24,6 +24,7 @@ export default {
   "Rising": "Růst",
   "Stable": "Beze změny",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "Zkus podobné úchopy a pořadí s dopomocí → s vlastní vahou → se zátěží. Pořadí je libovolné. Počet sérií, rozsah opakování a odpočinek jsou společné.",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "Pro postup dosáhni horní hranice opakování ve všech pracovních sériích jednoho tréninku. U cviků s dopomocí použij v každé sérii nejmenší dostupnou dopomoc.",
   "Your workout is still open. Check the profile and available storage.": "Trénink je stále otevřený. Zkontroluj profil a volné místo v úložišti.",
   "Your workout stays open until you save or discard it.": "Trénink zůstane otevřený, dokud ho neuložíš nebo nezahodíš.",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "Cvik {0} s rozsahem {1}–{2} je v konfliktu s plánem {3}. Změň rozsah nebo skupinu cviků.",

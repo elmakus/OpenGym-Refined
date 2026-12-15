@@ -24,6 +24,7 @@ export default {
   "Rising": "בעלייה",
   "Stable": "יציב",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "כדאי לנסות אחיזות דומות בסדר של סיוע, משקל גוף ואז משקל נוסף. כל סדר אפשרי. מספר הסטים, טווח החזרות והמנוחה משותפים.",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "כדי להתקדם יש להגיע לגבול העליון של טווח החזרות בכל סט עבודה באימון אחד. בתרגילים עם עזרה יש להשתמש בעזרה המזערית הזמינה בכל סט.",
   "Your workout is still open. Check the profile and available storage.": "האימון עדיין פתוח. יש לבדוק את הפרופיל ואת נפח האחסון הזמין.",
   "Your workout stays open until you save or discard it.": "האימון יישאר פתוח עד לשמירה או לביטול.",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "יש התנגשות בין {0} בטווח {1}–{2} לבין {3}. יש לשנות את הטווח או את קבוצת התרגילים.",

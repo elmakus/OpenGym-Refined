@@ -24,6 +24,7 @@ export default {
   "Rising": "上昇",
   "Stable": "安定",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "似た握り方で、補助あり → 自重 → 加重の順がおすすめです。順序は自由です。セット数、回数範囲、休憩は共通です。",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "次に進むには、1回のワークアウトですべての本セットの回数を範囲の上限まで達成します。アシスト付きの種目では、毎セット、設定できる最小の補助を使います。",
   "Your workout is still open. Check the profile and available storage.": "ワークアウトはまだ開いています。プロフィールとストレージの空き容量を確認してください。",
   "Your workout stays open until you save or discard it.": "保存または破棄するまでワークアウトは開いたままです。",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "{0}の{1}～{2}回が{3}と重複しています。回数範囲または種目グループを変更してください。",

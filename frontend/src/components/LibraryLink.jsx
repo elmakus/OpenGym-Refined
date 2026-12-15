@@ -40,6 +40,7 @@ export async function openLibraryLink(link, { fetchImpl = nativeFetch, now = Dat
   if (last.key === key && now - last.at < 5000) return false
   last = { key, at: now }
   if (link.kind !== 'routine') { openInBrowser(link.browserUrl); return false }
+  const owner = useStore.getState().ownerSession()
   ui().toast(t('Fetching the routine…'))
   const author = authorOf || (async l => {
     const lib = await import('../lib/routine-library.js')
@@ -48,10 +49,12 @@ export async function openLibraryLink(link, { fetchImpl = nativeFetch, now = Dat
   })
   try {
     const bundle = await fetchLibraryRoutine(link, { fetchImpl, unit: useStore.getState().S?.unit || 'kg', authorOf: author })
+    if (!owner || owner !== useStore.getState().ownerSession()) return false
     // The library's own routines are by openGym; any other author is someone in the community.
     planImportSheet({ ...bundle, community: !!bundle.from && bundle.from !== 'openGym' })
     return true
   } catch (e) {
+    if (!owner || owner !== useStore.getState().ownerSession()) return false
     confirmSheet({
       title: t('Couldn’t fetch that routine'),
       message: (ERRORS[e?.code] || ERRORS.offline)(),

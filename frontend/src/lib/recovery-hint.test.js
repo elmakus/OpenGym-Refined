@@ -48,7 +48,7 @@ describe('recoveryHint', () => {
     const S = state(HISTORY, { routines: [r], week: { 3: [r.id] } })
     expect(hint(S)?.kind).toBe('lighter')
     const entry = materialize(S, r).ex[0]
-    awardGroups(S, { entries: [{ ...entry, target: entry, planned: entry, sets: sets(4) }] }, NOW)
+    awardGroups(S, { entries: [{ ...entry, target: entry, planned: entry, sets: sets(4).map((set, workIndex) => ({ ...set, workIndex })) }] }, NOW)
     expect(hint(S)).toBeNull()
   })
 

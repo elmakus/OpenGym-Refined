@@ -24,6 +24,7 @@ export default {
   "Rising": "Рост",
   "Stable": "Без изменений",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "Попробуйте похожие хваты и порядок с поддержкой → со своим весом → с отягощением. Порядок может быть любым. Число подходов, диапазон повторений и отдых общие.",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "Чтобы перейти дальше, достигните верхней границы повторений в каждом рабочем подходе за одну тренировку. В упражнениях с помощью используйте минимальную доступную помощь в каждом подходе.",
   "Your workout is still open. Check the profile and available storage.": "Тренировка всё ещё открыта. Проверьте профиль и свободное место на устройстве.",
   "Your workout stays open until you save or discard it.": "Тренировка останется открытой, пока вы не сохраните или не отмените её.",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "Упражнение «{0}» с диапазоном {1}–{2} конфликтует с «{3}». Измените диапазон или группу упражнений.",

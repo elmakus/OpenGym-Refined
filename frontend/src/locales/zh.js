@@ -24,6 +24,7 @@ export default {
   "Rising": "上升",
   "Stable": "稳定",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "建议采用相似的握法，按辅助 → 自重 → 负重的顺序练习。顺序可自由调整。组数、次数范围和休息时间共用。",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "要进阶，请在同一次训练的每个正式组都达到次数范围的上限。辅助动作的每一组都要使用可用的最低辅助重量。",
   "Your workout is still open. Check the profile and available storage.": "训练仍在进行中。请检查个人资料和可用存储空间。",
   "Your workout stays open until you save or discard it.": "训练会一直保持打开，直至你保存或放弃。",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "{0} 的 {1}–{2} 次范围与 {3} 冲突。请更改次数范围或动作组。",

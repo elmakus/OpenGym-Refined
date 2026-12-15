@@ -37,8 +37,10 @@ export function validateSession(s) {
   return !issue || reportConflict(issue)
 }
 
-export function editPlan(mut) {
-  return useStore.getState().update(mut, true, (s, prev, result) => {
+export function editPlan(mut, owner) {
+  const st = useStore.getState()
+  if (owner !== undefined && (!owner || owner !== st.ownerSession())) return reportConflict({ kind: 'stale' })
+  return st.update(mut, true, (s, prev, result) => {
     const issue = result === false ? { kind: 'stale' } : planIssue(s, prev)
     return !issue || reportConflict(issue)
   })

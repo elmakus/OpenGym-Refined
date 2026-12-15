@@ -13,7 +13,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const mocks = vi.hoisted(() => {
   const state = { S: null, nav: null }
   state.snapshot = () => ({
-    S: state.S,
+    S: state.S, ownerSession: () => state,
     update: mut => { const next = structuredClone(state.S); mut(next); state.S = next },
     config: {}, user: null, coachLocal: { mode: 'off' },
   })

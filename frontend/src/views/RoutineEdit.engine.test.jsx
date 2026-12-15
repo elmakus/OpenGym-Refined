@@ -10,11 +10,12 @@ import RoutineEdit from './RoutineEdit.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { bindUI } from '../components/ui.jsx'
-import { exConfigSheet, exercisePicker } from '../sheets.jsx'
+import { exConfigSheet, exercisePicker, glyphPicker } from '../sheets.jsx'
+import { buildSessionEntries } from '../lib/session-start.js'
 import { ROUTINE_POLICIES } from '../lib/progression.ts'
 
 vi.mock('../lib/api.js', () => ({ api: vi.fn(() => Promise.resolve({})) }))
-vi.mock('../sheets.jsx', () => ({ glyphPicker: vi.fn(), exercisePicker: vi.fn(), exConfigSheet: vi.fn(), confirmSheet: vi.fn() }))
+vi.mock('../sheets.jsx', async original => ({ ...await original(), glyphPicker: vi.fn(), exercisePicker: vi.fn(), exConfigSheet: vi.fn(), confirmSheet: vi.fn() }))
 vi.mock('../components/Media.jsx', () => ({ Thumb: () => null }))
 vi.mock('../components/BodyMap.jsx', () => ({ default: () => null }))
 
@@ -88,7 +89,7 @@ it('creates, reorders, configures and dissolves a three-exercise group in one sl
   const top = () => mount(useUI.getState().sheets.at(-1).render(() => {}))
   const byText = (el, text) => [...el.querySelectorAll('button')].find(b => b.textContent === text)
   click(host.querySelector('[data-row-open]'))
-  act(() => exConfigSheet.mock.calls.at(-1)[8].onGroup())
+  act(() => exConfigSheet.mock.calls.at(-1)[8].onGroup({ sets: 4, repsMin: 10, reps: 15, restSec: 75, prog: 'steady' }))
   const form = top()
   exercisePicker.mockReturnValue({ close: vi.fn() })
   for (const id of ['0652', '2330']) {
@@ -100,16 +101,71 @@ it('creates, reorders, configures and dissolves a three-exercise group in one sl
   expect(slot().members.map(m => m.id)).toEqual(['2330', '0652'])
   expect(slot().members[0].prog).toBe('adp')
   expect(slot().members[0].sets).toBeUndefined()
-  expect(slot().restSec).toBe(75)
+  expect(slot()).toMatchObject({ sets: 4, restSec: 75, prog: 'steady' })
   expect(host.querySelectorAll('[data-routine-row]')).toHaveLength(1)
   click(host.querySelector('[data-row-open]'))
   const edit = top()
   click(edit.querySelector('[data-edit-member]'))
-  act(() => exConfigSheet.mock.calls.at(-1)[2]({ sets: 4, reps: 15, repsMin: 10, restSec: 100, inc: 1, prog: 'adp' }))
+  expect(exConfigSheet.mock.calls.at(-1)[1]).toMatchObject({ sets: 4, reps: 15, repsMin: 10, restSec: 75 })
+  act(() => exConfigSheet.mock.calls.at(-1)[2]({ sets: 3, reps: 12, repsMin: 8, restSec: 100, inc: 1, prog: 'adp' }))
+  click(rowTitled(edit, 'Rest for this exercise'))
+  click([...top().querySelectorAll('.menu-item')].find(b => b.textContent.includes('No timer')))
   click(byText(edit, 'Save'))
-  expect(slot()).toMatchObject({ sets: 4, restSec: 100, inc: 1 })
+  expect(slot()).toMatchObject({ sets: 4, restOff: true, repsMin: 10, reps: 15, inc: 1 })
+  expect(slot().restSec).toBeUndefined()
+  const { S } = useStore.getState()
+  const [entry] = buildSessionEntries(S, S.routines[0])
+  expect(entry.target).toMatchObject({ sets: 4, restOff: true })
+  expect(entry.planned).toMatchObject({ repsMin: 10, reps: 15 })
   click(host.querySelector('[data-row-open]'))
   click(top().querySelector('[data-ungroup]'))
   expect(slot().members).toBeUndefined()
   expect(slot().id).toBe('0017')
+})
+
+it('creates an identical reserved group through Add without a temporary standalone conflict', async () => {
+  const { EXIDX } = await import('../lib/exercises.ts')
+  const host = renderRoutine({})
+  const first = { id: '0017', sets: 4, reps: 15, repsMin: 10, prog: 'adp', nextRestSec: 90 }
+  act(() => useStore.getState().update(s => {
+    s.routines.push({ id: 'r2', name: 'Pull', ex: [{ ...first, members: [{ id: '0652' }, { id: '2330' }] }] })
+  }))
+  const accepted = useStore.getState().S
+  exercisePicker.mockReturnValue({ close: vi.fn() })
+  act(() => host.querySelector('[data-tour=routine-add]').click())
+  act(() => exercisePicker.mock.calls.at(-1)[0](EXIDX[first.id], false))
+  act(() => exConfigSheet.mock.calls.at(-1)[8].onGroup(first))
+  const sheet = useUI.getState().sheets.at(-1)
+  const form = mount(sheet.render(() => useUI.getState().closeSheet(sheet.id)))
+  const click = label => act(() => [...form.querySelectorAll('button')].find(b => b.textContent === label).click())
+  for (const id of ['2330', '0652']) {
+    click('Add exercise')
+    act(() => exercisePicker.mock.calls.at(-1)[0](EXIDX[id]))
+  }
+  click('Save')
+  expect(useStore.getState().S).toBe(accepted)
+  expect(useUI.getState().sheets.at(-1)).toBe(sheet)
+  act(() => form.querySelectorAll('[data-member-up]')[1].click())
+  click('Save')
+  expect(useStore.getState().S.routines[0].ex).toMatchObject([{ ...first, members: [{ id: '0652' }, { id: '2330' }] }])
+})
+
+it('rejects a deferred edit after an account change even for identical routine and slot IDs', () => {
+  const host = renderRoutine({ ex: [{ id: '0025', sets: 3, reps: 8 }] })
+  act(() => host.querySelector('[data-row-open]').click())
+  const save = exConfigSheet.mock.calls.at(-1)[2]
+  act(() => useStore.setState({ user: { id: 'another' } }))
+  const other = useStore.getState().S
+  act(() => { save({ sets: 4, reps: 8 }) })
+  expect(useStore.getState().S).toBe(other)
+})
+
+it('refuses a stale icon choice after a profile switch', () => {
+  const host = renderRoutine({})
+  act(() => host.querySelector('[aria-label="Pick an icon"]').click())
+  const [, pick] = glyphPicker.mock.calls.at(-1)
+  act(() => useStore.setState({ user: { id: 'another' } }))
+  const before = useStore.getState().S
+  act(() => { pick('star') })
+  expect(useStore.getState().S).toBe(before)
 })

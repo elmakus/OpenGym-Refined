@@ -25,6 +25,7 @@ export default {
   "Rising": "Stigende",
   "Stable": "Stabil",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "Prøv ensartede greb i rækkefølgen med hjælp → kropsvægt → med belastning. Du vælger selv rækkefølgen. Antal sæt, interval for gentagelser og pause er fælles.",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "Nå toppen af intervallet i alle arbejdssæt i samme træning for at gå videre. Brug den laveste mulige hjælp i alle sæt i øvelser med hjælp.",
   "Your workout is still open. Check the profile and available storage.": "Din træning er stadig åben. Tjek profilen og den ledige lagerplads.",
   "Your workout stays open until you save or discard it.": "Træningen forbliver åben, indtil du gemmer eller kasserer den.",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "{0} med {1}–{2} gentagelser er i konflikt med {3}. Skift interval eller øvelsesgruppe.",

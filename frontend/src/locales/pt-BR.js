@@ -15,6 +15,7 @@ export const PT_BR_OVERRIDES = {
   "Assistance must be less than body weight.": "A carga de assistência deve ser menor que o peso corporal.",
   "No set for {0} minutes. Your workout is still open.": "Faz {0} minutos que você não faz uma série. O treino continua aberto.",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "Experimente pegadas semelhantes e a sequência com assistência → peso corporal → com carga. Você escolhe a ordem. As séries, a faixa de repetições e o descanso são os mesmos.",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "Para avançar, alcance o limite superior de repetições em todas as séries de trabalho de um mesmo treino. Nos exercícios assistidos, use a menor assistência disponível em cada série.",
   "Your workout is still open. Check the profile and available storage.": "O treino continua aberto. Confira o perfil e o espaço disponível.",
   "Your workout stays open until you save or discard it.": "O treino fica aberto até você salvar ou descartar.",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "{0} com {1}–{2} repetições entra em conflito com {3}. Altere a faixa ou o grupo de exercícios.",

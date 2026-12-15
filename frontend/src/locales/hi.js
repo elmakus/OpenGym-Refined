@@ -24,6 +24,7 @@ export default {
   "Rising": "बढ़ रहा है",
   "Stable": "स्थिर",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "एक जैसी पकड़ के साथ सहायता → शरीर का वज़न → अतिरिक्त भार आज़माएँ। क्रम कोई भी हो सकता है। सेट की संख्या, रेप की सीमा और आराम का समय एक जैसा है।",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "आगे बढ़ने के लिए एक ही वर्कआउट के हर मुख्य सेट में रेप की ऊपरी सीमा तक पहुँचें। सहायता वाले व्यायामों में हर सेट में उपलब्ध सबसे कम सहायता लें।",
   "Your workout is still open. Check the profile and available storage.": "आपका वर्कआउट अभी भी खुला है। प्रोफ़ाइल और उपलब्ध स्टोरेज जाँचें।",
   "Your workout stays open until you save or discard it.": "जब तक आप वर्कआउट सेव या रद्द नहीं करते, यह खुला रहेगा।",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "{1}–{2} की सीमा में {0} का {3} से टकराव है। सीमा या एक्सरसाइज़ समूह बदलें।",

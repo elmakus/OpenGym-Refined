@@ -98,6 +98,22 @@ describe('Merge into… (#656)', () => {
     expect(S().routines[0].ex.map(e => e.id)).toEqual([BENCH])
   })
 
+  it('does not undo a merge over a newer plan', () => {
+    merge()
+    useStore.getState().update(s => { s.routines[0].name = 'Newer' })
+    const before = S()
+    useUI.getState().runToastAction()
+    expect(S()).toBe(before)
+  })
+
+  it('refuses a pending deletion after the owner changed', () => {
+    deleteCustomEx(custom)
+    const before = S()
+    useStore.setState({ user: { id: 'different' } })
+    top().onConfirm()
+    expect(S()).toBe(before)
+  })
+
   it('moves the history after a preview, and Undo brings it back', () => {
     exerciseDetailSheet(custom)
     const detail = renderTop()

@@ -24,6 +24,7 @@ export default {
   "Rising": "Yükselişte",
   "Stable": "Sabit",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "Benzer tutuşlarla destekli → vücut ağırlığıyla → ek ağırlıkla sırasını dene. Sıralama serbest. Set sayısı, tekrar aralığı ve dinlenme ortaktır.",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "İlerlemek için tek bir antrenmanda tüm çalışma setlerinde tekrar aralığının üst sınırına ulaş. Destekli egzersizlerde her sette mevcut en düşük desteği kullan.",
   "Your workout is still open. Check the profile and available storage.": "Antrenmanın hâlâ açık. Profili ve boş depolama alanını kontrol et.",
   "Your workout stays open until you save or discard it.": "Kaydedene veya silene kadar antrenmanın açık kalır.",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "{1}–{2} aralığındaki {0}, {3} ile çakışıyor. Aralığı veya egzersiz grubunu değiştir.",

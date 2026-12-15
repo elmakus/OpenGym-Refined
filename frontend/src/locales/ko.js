@@ -24,6 +24,7 @@ export default {
   "Rising": "상승",
   "Stable": "안정",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "비슷한 그립으로 보조 → 맨몸 → 중량 순서를 시도해 보세요. 순서는 자유입니다. 세트 수, 반복 횟수 범위, 휴식 시간은 공통입니다.",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "다음 단계로 넘어가려면 한 번의 운동에서 모든 본 세트의 반복 횟수가 범위의 상한에 도달해야 합니다. 보조 운동에서는 매 세트마다 가능한 가장 적은 보조를 사용하세요.",
   "Your workout is still open. Check the profile and available storage.": "운동은 아직 열려 있습니다. 프로필과 남은 저장 공간을 확인하세요.",
   "Your workout stays open until you save or discard it.": "저장하거나 버릴 때까지 운동은 열린 상태로 유지됩니다.",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "{0}의 {1}~{2}회 범위가 {3}과 충돌합니다. 범위나 운동 그룹을 변경하세요.",

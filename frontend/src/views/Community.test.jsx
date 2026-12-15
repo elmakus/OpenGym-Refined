@@ -10,7 +10,14 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const mocks = vi.hoisted(() => {
   const state = { S: null, user: null, config: null, sheets: [], toasts: [], calls: [] }
-  state.snapshot = () => ({ S: state.S, user: state.user, config: state.config, update: mut => { const next = structuredClone(state.S); mut(next); state.S = next } })
+  state.snapshot = () => ({ S: state.S, user: state.user, config: state.config, ownerSession: () => state.user,
+    update(mut, _push, validate) {
+      const next = structuredClone(state.S)
+      const result = mut(next)
+      if (validate && !validate(next, state.S, result)) return false
+      state.S = next
+      return true
+    } })
   return state
 })
 vi.mock('../store/useStore.js', () => {
@@ -18,11 +25,12 @@ vi.mock('../store/useStore.js', () => {
   useStore.getState = mocks.snapshot
   return { useStore }
 })
-vi.mock('../store/useUI.js', () => {
+vi.mock('../store/useUI.js', async original => {
+  const { editPlan } = await original()
   const ui = { openSheet: render => { mocks.sheets.push(render); return { close: () => {} } }, toast: m => mocks.toasts.push(m) }
   const useUI = sel => (sel ? sel(ui) : ui)
   useUI.getState = () => ui
-  return { useUI }
+  return { useUI, editPlan }
 })
 vi.mock('../sheets.jsx', () => ({ confirmSheet: () => {} }))
 vi.mock('../lib/api.js', () => ({
@@ -31,7 +39,7 @@ vi.mock('../lib/api.js', () => ({
   api: vi.fn((path, opts) => {
     mocks.calls.push([opts?.method || 'GET', path, opts?.body ? JSON.parse(opts.body) : null])
     if (path.startsWith('/api/shared?')) return Promise.resolve({ items: mocks.items, next: null })
-    if (path.endsWith('/import')) return Promise.resolve({ type: 'sound', payload: mocks.items[0].payload, media: [], origin: { kind: 'library', id: mocks.items[0].id, by: 'Anna', at: 1 } })
+    if (path.endsWith('/import')) return Promise.resolve({ type: mocks.items[0].type, payload: mocks.items[0].payload, media: [], origin: { kind: 'library', id: mocks.items[0].id, by: 'Anna', at: 1 } })
     if (path === '/api/shared') return Promise.resolve({ id: 's_new', status: 'live' })
     if (/^\/api\/shared\/[^/?]+$/.test(path)) return Promise.resolve({ item: mocks.items.find(x => '/api/shared/' + x.id === path) })
     return Promise.resolve({})
@@ -87,6 +95,23 @@ describe('Community', () => {
     expect(mocks.calls.some(c => c[1] === `/api/shared/${sound.id}/import`)).toBe(true)
     expect(mocks.S.sounds.find(s => s.origin?.id === sound.id).origin.by).toBe('Anna')
     expect(mocks.toasts.at(-1)).toMatch(/Got it/)
+  })
+  it('takes a shared plan only after the complete draft passes the reservation check', async () => {
+    mocks.S.routines = [{ id: 'a', name: 'Pull', ex: [{ id: '0017', sets: 3, repsMin: 10, reps: 15,
+      members: [{ id: '0652' }, { id: '2330' }] }] }]
+    const bundle = { opengym_plan: 1, routines: [{ id: 'b', name: 'Conflict', ex: [{ id: '2330', sets: 3, reps: 15, repsMin: 10 }] }] }
+    mocks.items = [{ ...sound, type: 'plan', payload: { bundle } }]
+    const before = mocks.S
+    await mount()
+    await act(() => btn(host, 'Get').click())
+    await flush()
+    expect(mocks.S).toBe(before)
+    expect(mocks.toasts).toEqual([])
+    bundle.routines[0].ex[0].repsMin = 9
+    await act(() => btn(host, 'Get').click())
+    await flush()
+    expect(mocks.S.routines).toHaveLength(2)
+    expect(mocks.toasts.at(-1)).toContain('Got it')
   })
   // Discord 12-11: a routine or an exercise someone else shared says whose it is.
   it('someone else’s exercise says it is community-made, a sound does not', async () => {

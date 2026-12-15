@@ -24,6 +24,7 @@ export default {
   "Rising": "বাড়ছে",
   "Stable": "স্থিতিশীল",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "একই ধরনের গ্রিপে সহায়তা → শরীরের ওজন → বাড়তি ওজন চেষ্টা করুন। যেকোনো ক্রম বেছে নিতে পারেন। সেট সংখ্যা, রেপের সীমা ও বিশ্রাম একই থাকে।",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "এগোতে হলে একটি ওয়ার্কআউটের প্রতিটি মূল সেটে রেপের সর্বোচ্চ সীমায় পৌঁছান। সহায়তাযুক্ত ব্যায়ামের প্রতিটি সেটে যতটা সম্ভব কম সহায়তা নিন।",
   "Your workout is still open. Check the profile and available storage.": "আপনার ওয়ার্কআউট এখনো খোলা আছে। প্রোফাইল ও খালি স্টোরেজ পরীক্ষা করুন।",
   "Your workout stays open until you save or discard it.": "সংরক্ষণ বা বাতিল না করা পর্যন্ত ওয়ার্কআউট খোলা থাকবে।",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "{1}–{2} সীমায় {0} এর সঙ্গে {3} এর দ্বন্দ্ব রয়েছে। সীমা বা ব্যায়ামের গ্রুপ বদলান।",

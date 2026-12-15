@@ -274,3 +274,44 @@ describe('Watch on YouTube', () => {
     expect(youtubeSearchUrl({ id: 'x', n: 'Unknown exercise', missing: true })).toBeNull()
   })
 })
+
+it('round-trips a single group, remaps its custom member and keeps achievements and excluded weights private', () => {
+  const shared = { id: 'a', name: 'Group', ex: [{ id: BENCH, sets: 4, reps: 15, repsMin: 10, restSec: 90, weight: 60,
+    members: [{ id: 'cx1', prog: 'adp', inc: 2.5, weight: 40, warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] },
+      { id: CURL, side: true, weight: 20, dbLoad: 'each', tm: 80, tmU: 'kg', group: { stage: 2 }, workIndex: 0 }] }] }
+  const S = state({ routines: [shared], customEx: [{ ...custom, assisted: true, fullBody: true, singleBell: false }],
+    groupStages: { hidden: { earned: true } }, exUnit: { cx1: { unit: 'lb' } } })
+  const plain = routineLinkBundle(S, shared)
+  expect(plain.customEx?.[0]).toMatchObject({ id: 'cx1', fullBody: true, assisted: true, singleBell: false })
+  expect(JSON.stringify(plain)).not.toMatch(/"weight"|"tm"|"group"|"groupStages"|"workIndex"/)
+  const sent = routineLinkBundle(S, shared, { weights: true })
+  const parsed = readRoutineBundle(sent, 'lb')
+  const member = parsed.routines[0].ex[0].members[0]
+  expect(member).toMatchObject({ id: 'cx1', weight: 88, inc: 5, warmup: 'own' })
+  const other = state({ unit: 'lb', customEx: [] })
+  importRoutineLink(other, parsed)
+  expect(other.routines[0].ex).toHaveLength(1)
+  expect(other.customEx[0].id).not.toBe('cx1')
+  expect(other.routines[0].ex[0]).toMatchObject({ sets: 4, reps: 15, repsMin: 10, restSec: 90,
+    members: [{ id: other.customEx[0].id, weight: 88, prog: 'adp' }, { id: CURL, dbLoad: 'each', side: true, weight: 44 }] })
+  expect(other.exUnit[other.customEx[0].id].unit).toBe('lb')
+  expect(other.groupStages).toBeUndefined()
+})
+
+it('refuses malformed or unresolved group links including a custom known only to the recipient', () => {
+  registerCustom([custom])
+  const read = members => readRoutineBundle({ opengym_plan: 1, routines: [{ id: 'r', ex: [
+    { id: BENCH, sets: 3, reps: 12, repsMin: 8, members },
+  ] }] })
+  for (const members of [[{ id: CURL }], [{ id: CURL }, { id: 'cx1' }], [{ id: CURL }, { id: RAISE, members: [] }],
+    [{ id: CURL }, { id: RAISE, mode: 'time' }], [{ id: CURL }, { id: 'gone' }]]) {
+    expect(() => read(members)).toThrow()
+  }
+})
+
+it('discards a second plan and runtime-only fields from nested members on import', () => {
+  const e = { id: BENCH, sets: 3, reps: 12, repsMin: 8, members: [{ id: CURL, sets: 4, restSec: 99, reps: 20, prog: 'adp', workIndex: 3 },
+    { id: RAISE, group: { stage: 2 }, groupStages: {}, nextRestOff: true, dbLoad: 'total' }] }
+  const parsed = readRoutineBundle({ opengym_plan: 1, routines: [{ id: 'r', ex: [e] }] })
+  expect(parsed.routines[0].ex[0].members).toEqual([{ id: CURL, prog: 'adp' }, { id: RAISE, dbLoad: 'total' }])
+})

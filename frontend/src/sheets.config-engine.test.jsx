@@ -53,6 +53,18 @@ describe('exercise settings: training-max rules', () => {
   })
   afterEach(() => { act(() => { mounted.splice(0).forEach(([root, host]) => { root.unmount(); host.remove() }) }) })
 
+  it('hands the normalized unsaved plan to Group without writing a standalone slot', () => {
+    const onSave = vi.fn(), onGroup = vi.fn()
+    exConfigSheet(bench, { ...base, prog: 'adp', repsMin: 8, reps: 12, restSec: 75 }, onSave, null, {}, null, null, null, { onGroup })
+    const host = render(useUI.getState().sheets.at(-1))
+    type(field(host, 'Sets'), '4')
+    type(field(host, 'Reps from'), '10')
+    type(field(host, 'Reps up to'), '15')
+    act(() => button(host, 'Exercise group').click())
+    expect(onSave).not.toHaveBeenCalled()
+    expect(saved(onGroup)).toMatchObject({ sets: 4, repsMin: 10, reps: 15, weight: 60, prog: 'adp', restSec: 75 })
+  })
+
   it('picking 5/3/1 and a training max saves prog, tm and the unit it was typed in', () => {
     const { host, onSave } = open(base)
     pick(host, 'Rule', '5/3/1')

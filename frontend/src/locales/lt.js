@@ -24,6 +24,7 @@ export default {
   "Rising": "Didėja",
   "Stable": "Nekinta",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "Išbandyk panašų suėmimą ir seką su pagalba → su kūno svoriu → su papildomu svoriu. Tvarka laisva. Serijų skaičius, pakartojimų intervalas ir poilsis bendri.",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "Kad pereitum toliau, per vieną treniruotę kiekvienoje darbinėje serijoje pasiek viršutinę pakartojimų ribą. Atlikdamas pratimus su pagalba, kiekvienoje serijoje rinkis mažiausią galimą pagalbą.",
   "Your workout is still open. Check the profile and available storage.": "Treniruotė vis dar atvira. Patikrink profilį ir laisvą vietą įrenginyje.",
   "Your workout stays open until you save or discard it.": "Treniruotė liks atvira, kol ją išsaugosi arba atmesi.",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "Pratimas „{0}“ su {1}–{2} pakartojimų intervalu nesuderinamas su „{3}“. Pakeisk intervalą arba pratimų grupę.",

@@ -26,6 +26,7 @@ export default {
   "Rising": "In aumento",
   "Stable": "Stabile",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "Prova prese simili e la sequenza con assistenza → a corpo libero → con carico. Puoi scegliere qualsiasi ordine. Serie, intervallo di ripetizioni e recupero sono comuni.",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "Per avanzare, raggiungi il limite superiore delle ripetizioni in ogni serie di lavoro della stessa sessione. Negli esercizi assistiti, usa l’assistenza minima disponibile in ogni serie.",
   "Your workout is still open. Check the profile and available storage.": "L’allenamento è ancora aperto. Controlla il profilo e lo spazio disponibile.",
   "Your workout stays open until you save or discard it.": "L’allenamento resta aperto finché non lo salvi o lo scarti.",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "{0} con {1}–{2} ripetizioni è in conflitto con {3}. Cambia l’intervallo o il gruppo di esercizi.",

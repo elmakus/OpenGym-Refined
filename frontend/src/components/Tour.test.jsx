@@ -25,7 +25,7 @@ import { useStore, DEF } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { beginWorkout } from '../sheets.jsx'
 import { openTour, closeTour, tourState, readTour, noteStep, SAMPLE_ROUTINE_ID, SAMPLE_WORKOUT_ID } from '../lib/tour.js'
-import Tour, { _setAnchorWait } from './Tour.jsx'
+import Tour, { _setAnchorWait, commitPlan } from './Tour.jsx'
 
 const clone = o => JSON.parse(JSON.stringify(o))
 const ANCHORS = ['today', 'start', 'plan-mode', 'plan-views', 'plan-menu', 'lib-search', 'lib-filters', 'set', 'tick', 'swipe', 'workout-more', 'finish', 'stats-tiles',
@@ -443,6 +443,22 @@ describe('Build your first plan', () => {
     expect(readTour().at).toBeUndefined()
     expect(readTour().tutorials).toBeUndefined()
   })
+  it('carries a nested custom and applies reservations to the real plan', () => {
+    const group = { id: '0025', sets: 3, reps: 8, members: [{ id: '0652' }, { id: 'mine' }] }
+    useStore.getState().enterTourSandbox(s => {
+      s.customEx.push({ id: 'mine', n: 'My exercise', custom: true })
+      s.routines.push({ id: 'one', name: 'Group', ex: [group] })
+    })
+    expect(commitPlan('one')).toBe(true)
+    const before = useStore.getState().S
+    expect(before.customEx.map(c => c.id)).toEqual(['mine'])
+    useStore.getState().enterTourSandbox(s => {
+      s.routines.push({ id: 'two', name: 'Conflict', ex: [{ id: 'mine', sets: 1, reps: 8 }] })
+    })
+    expect(commitPlan('two')).toBe(false)
+    expect(useStore.getState().S).toBe(before)
+  })
+
   it('Save puts it in the real plan, and then it shows the way back to give it a day', async () => {
     await toSave()
     await click(btn('Save plan'))

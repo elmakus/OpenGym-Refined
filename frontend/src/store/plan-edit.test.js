@@ -95,3 +95,18 @@ it('keeps fresh defaults isolated and recognizes earned stages even after all tr
   expect(b.groupStages).toEqual({})
   expect(hasData(b)).toBe(false)
 })
+
+it('does not carry a routine or slot Undo across a profile switch', () => {
+  expect(removeRoutineExercise('r1', 0)).toBe(true)
+  const undoSlot = useUI.getState().toastAction.run
+  useStore.setState({ user: { id: 'different' } })
+  const next = current()
+  undoSlot()
+  expect(current()).toBe(next)
+  expect(deleteRoutineWithUndo('r2')).toBe(true)
+  const undoDelete = useUI.getState().toastAction.run
+  useStore.setState({ user: null })
+  const restored = current()
+  undoDelete()
+  expect(current()).toBe(restored)
+})

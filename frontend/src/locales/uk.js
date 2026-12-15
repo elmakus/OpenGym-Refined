@@ -24,6 +24,7 @@ export default {
   "Rising": "Зростання",
   "Stable": "Без змін",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "Спробуйте подібні хвати й порядок з допомогою → з власною вагою → з обтяженням. Порядок довільний. Кількість підходів, діапазон повторень і відпочинок спільні.",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "Щоб перейти далі, досягніть верхньої межі повторень у кожному робочому підході за одне тренування. У вправах із допомогою використовуйте найменшу доступну допомогу в кожному підході.",
   "Your workout is still open. Check the profile and available storage.": "Тренування досі відкрите. Перевірте профіль і вільне місце на пристрої.",
   "Your workout stays open until you save or discard it.": "Тренування залишатиметься відкритим, доки ви його не збережете або не відкинете.",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "Вправа «{0}» з діапазоном {1}–{2} конфліктує з «{3}». Змініть діапазон або групу вправ.",

@@ -150,7 +150,9 @@ describe('the routines list', () => {
     act(() => { deleteRoutineWithUndo('b') })
     const pending = useUI.getState().toastAction
     act(() => useStore.getState().update(s => { s.routines.splice(1, 0, routine('b', 'Pull A')) }))   // a sync brought it back
+    const before = S()
     act(() => pending.run())
+    expect(S()).toBe(before)
     expect(S().routines.map(r => r.id)).toEqual(['a', 'b', 'c'])
     expect(useUI.getState().toastMsg).toBe('It’s already back.')
   })

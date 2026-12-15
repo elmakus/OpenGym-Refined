@@ -23,6 +23,7 @@ export default {
   "Rising": "上升",
   "Stable": "穩定",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "建議使用相似的握法，依輔助 → 自體重量 → 負重的順序練習。可自由安排順序。組數、次數範圍和休息時間共用。",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "若要進階，請在同一次訓練的每個正式組都達到次數範圍的上限。輔助動作的每一組都要使用可用的最低輔助重量。",
   "Your workout is still open. Check the profile and available storage.": "訓練仍在進行中。請檢查個人檔案和可用儲存空間。",
   "Your workout stays open until you save or discard it.": "訓練會保持開啟，直到你儲存或捨棄。",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "{0} 的 {1}–{2} 次範圍與 {3} 衝突。請變更次數範圍或動作群組。",

@@ -786,6 +786,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     </>,
 
     advanced: () => {
+      const owner = useStore.getState().ownerSession()
       // S.wc overlays DEF.wc, so a profile from before these switches existed reads as the lean default.
       const wc = workoutControls(S)
       const setWc = (k, v) => update(s => { s.wc = { ...workoutControls(s), [k]: v } })
@@ -795,7 +796,10 @@ export default function Settings({ page = null, find = null, via = null, entryKe
               profileRule). Absent reads as linear, the way the app always behaved. A routine's or
               an exercise's own rule still wins. */}
           <SelectRow icon="chartLine" iconTint="var(--blue)" title={t('Default progression')}
-            value={profileRule(S)} onChange={v => update(s => { s.progDefault = v })}
+            value={profileRule(S)} onChange={v => editPlan(s => {
+              if (s.progDefault !== S.progDefault) return false
+              s.progDefault = v
+            }, owner)}
             options={ROUTINE_POLICIES.map(p => ({ value: p, label: t(POLICY_NAME[p]), subtitle: t(POLICY_DESC[p]) }))} />
           {/* A deload week every N weeks without a programme, and the suggestion (lib/deload-cycle.js). */}
           <DeloadRows />
@@ -1032,6 +1036,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           const step = profileStep(S)
           const n = step ? stepOverrides(S, step) : 0
           if (!n) return null
+          const owner = useStore.getState().ownerSession()
           return <Row icon="repeat" iconTint="var(--teal)" title={t('Apply to all exercises')}
             subtitle={tn('{0} exercise has a step of its own.', '{0} exercises have a step of their own.', n)} accessory="chevron"
             onClick={() => confirmSheet({
@@ -1040,7 +1045,10 @@ export default function Settings({ page = null, find = null, via = null, entryKe
                 '{0} exercises in your routines change to it. You can still give any of them its own step later.', n),
               confirmText: t('Apply to all'),
               onConfirm: () => {
-                if (!editPlan(s => { Object.assign(s, applyStepToAll(s)) })) return
+                if (!editPlan(s => {
+                  if (profileStep(s) !== step || stepOverrides(s, step) !== n) return false
+                  Object.assign(s, applyStepToAll(s))
+                }, owner)) return
                 toast(tn('{0} exercise now steps by {1}.', '{0} exercises now step by {1}.', n, fmtStepLabel(step, S.unit)))
               },
             })} />

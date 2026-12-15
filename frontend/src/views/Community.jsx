@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
-import { useUI } from '../store/useUI.js'
+import { useUI, editPlan } from '../store/useUI.js'
 import { t, baseLang } from '../lib/i18n.js'
 import { fmtDate, isoOf, exCount, capFirst } from '../lib/format.ts'
 import { remoteAuth } from '../lib/api.js'
@@ -235,11 +235,16 @@ function useTake(item, onDone) {
   const [busy, setBusy] = useState(false)
   const take = () => {
     const toast = useUI.getState().toast
+    const owner = useStore.getState().ownerSession()
     setBusy(true)
     importShared(item.id).then(res => {
       let msg = ''
-      try { useStore.getState().update(s => { msg = applyImport(s, res) }) }
-      catch (e) { setBusy(false); toast(e.message); return }
+      try {
+        const take = s => { msg = applyImport(s, res) }
+        if (res.type === 'plan') {
+          if (!editPlan(take, owner)) { setBusy(false); return }
+        } else useStore.getState().update(take)
+      } catch (e) { setBusy(false); toast(e.message); return }
       fetchRefs(res)
       setBusy(false)
       toast(msg)

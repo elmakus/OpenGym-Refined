@@ -24,6 +24,7 @@ export default {
   "Rising": "Nouseva",
   "Stable": "Vakaa",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "Kokeile samanlaisia otteita ja järjestystä avustettu → kehonpaino → lisäpaino. Järjestys on vapaa. Sarjamäärä, toistoalue ja lepo ovat yhteiset.",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "Etene saavuttamalla toistoalueen yläraja saman harjoituksen jokaisessa työsarjassa. Käytä avustetuissa liikkeissä jokaisessa sarjassa pienintä saatavilla olevaa avustusta.",
   "Your workout is still open. Check the profile and available storage.": "Treeni on yhä auki. Tarkista profiili ja vapaa tallennustila.",
   "Your workout stays open until you save or discard it.": "Treeni pysyy auki, kunnes tallennat tai hylkäät sen.",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "{0} toistoalueella {1}–{2} on ristiriidassa ohjelman {3} kanssa. Muuta toistoaluetta tai liikeryhmää.",

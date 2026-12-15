@@ -1,6 +1,7 @@
 // A group is one slot. The routine owns its plan; the profile owns achievements.
 // Only the performed member is materialized into a workout.
 import type { Entry, GroupContext, GroupIdentity, Routine, RoutineSlot, State, Workout } from '../types/model.ts'
+import { builtinById, isBodyweightEq, isCardio } from './exercises.ts'
 import { dbLoadFor } from './dumbbells.ts'
 import { policyFor, profileRule } from './progression.ts'
 import { isBw, modeOf, repStep } from './history/modes.ts'
@@ -14,7 +15,7 @@ export const slotBounds = (S: Profile, r: Pick<Routine, 'prog'>, slot: RoutineSl
 
 export function withBounds(member: RoutineSlot, [lo, hi]: Bounds): RoutineSlot | null {
   const step = repStep(member)
-  if (modeOf(member) !== 'reps' || !Number.isInteger(lo) || !Number.isInteger(hi) || lo < 1 || lo > hi || hi * step > PLAN_MAX_REPS) return null
+  if ((member.mode ?? modeOf(member)) !== 'reps' || !Number.isInteger(lo) || !Number.isInteger(hi) || lo < 1 || lo > hi || hi * step > PLAN_MAX_REPS) return null
   const { repsMin, repsMax, ...out } = member
   if (isBw(member)) return { ...out, weight: member.weight ?? 0, reps: lo * step, repsMax: hi * step }
   return { ...out, repsMin: lo * step, reps: hi * step }
@@ -24,12 +25,12 @@ const shared = ['sets', 'restSec', 'restOff', 'nextRestSec', 'nextRestOff', 'sg'
 const slotFields = (slot: RoutineSlot) => Object.fromEntries(shared.filter(k => slot[k] != null).map(k => [k, slot[k]]))
 
 export function groupMembers(slot: RoutineSlot, bounds = repBounds(slot)): RoutineSlot[] {
-  if (!slot.members) return [slot]
+  if (slot.members === undefined) return [slot]
   const { members, ...first } = slot
   if (!bounds || !Array.isArray(members) || members.length !== 2) return []
   const result = [first]
   for (const m of members) {
-    if (!m?.id || m.members) return []
+    if (!m?.id || m.members !== undefined) return []
     const cfg = withBounds(m, bounds)
     if (!cfg) return []
     result.push({ ...cfg, ...slotFields(first) })
@@ -37,13 +38,15 @@ export function groupMembers(slot: RoutineSlot, bounds = repBounds(slot)): Routi
   return result
 }
 
+export function memberFields(member: RoutineSlot) {
+  const out = { ...member }
+  for (const key of [...shared, 'reps', 'repsMin', 'repsMax', 'members', 'group']) delete out[key]
+  return out
+}
+
 export function groupSlot(slot: RoutineSlot, members: RoutineSlot[], bounds: Bounds): RoutineSlot | null {
-  if (members.length !== 3 || members.some(m => !withBounds(m, bounds))) return null
-  const clean = members.map(member => {
-    const out = { ...member }
-    for (const key of [...shared, 'reps', 'repsMin', 'repsMax', 'members']) delete out[key]
-    return out
-  })
+  if (members.length !== 3 || members.some(m => !m?.id || m.members !== undefined || !withBounds(m, bounds))) return null
+  const clean = members.map(memberFields)
   return { ...withBounds(clean[0]!, bounds)!, ...slotFields(slot), members: clean.slice(1) }
 }
 
@@ -73,6 +76,13 @@ type Issue = { kind: 'invalid' | 'duplicate' | 'reserved' | 'active'; id: string
 
 function validate(S: Profile, occurrences?: Entry[], prev?: Profile): Issue | null {
   const seen = new Map<string, { group?: string; routine: string }>()
+  // On import or sync the catalogue still contains the previous copy's customs.
+  const customs = new Map((Array.isArray(S.customEx) ? S.customEx : []).filter(c => c?.id && !c.deleted).map(c => [c.id, c]))
+  const configured = (m: RoutineSlot) => {
+    const ex = customs.get(m?.id)
+    if (!ex) return m
+    return { ...m, bodyweight: m.bodyweight ?? isBodyweightEq(ex), mode: m.mode ?? (isCardio(ex) ? 'cardio' : 'reps') }
+  }
   // Visit unchanged routines first so a conflict identifies the other plan
   // even when the edited routine is first on screen.
   const routines = [...(S.routines || [])]
@@ -81,25 +91,35 @@ function validate(S: Profile, occurrences?: Entry[], prev?: Profile): Issue | nu
     const changed = new Set(routines.filter(r => old.get(r.id) !== JSON.stringify(r.ex)))
     routines.sort((a, b) => Number(changed.has(a)) - Number(changed.has(b)))
   }
-  const plans: { id?: string; prog?: string; name: string; ex: (RoutineSlot & { bounds?: Bounds | null })[] }[] = occurrences ? [...routines, { name: '', ex: occurrences.map(e => ({
+  const live = occurrences && { name: '', ex: occurrences.map(e => ({
     ...e.target, id: e.id, group: e.group, bounds: originalBounds(e) ?? repBounds({ ...e.target, id: e.id }),
-  })) }] : routines
+  })) }
+  const plans: { id?: string; prog?: string; name: string; ex: (RoutineSlot & { bounds?: Bounds | null })[] }[] = live ? [...routines, live] : routines
   for (const plan of plans) {
     const here = new Map<string, number>()
     for (const slot of plan.ex || []) {
-      const bounds = slot.bounds ?? slotBounds(S, plan, slot)
-      const members = groupMembers(slot, bounds)
-      if (slot.members && (!bounds || members.length !== 3 || !Number.isInteger(slot.sets) ||
-          slot.sets! < 1 || slot.sets! > PLAN_MAX_SETS || !withBounds(slot, bounds))) return { kind: 'invalid', id: slot.id }
-      const group = slot.group?.context[0] ?? (slot.members ? identity(S, members, bounds!) : null)
+      if (plan !== live && slot.group) return { kind: 'invalid', id: slot.id }
+      const first = configured(slot)
+      const bounds = plan === live ? slot.bounds : slotBounds(S, plan, first)
+      let group = slot.group?.context[0]
+      if (slot.members !== undefined) {
+        if (!bounds || !Array.isArray(slot.members) || slot.members.some(m => m?.group) || !Number.isInteger(slot.sets) ||
+            slot.sets! < 1 || slot.sets! > PLAN_MAX_SETS || !withBounds(first, bounds)) return { kind: 'invalid', id: slot.id }
+        const members = groupMembers({ ...first, members: slot.members.map(configured) }, bounds)
+        if (members.length !== 3) return { kind: 'invalid', id: slot.id }
+        group = identity(S, members, bounds)
+      }
       const ids = group ? group[0] : [exerciseKey(S, slot.id)]
       for (const id of ids) {
+        if (slot.members && !builtinById(id) && !customs.has(id)) {
+          return { kind: 'invalid', id }
+        }
         const count = (here.get(id) || 0) + 1
         // A pure reorder introduces no new occurrence.
         if (count > 1) {
           const previous = prev?.routines?.find(r => r.id === plan.id)
           const before = previous?.ex.flatMap(s => groupMembers(s)).filter(m => exerciseKey(prev!, m.id) === id).length || 0
-          if (count > before) return { kind: 'duplicate', id, routine: plan.name }
+          if (group || count > before) return { kind: 'duplicate', id, routine: plan.name }
         }
         here.set(id, count)
       }

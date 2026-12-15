@@ -24,6 +24,7 @@ export default {
   "Rising": "Tăng",
   "Stable": "Ổn định",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "Thử cách cầm tương tự theo thứ tự có trợ lực → trọng lượng cơ thể → thêm tạ. Bạn có thể chọn thứ tự bất kỳ. Số hiệp, khoảng số lần lặp và thời gian nghỉ giống nhau.",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "Để chuyển sang bước tiếp theo, hãy đạt số lần lặp ở mức cao nhất của khoảng trong mọi hiệp chính của cùng một buổi tập. Với bài tập có trợ lực, hãy dùng mức trợ lực thấp nhất có sẵn cho mọi hiệp.",
   "Your workout is still open. Check the profile and available storage.": "Buổi tập vẫn đang mở. Hãy kiểm tra hồ sơ và dung lượng trống.",
   "Your workout stays open until you save or discard it.": "Buổi tập vẫn mở cho đến khi bạn lưu hoặc hủy.",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "{0} với khoảng {1}–{2} lần lặp xung đột với {3}. Hãy đổi khoảng hoặc nhóm bài tập.",

@@ -54,6 +54,21 @@ describe('Add to my plan, several routines at once', () => {
     expect(useUI.getState().toastMsg).toContain('Push, Legs')
   })
 
+  it('keeps the configuration open if the owner changed while it was being edited', () => {
+    addToRoutineSheet(ex)
+    const host = renderTop()
+    act(() => row(host, 'Push').click())
+    act(() => button(host, 'Next').click())
+    const cfg = renderTop()
+    const before = useStore.getState().S
+    useStore.setState({ user: { id: 'another' } })
+    try {
+      act(() => button(cfg, 'Add to routine').click())
+      expect(useStore.getState().S).toBe(before)
+      expect(useUI.getState().sheets).toHaveLength(1)
+    } finally { useStore.setState({ user: null }) }
+  })
+
   it('keeps Next pinned to the bottom of the sheet, so a long routine list does not hide it (#1967)', () => {
     addToRoutineSheet(ex)
     const host = renderTop()

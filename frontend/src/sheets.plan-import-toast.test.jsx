@@ -7,6 +7,8 @@ import { createRoot } from 'react-dom/client'
 import { useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 import { planImportSheet } from './sheets.jsx'
+import { openRoutinePayload } from './components/RoutineShare.jsx'
+import { encodePayload } from './lib/routine-link.js'
 import { parsePlan } from './lib/plan-share.js'
 import { EXDB } from './lib/exercises.ts'
 
@@ -53,4 +55,42 @@ describe('Plan import sheet — the toast counts what it added', () => {
     act(() => { buttonFor(host, 'Add to my plan').click() })
     expect(useUI.getState().toastMsg).toBe('Added 2 routines to your plan')
   })
+})
+
+it('refuses a remapped conflict before writing customs, schedule, stamps or success', () => {
+  const existing = { id: 'a', name: 'Pull', ex: [{ id: '0017', sets: 3, repsMin: 10, reps: 15, members: [{ id: '0652' }, { id: '2330' }] }] }
+  useStore.getState().update(s => { s.routines.push(existing); s.week[1] = ['a'] })
+  const before = useStore.getState().S
+  const bundle = parsePlan({ opengym_plan: 1, week: { 3: ['b'] }, customEx: [{ id: 'c', n: 'Synthetic' }],
+    routines: [{ id: 'b', name: 'Reserved', ex: [{ id: 'c', sets: 3, reps: 5 }, { id: '2330', sets: 4, repsMin: 10, reps: 15 }] }] })
+  planImportSheet(bundle)
+  const host = renderTop()
+  act(() => host.querySelector('[role=switch]').click())
+  act(() => buttonFor(host, 'Add to my plan').click())
+  expect(useStore.getState().S).toBe(before)
+  expect(useUI.getState().sheets).toHaveLength(1)
+  expect(useUI.getState().toastMsg).toContain('10–15 conflicts with Pull')
+})
+
+it('rejects a stale file decision after a new owner appears', () => {
+  planImportSheet(bundleOf([routine('a', 'Push')]))
+  const host = renderTop()
+  useStore.setState({ user: { id: 'other' } })
+  const next = useStore.getState().S
+  act(() => buttonFor(host, 'Add to my plan').click())
+  expect(useStore.getState().S).toBe(next)
+})
+
+it('the link preview also refuses two custom members resolving to the same exercise', async () => {
+  const before = useStore.getState().S
+  const payload = await encodePayload({ opengym_plan: 1,
+    routines: [{ id: 'r', name: 'Pair', ex: [{ id: '0025', sets: 3, reps: 8, members: [{ id: 'a' }, { id: 'b' }] }] }],
+    customEx: ['a', 'b'].map(id => ({ id, n: 'Same', bp: 'back', eq: 'cable' })),
+  }, { compress: false })
+  expect(await openRoutinePayload(payload)).toBe(true)
+  const host = renderTop()
+  act(() => buttonFor(host, 'Add to my routines').click())
+  expect(useStore.getState().S).toBe(before)
+  expect(useUI.getState().sheets).toHaveLength(1)
+  expect(useUI.getState().toastMsg).toContain('already in this plan')
 })

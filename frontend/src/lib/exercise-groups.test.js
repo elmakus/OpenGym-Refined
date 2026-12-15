@@ -196,3 +196,32 @@ it('reserves inherited effective ranges, including paired totals, and preserves 
   expect(planIssue(S)).toBeNull()
   expect(withBounds(lat, [15, 15])).toMatchObject({ reps: 15, repsMin: 15 })
 })
+
+it('validates every remapped group identity against the proposed profile', () => {
+  const s = { routines: [routine('custom', [{ ...slot, members: [bw, { id: 'new' }] }])] }
+  expect(planIssue(s)).toMatchObject({ kind: 'invalid' })
+  s.customEx = [{ id: 'new', n: 'Synthetic', custom: true }]
+  expect(planIssue(s)).toBeNull()
+  s.routines[0].ex[0].members[1].members = [bw, lat]
+  expect(planIssue(s)).toMatchObject({ kind: 'invalid' })
+})
+
+it('uses proposed custom definitions to compute the exact range before they are registered', () => {
+  const body = { id: 'fresh', sets: 3, reps: 10, repsMax: 15 }
+  const s = { customEx: [{ id: 'fresh', eq: 'body weight', bp: 'back', custom: true }],
+    routines: [routine('one', [{ ...body, members: [bw, lat] }]), routine('two', [body])] }
+  expect(planIssue(s)).toMatchObject({ kind: 'reserved', range: [10, 15] })
+  s.routines.pop()
+  s.customEx[0].bp = 'cardio'
+  expect(planIssue(s)).toMatchObject({ kind: 'invalid' })
+})
+
+it('rejects a saved projection and does not use a stale override to bypass the range', () => {
+  const s = state()
+  const resolved = first(s)
+  s.routines.push(routine('three', [{ ...resolved, id: '0025' }]))
+  expect(planIssue(s)).toMatchObject({ kind: 'invalid' })
+  s.routines.pop()
+  s.routines.push({ ...routine('three', [{ id: '2330', repsMin: 10, reps: 15, bounds: [6, 9] }]), live: true })
+  expect(planIssue(s)).toMatchObject({ kind: 'reserved', range: [10, 15] })
+})

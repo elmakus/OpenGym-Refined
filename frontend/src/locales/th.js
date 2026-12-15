@@ -24,6 +24,7 @@ export default {
   "Rising": "เพิ่มขึ้น",
   "Stable": "คงที่",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "ลองใช้วิธีจับที่คล้ายกันตามลำดับ มีตัวช่วย → น้ำหนักตัว → เพิ่มน้ำหนัก จัดลำดับได้อิสระ โดยใช้จำนวนเซต ช่วงจำนวนครั้ง และเวลาพักร่วมกัน",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "หากต้องการไปขั้นถัดไป ให้ทำจำนวนครั้งถึงขอบบนของช่วงในทุกเซ็ตหลักภายในการฝึกครั้งเดียว สำหรับท่าที่มีแรงช่วย ให้ใช้แรงช่วยต่ำสุดที่มีในทุกเซ็ต",
   "Your workout is still open. Check the profile and available storage.": "การฝึกยังเปิดอยู่ ตรวจสอบโปรไฟล์และพื้นที่ว่าง",
   "Your workout stays open until you save or discard it.": "การฝึกจะเปิดอยู่จนกว่าจะบันทึกหรือทิ้ง",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "{0} ที่ {1}–{2} ครั้งขัดแย้งกับ {3} โปรดเปลี่ยนช่วงจำนวนครั้งหรือกลุ่มท่าฝึก",

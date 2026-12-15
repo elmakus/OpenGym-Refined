@@ -24,6 +24,7 @@ export default {
   "Rising": "Emelkedő",
   "Stable": "Változatlan",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "Próbáld hasonló fogással, rásegítéssel → saját testsúllyal → súllyal. A sorrend szabad. A sorozatszám, az ismétléstartomány és a pihenő közös.",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "A továbblépéshez egy edzésen belül minden munkasorozatban érd el az ismétléstartomány felső határát. Rásegítéses gyakorlatnál minden sorozatban a lehető legkisebb rásegítést használd.",
   "Your workout is still open. Check the profile and available storage.": "Az edzésed még nyitva van. Ellenőrizd a profilt és a szabad tárhelyet.",
   "Your workout stays open until you save or discard it.": "Az edzés nyitva marad, amíg nem mented vagy veted el.",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "A(z) {0} gyakorlat {1}–{2} ismétléssel ütközik a(z) {3} tervvel. Módosítsd a tartományt vagy a gyakorlatcsoportot.",

@@ -24,6 +24,7 @@ export default {
   "Rising": "صعودی",
   "Stable": "ثابت",
   "Try assisted → bodyweight → loaded with similar grips. Any order works. Sets, rep range and rest are shared.": "با گرفتن‌های مشابه، به‌ترتیب با کمک، وزن بدن و وزنهٔ اضافه امتحان کنید. ترتیب دلخواه است. تعداد ست، بازهٔ تکرار و استراحت مشترک‌اند.",
+  "To advance, reach the top of the range on every work set in one workout. For assisted exercises, use the least available assistance on every set.": "برای پیشرفت، در همهٔ ست‌های اصلی یک جلسه به بالاترین تعداد تکرار بازه برسید. در تمرین‌های کمکی، در هر ست از کمترین کمک موجود استفاده کنید.",
   "Your workout is still open. Check the profile and available storage.": "تمرین شما هنوز باز است. نمایه و فضای خالی را بررسی کنید.",
   "Your workout stays open until you save or discard it.": "تمرین تا زمان ذخیره یا کنار گذاشتن آن باز می‌ماند.",
   "{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.": "{0} با بازهٔ {1} تا {2} با {3} تداخل دارد. بازه یا گروه حرکات را تغییر دهید.",
