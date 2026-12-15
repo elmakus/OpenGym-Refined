@@ -726,6 +726,82 @@ describe('a paired workout on recreation', { timeout: 30000 }, () => {
     return { store, state, ui, sheets, start, log, WORK_KEY, REST_KEY }
   }
 
+  it('keeps an owed mirror across a refused plan join and a missed read, then syncs the correction', async () => {
+    const { materialize } = await import('../lib/exercise-groups.ts')
+    const lat = { id: '2330', prog: 'adp' }
+    const range = { sets: 3, repsMin: 10, reps: 15 }
+    const single = { id: 'solo', name: 'Solo', ex: [{ ...lat, ...range }] }
+    const triple = { id: 'group', name: 'Triple', ex: [{ id: '0017', ...range, prog: 'adp', members: [{ id: '0652' }, lat] }] }
+    const left = { ...clone(DEF), _ts: 3000, routines: [single], workouts: [workout('L', '2026-09-15')] }
+    const stages = { [JSON.stringify([materialize(left, triple).ex[0].group.context, 2])]: { earned: true, _ts: 1800 } }
+    const right = { ...SERVER_STATE, _ts: 2000, _rev: 7, _wid: 'remote', routines: [triple], workouts: [workout('R', '2026-09-14')], groupStages: stages }
+    pairedPhone({ mirror: left, synced: false })
+    localStorage.setItem('gym_state_wid', 'older')
+    localStorage.removeItem('gym_sync')
+    localStorage.setItem('gym_dirty', '1')
+    srv = serverWith(right)
+    const p = await phone()
+    const sync = () => p.store.getState().sync
+    const requests = () => serverCalls().filter(c => c.url === BASE + '/api/data').map(c => c.method)
+    const retained = () => {
+      expect(sync()).toMatchObject({ status: 'error', lastSynced: 0, pending: true, lastError: {
+        code: 'plan', issue: { kind: 'reserved', id: '2330', range: [10, 15] },
+      } })
+      expect(localStorage.getItem('gym_sync')).toBeNull()
+      expect(localStorage.getItem('gym_dirty')).toBe('1')
+      expect(srv.doc).toEqual(right)
+      for (const s of [p.state(), primary(), mirror()]) {
+        expect(s.routines).toEqual([single])
+        expect(ids(s.workouts)).toEqual(['L'])
+      }
+    }
+    retained()
+    const { conflictMessage } = await import('../lib/exercise-groups.ts')
+    const { _setLangState } = await import('../lib/i18n-core.ts')
+    const issue = sync().lastError.issue
+    expect(conflictMessage(issue)).toMatch(/^Solo · .*pull.?down.* at 10–15 conflicts with Triple\./i)
+    try {
+      _setLangState('pl', (await import('../locales/pl.js')).default, null, { 2330: 'Ściąganie drążka' }, false)
+      expect(conflictMessage(issue)).toMatch(/^Solo · Ćwiczenie Ściąganie drążka w zakresie 10–15 koliduje z planem Triple\./i)
+    } finally { _setLangState('en', {}) }
+
+    const responses = []
+    h.server = (path, method, init) => {
+      if (path === '/api/data' && method === 'GET' && !responses.length) {
+        responses.push('offline')
+        throw new TypeError('offline')
+      }
+      const reply = srv.handle(path, method, init)
+      if (path === '/api/data') responses.push(reply.status)
+      return reply
+    }
+    await p.store.getState().syncNow()
+    expect(sync().offline).toBe(true)
+    p.store.getState().update(s => { s.restSec++ })
+    await sleep(3500)
+    expect(requests()).toEqual(['GET', 'GET', 'PUT'])
+    expect(responses).toEqual(['offline', 409])
+    expect(srv.puts[0]).toMatchObject({ baseRev: 0, state: { routines: [single] } })
+    retained()
+    p.store.getState().update(s => { Object.assign(s.routines[0].ex[0], { repsMin: 8, reps: 12 }) })
+    await p.store.getState().syncNow()
+    await sleep(2000)
+    expect(requests().slice(3)).toEqual(['GET', 'PUT'])
+    expect(responses.slice(2)).toEqual([200, 200])
+    expect(srv.puts[1]).toMatchObject({ baseRev: 7, baseWid: 'remote' })
+    expect(sync()).toMatchObject({ status: 'ok', pending: false })
+    expect(localStorage.getItem('gym_dirty')).toBeNull()
+    expect(JSON.parse(localStorage.getItem('gym_sync')).rev).toBe(8)
+    expect(srv.doc).not.toHaveProperty('active')
+    for (const s of [p.state(), primary(), mirror(), srv.doc]) {
+      expect(ids(s.routines).sort()).toEqual(['group', 'solo'])
+      expect(s.routines.find(r => r.id === 'solo').ex[0]).toMatchObject({ id: '2330', repsMin: 8, reps: 12 })
+      expect(materialize(s, s.routines.find(r => r.id === 'group')).ex[0].id).toBe('0652')
+      expect(ids(s.workouts).sort()).toEqual(['L', 'R'])
+      expect(s.groupStages).toEqual(stages)
+    }
+  })
+
   async function qualifyingWorkout() {
     const p = await phone()
     setNav = (await import('../lib/nav.js')).setNav

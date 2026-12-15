@@ -309,15 +309,24 @@ describe('two valid plans that reserve the same exercise and range', () => {
     else {
       h.api = async () => { throw new TypeError('offline') }
       await A.getState().syncNow()
+      expect(A.getState().sync.offline).toBe(true)
       h.api = srv.handler
     }
     A.getState().update(s => { s.restSec++ })
+    const attempts = srv.log.length
+    await A.getState().pushState()
+    expect(srv.log.slice(attempts).map(x => x.method)).toEqual(['PUT'])
+    expect(srv.puts()[0]).toMatchObject({ baseRev: 0, state: { routines: [other] } })
+    expect(localStorage.getItem('gym_sync')).toBeNull()
+    expect(srv.doc._rev).toBe(2)
+    refused(A)
     await A.getState().syncNow()
     expect(srv.doc.routines).toEqual([group])
     expect(saved().routines).toEqual([other])
     refused(A)
     A.getState().update(correct)
     await A.getState().syncNow()
+    expect(srv.log.slice(-2).map(x => x.method)).toEqual(['GET', 'PUT'])
     expect(srv.puts().at(-1)).toMatchObject({ baseRev: 2, baseWid: 'remote' })
     expect(srv.doc.routines).toHaveLength(2)
     expect(A.getState().sync.status).toBe('ok')
@@ -350,8 +359,9 @@ describe('two valid plans that reserve the same exercise and range', () => {
     expect(A.getState().sync.status).toBe('ok')
   })
 
-  it.each([false, true])('leaves a competing write unconsumed until the edit resolves it, storage event %s', async event => {
+  it.each(['update', 'storage', 'pull'])('leaves a competing write unconsumed until the edit resolves it on %s', async event => {
     const srv = seed()
+    if (event === 'pull') localStorage.setItem('gym_dirty', '1')
     const listeners = vi.spyOn(window, 'addEventListener')
     const A = await openTab()
     const storage = listeners.mock.calls.filter(([key]) => key === 'storage')
@@ -359,15 +369,25 @@ describe('two valid plans that reserve the same exercise and range', () => {
     const before = A.getState().S
     savedCopy(srv.doc, 2)
     localStorage.setItem('gym_state_wid', 'remote-tab')
-    if (event) for (const [, fn] of storage) fn(new StorageEvent('storage', { key: 'gym_state_wid', newValue: 'remote-tab' }))
-    else expect(A.getState().update(s => { s.restSec = 123 })).toBe(false)
+    const base = localStorage.getItem('gym_sync')
+    if (event === 'pull') {
+      // The network merge is valid. Only the final join with the saved tab adds the conflict.
+      srv.otherDevice(s => { s.routines = []; s.workouts.push(w('new')) }, 300)
+      await A.getState().pullState()
+      expect(srv.log.map(x => x.method)).toEqual(['GET'])
+    } else if (event === 'storage') {
+      for (const [, fn] of storage) fn(new StorageEvent('storage', { key: 'gym_state_wid', newValue: 'remote-tab' }))
+    } else expect(A.getState().update(s => { s.restSec = 123 })).toBe(false)
     refused(A)
+    expect(localStorage.getItem('gym_sync')).toBe(base)
+    expect(localStorage.getItem('gym_state_wid')).toBe('remote-tab')
     expect(saved().routines).toEqual([group])
     expect(A.getState().S).toBe(before)
     expect(A.getState().update(correct)).toBe(true)
     expect(saved().routines.map(r => r.name).sort()).toEqual(['Standalone', 'Triple'])
     await A.getState().syncNow()
     expect(srv.doc.routines).toHaveLength(2)
+    if (event === 'pull') expect(ids(srv.doc).sort()).toEqual(['here', 'new', 'old'])
   })
 
   it('lets the signed-in editor correct the same guest copy while adoption is held', async () => {
