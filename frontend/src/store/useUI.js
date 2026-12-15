@@ -60,7 +60,7 @@ const autoPeek = tm => {
     const next = tm?.nextHold || autoHooks.peek?.()
     if (!next) return null
     const owner = ownHold(next)
-    return validHold(owner, true) ? owner : null
+    return validHold(owner, 'preview') ? owner : null
   } catch { return null }
 }
 // The switch pause between the two sides of one timed set is part of that set, which you already
@@ -102,7 +102,7 @@ const bookRestEnd = (endsAt, totalSec, kind) => {
   const { S } = useStore.getState()
   // The rest before a hold that starts by itself: its end is the count-in, and the alerts after
   // it (go, hold done, the next ones) are booked with it, for a phone that stays locked.
-  const next = autoPeek(useUI.getState().timer)
+  const next = S.active?.massPrompt === 'pending' ? null : autoPeek(useUI.getState().timer)
   const chain = next ? chainCues({ start: 'rest', at: endsAt, name: next.label, plan: next.plan, forecast: autoForecast(next), words: autoWords }) : null
   armRestAlert(endsAt, { title: chain ? chain.title : switching ? t('Switch sides') : restOverTitle(line), countdownTitle: switching ? t('Switch sides') : t('Rest'), totalSec, ...alertPrefs(S, switching ? null : useUI.getState().timer?.rk), ...(chain ? { cues: chain.cues } : {}) })
     .then(ok => {
@@ -265,11 +265,11 @@ const restOwned = tm => {
   return ownsTimer(store, o) && (tm.forSet == null || (e?.id === o.id && e?.sets?.[tm.forSet]?.side === o.side))
 }
 const ownHold = o => o.session ? o : { ...timerOwner(o.idx, o.i), ...o }
-const validHold = (o, auto = false) => {
+const validHold = (o, mode = 'play') => {
   const store = useStore.getState()
   if (!ownerSet(store, o)) return false
   const e = store.S.active.entries[o.idx]
-  return (!auto || autoHoldsFor(store.S, e.target)) && !completion(store.S, e, o.i, undefined, true).error
+  return (mode === 'play' || autoHoldsFor(store.S, e.target)) && !completion(store.S, e, o.i, undefined, mode).error
 }
 // A restored hold that ends before the workout screen is back to bind its handler: the time still
 // goes to its set, and a hold that ran out (or got its Done) ticks the set off. No rest follows:
@@ -708,12 +708,12 @@ export const useUI = create((set, get) => ({
   startCountIn(owner, { from = Date.now() } = {}) {
     if (!owner) return
     owner = ownHold(owner)
-    if (!validHold(owner, true)) return
+    if (!validHold(owner, 'preview')) return
     stopCountInTicking()
     try { autoHooks?.focus?.(owner) } catch { /* the marker just stays */ }
     const endsAt = from + COUNT_IN_SEC * 1000
     // Typing in a sheet, or any sheet on top: held at 3 until it closes (autoResumeWhenFree).
-    if (autoMustWait() && endsAt > Date.now()) {
+    if (useStore.getState().S.active?.massPrompt === 'pending' || (autoMustWait() && endsAt > Date.now())) {
       set({ countIn: { owner, total: COUNT_IN_SEC, left: COUNT_IN_SEC, endsAt, paused: true, waiting: true }, autoSay: '' })
       if (MOBILE) disarmRestAlert()
       return
@@ -739,7 +739,7 @@ export const useUI = create((set, get) => ({
   resumeCountIn() {
     const ci = get().countIn
     if (!ci?.paused) return
-    if (!validHold(ci.owner, true)) return get().stopCountIn()
+    if (!validHold(ci.owner, 'auto')) return get().stopCountIn()
     const endsAt = resumedEnd(ci)
     set({ countIn: { owner: ci.owner, total: ci.total, left: null, endsAt } })
     bookAutoChain('countin', endsAt, ci.owner)
@@ -749,7 +749,7 @@ export const useUI = create((set, get) => ({
   goNow() {
     const ci = get().countIn
     if (!ci) return
-    if (!validHold(ci.owner, true)) return get().stopCountIn()
+    if (!validHold(ci.owner, 'auto')) return get().stopCountIn()
     stopCountInTicking()
     set({ countIn: null, autoSay: t('Go!') })
     try { autoHooks?.startHold?.(ci.owner, Date.now()) } catch { /* the play button still works */ }
@@ -833,7 +833,7 @@ const runCountIn = (set, get) => {
   ciTick = () => {
     const ci = get().countIn
     if (!ci || ci.paused) return
-    if (!validHold(ci.owner, true)) return get().stopCountIn()
+    if (!validHold(ci.owner, 'auto')) return get().stopCountIn()
     const now = Date.now()
     const left = phaseLeft(ci, now)
     if (left === ci.left) return
@@ -873,6 +873,10 @@ try {
     if (ui.countIn && !ownsTimer(st, ui.countIn.owner)) ui.stopCountIn()
     if (ui.timer && (ended || (ui.timer.owner && !ownsTimer(st, ui.timer.owner)))) ui.stopRest()
     if (ui.work && (ended || (ui.work.owner && !ownsTimer(st, ui.work.owner)))) ui.stopWork()
+    // An answer before the rest ends lets Android book the following hold at the original time.
+    const tm = ui.timer
+    if (MOBILE && prev.S.active?.massPrompt === 'pending' && st.S.active?.massPrompt === 'answered' &&
+        tm?.nextHold && !tm.paused && !tm.ready && tm.endsAt > Date.now() && restOwned(tm)) bookRestEnd(tm.endsAt, tm.total, tm.kind)
     if (st.ready && !prev.ready) { restoreRest(); restoreWork() }
   })
 } catch { /* a test's stand-in store */ }

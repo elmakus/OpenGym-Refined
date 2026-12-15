@@ -61,10 +61,10 @@ export function keepHeld(row: SetRow, seconds: number, plan: number) {
   if (!row.done) row.planSec ??= plan
 }
 
-export function completion(S: State, e: Entry, i: number, side?: Side, playing = false): CheckResult {
+export function completion(S: State, e: Entry, i: number, side?: Side, playing?: 'play' | 'auto' | 'preview'): CheckResult {
   const row = e?.sets?.[i]
   const part = side ? row?.sides?.[side] : row
-  if (S.active?.massPrompt === 'pending' || !row || !part || isSideSet(row) !== !!side) return { error: 'order' }
+  if ((S.active?.massPrompt === 'pending' && playing !== 'preview') || !row || !part || isSideSet(row) !== !!side) return { error: 'order' }
   if (part.done) return {}
   const past = S.active?.editingWorkoutId || S.active?.backfill
   if (!past && !mayLog(e, i, side)) return { error: 'order' }

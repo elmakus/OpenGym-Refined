@@ -2187,7 +2187,7 @@ function ActiveWorkout() {
     if (editing) return
     const e = startedAt == null ? commitRow(idx, i)?.e : currentEntry(idx)
     if (!e?.sets[i] || e.sets[i].done || !timedAt(idx)) return
-    const { error } = completion(useStore.getState().S, e, i, undefined, true)
+    const { error } = completion(useStore.getState().S, e, i, undefined, 'play')
     if (error) return warn(error)
     // This tap may be the only one before the hold's countdown beeps (a timed first exercise):
     // get the audio context running while it still counts as a gesture (iOS, #152).

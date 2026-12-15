@@ -114,6 +114,41 @@ it.each([['Save', 26], ['Skip', 29]])('waits for a valid full-body anchor and as
   expect(useUI.getState().sheets).toHaveLength(0)
 })
 
+it.each([['Save', false], ['Skip', true]])('holds the next count-in under the mass question until %s (late wake %s)', async (action, delayed) => {
+  useStore.getState().update(s => {
+    s.autoHolds = true
+    s.active.entries = buildSessionEntries(s, { id: 'r', ex: [
+      { id: '0017', sets: 1, reps: 12, repsMin: 8, prog: 'adp', inc: 1, nextRestSec: 10 },
+      { id: '0334', sets: 1, mode: 'time', sec: 20 },
+    ] })
+    s.active.workoutView = 'cards'
+    s.active.mass = null
+  })
+  await act(async () => root.render(<App />))
+  type(host.querySelector('.setrow .w input'), '30')
+  act(() => host.querySelector('.setrow [role=checkbox]').click())
+  expect(active().massPrompt).toBe('pending')
+  expect(useUI.getState().timer?.total).toBe(10)
+  act(() => {
+    if (!delayed) vi.advanceTimersByTime(16000)
+    else {
+      vi.setSystemTime(Date.now() + 16000)
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+  })
+  expect(dialog().textContent).toMatch(/approximate/i)
+  expect(useUI.getState().work).toBeNull()
+  expect(useUI.getState().countIn).toMatchObject({ waiting: true, left: 3, owner: { idx: 1, i: 0 } })
+  expect(useUI.getState().startWork(20, 'Hold', null, useUI.getState().countIn.owner)).toBe(false)
+  if (action === 'Save') type(dialog().querySelector('input'), '80')
+  click(action)
+  act(() => vi.advanceTimersByTime(2999))
+  expect(useUI.getState().work).toBeNull()
+  act(() => vi.advanceTimersByTime(1))
+  expect(useUI.getState().work).toMatchObject({ total: 20, owner: { idx: 1, i: 0 } })
+  expect(active().entries[1].sets[0].done).toBeFalsy()
+})
+
 it.each(['Save', 'Skip'])('restores the locked question on Home, with no Finish continuation after %s on the last set', async action => {
   window.location.hash = '#/home'
   useStore.getState().update(s => {
