@@ -415,6 +415,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   const doImport = async ev => {
     const f = ev.target.files[0]; if (!f) return
     ev.target.value = ''
+    const owner = useStore.getState().ownerSession()
     let read
     try {
       const { readBackupFile } = await import('../lib/backup-media.js')
@@ -423,7 +424,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
       const { backupImportError } = await import('../lib/backup-media.js')
       toast(backupImportError(e)); return
     }
-    await confirmBackupImport(read)
+    await confirmBackupImport(read, { owner })
   }
   // Whether any custom exercise has a photo or video: the rows about them only show then.
   const hasMedia = referencedFiles(S).length > 0

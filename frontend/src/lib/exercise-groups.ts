@@ -1,7 +1,9 @@
 // A group is one slot. The routine owns its plan; the profile owns achievements.
 // Only the performed member is materialized into a workout.
 import type { Entry, GroupContext, GroupIdentity, Routine, RoutineSlot, State, Workout } from '../types/model.ts'
-import { builtinById, isBodyweightEq, isCardio } from './exercises.ts'
+import { t } from './i18n-core.ts'
+import { exerciseNameText } from './format.ts'
+import { builtinById, exOr, isBodyweightEq, isCardio } from './exercises.ts'
 import { dbLoadFor } from './dumbbells.ts'
 import { policyFor, profileRule } from './progression.ts'
 import { isBw, modeOf, repStep } from './history/modes.ts'
@@ -77,6 +79,16 @@ export function materialize(S: Profile, r: Routine): Routine {
 }
 
 type Issue = { kind: 'invalid' | 'duplicate' | 'reserved' | 'active'; id: string; routine?: string; range?: Bounds }
+
+export function conflictMessage(issue: Issue | { kind: 'stale' }) {
+  if (issue.kind === 'stale') return t('Too late, that one’s gone')
+  if (issue.kind === 'active') return t('Finish the current workout first.')
+  const ex = exOr(issue.id)
+  const name = ex.missing ? issue.id : exerciseNameText(ex)
+  if (issue.kind === 'reserved' && issue.range) return t('{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.', name, ...issue.range, issue.routine)
+  if (issue.kind === 'duplicate') return t('{0} is already in this plan.', name)
+  return t('Choose three different rep exercises with a common range.')
+}
 
 function validate(S: Profile, occurrences?: Entry[], prev?: Profile): Issue | null {
   const seen = new Map<string, { group?: string; routine: string }>()

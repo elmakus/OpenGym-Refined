@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "अवधि दर्ज करें।",
   "Enter a positive rep count.": "रेप की संख्या शून्य से ज़्यादा दर्ज करें।",
   "Enter an available weight.": "उपलब्ध वज़न दर्ज करें।",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "प्लान या हासिल किए गए चरण अलग हैं। बदलने पर सिर्फ़ बैकअप इस्तेमाल होगा। मिलाने पर बैकअप को प्राथमिकता देते हुए संगत प्लान और चरण जोड़े जाएँगे।",
+  "Couldn’t verify the profile. Try importing the backup again.": "प्रोफ़ाइल की पुष्टि नहीं हो सकी। बैकअप को फिर से इंपोर्ट करें।",
   "Body weight unavailable": "शरीर का वज़न उपलब्ध नहीं है",
   "Unsupported or zero resistance": "प्रतिरोध असमर्थित या शून्य है",
   "No complete work set": "कोई वर्क सेट पूरा नहीं हुआ",

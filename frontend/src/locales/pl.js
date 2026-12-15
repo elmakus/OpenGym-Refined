@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "Wpisz czas trwania.",
   "Enter a positive rep count.": "Wpisz liczbę powtórzeń większą od zera.",
   "Enter an available weight.": "Wpisz dostępny ciężar.",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "Plany lub osiągnięte etapy różnią się. Zastąpienie zachowa tylko dane z kopii. Scalenie doda zgodne plany i etapy, dając pierwszeństwo kopii.",
+  "Couldn’t verify the profile. Try importing the backup again.": "Nie udało się zweryfikować profilu. Spróbuj ponownie zaimportować kopię zapasową.",
   "Body weight unavailable": "Brak danych o masie ciała",
   "Unsupported or zero resistance": "Nieobsługiwany lub zerowy opór",
   "No complete work set": "Brak pełnej serii roboczej",

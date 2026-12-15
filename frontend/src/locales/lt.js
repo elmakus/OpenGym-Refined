@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "Įvesk trukmę.",
   "Enter a positive rep count.": "Įvesk už nulį didesnį pakartojimų skaičių.",
   "Enter an available weight.": "Įvesk turimą svorį.",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "Planai arba pasiekti etapai skiriasi. Pakeitus bus naudojama tik atsarginė kopija. Sujungus bus pridėti suderinami planai ir etapai, pirmenybę teikiant atsarginei kopijai.",
+  "Couldn’t verify the profile. Try importing the backup again.": "Nepavyko patikrinti profilio. Bandykite dar kartą importuoti atsarginę kopiją.",
   "Body weight unavailable": "Nėra kūno svorio duomenų",
   "Unsupported or zero resistance": "Pasipriešinimas nepalaikomas arba lygus nuliui",
   "No complete work set": "Nėra užbaigtų darbinių serijų",

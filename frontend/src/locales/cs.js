@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "Zadej dobu trvání.",
   "Enter a positive rep count.": "Zadej počet opakování větší než nula.",
   "Enter an available weight.": "Zadej dostupnou hmotnost.",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "Plány nebo dosažené fáze se liší. Nahrazení použije pouze zálohu. Sloučení přidá kompatibilní plány a fáze a dá přednost záloze.",
+  "Couldn’t verify the profile. Try importing the backup again.": "Profil se nepodařilo ověřit. Zkuste zálohu znovu importovat.",
   "Body weight unavailable": "Chybí tělesná hmotnost",
   "Unsupported or zero resistance": "Nepodporovaný nebo nulový odpor",
   "No complete work set": "Žádná dokončená pracovní série",

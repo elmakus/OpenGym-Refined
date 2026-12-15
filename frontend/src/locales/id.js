@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "Masukkan durasi.",
   "Enter a positive rep count.": "Masukkan jumlah repetisi lebih dari nol.",
   "Enter an available weight.": "Masukkan beban yang tersedia.",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "Rencana atau tahap yang dicapai berbeda. Ganti hanya memakai cadangan. Gabungkan menambahkan rencana dan tahap yang kompatibel dengan mengutamakan cadangan.",
+  "Couldn’t verify the profile. Try importing the backup again.": "Profil tidak dapat diverifikasi. Coba impor cadangan lagi.",
   "Body weight unavailable": "Berat badan tidak tersedia",
   "Unsupported or zero resistance": "Resistansi tidak didukung atau nol",
   "No complete work set": "Tidak ada set kerja yang selesai",

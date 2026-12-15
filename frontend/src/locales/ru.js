@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "Введите длительность.",
   "Enter a positive rep count.": "Введите число повторений больше нуля.",
   "Enter an available weight.": "Введите доступный вес.",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "Планы или достигнутые этапы различаются. При замене используются только данные из копии. Объединение добавляет совместимые планы и этапы, отдавая приоритет копии.",
+  "Couldn’t verify the profile. Try importing the backup again.": "Не удалось проверить профиль. Попробуйте импортировать резервную копию ещё раз.",
   "Body weight unavailable": "Нет данных о массе тела",
   "Unsupported or zero resistance": "Сопротивление не поддерживается или равно нулю",
   "No complete work set": "Нет завершённых рабочих подходов",

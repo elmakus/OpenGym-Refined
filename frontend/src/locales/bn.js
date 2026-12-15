@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "সময়কাল লিখুন।",
   "Enter a positive rep count.": "শূন্যের বেশি রেপ সংখ্যা লিখুন।",
   "Enter an available weight.": "যে ওজনটি পাওয়া যায় তা লিখুন।",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "পরিকল্পনা বা অর্জিত ধাপ ভিন্ন। প্রতিস্থাপন করলে শুধু ব্যাকআপ ব্যবহৃত হবে। একত্র করলে ব্যাকআপকে অগ্রাধিকার দিয়ে সামঞ্জস্যপূর্ণ পরিকল্পনা ও ধাপ যোগ হবে।",
+  "Couldn’t verify the profile. Try importing the backup again.": "প্রোফাইল যাচাই করা যায়নি। ব্যাকআপটি আবার আমদানি করার চেষ্টা করুন।",
   "Body weight unavailable": "শরীরের ওজন পাওয়া যায়নি",
   "Unsupported or zero resistance": "প্রতিরোধ অসমর্থিত বা শূন্য",
   "No complete work set": "কোনো ওয়ার্ক সেট সম্পূর্ণ হয়নি",

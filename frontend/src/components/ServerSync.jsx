@@ -3,6 +3,7 @@
 // disconnect asks when the server has not got everything yet. The store decides the state
 // (useStore.js, `sync` — see statusOf there); this file only words it and offers what to do.
 import { useEffect, useState } from 'react'
+import { conflictMessage } from '../lib/exercise-groups.ts'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t, tn } from '../lib/i18n.js'
@@ -83,6 +84,10 @@ export function connectionView(sync, { mobile = MOBILE, online = isOnline(), off
         banner: sync.pending ? t('Offline. Your changes are saved on this device and sync when you’re back online.') : t('Offline. Showing the last copy synced with the server.'),
       }
     case 'error':
+      if (err.issue) {
+        const line = conflictMessage(err.issue)
+        return { tone: 'bad', icon: 'warning', action: 'retry', line, banner: line }
+      }
       // Cloudflare Access in front of the server said no (#1529): its token, not the server.
       if (err.code === 'cf-access') return { tone: 'bad', icon: 'lock', action: 'retry', line: t('Cloudflare Access refused the request'), banner: mobile ? t('Cloudflare Access in front of your server refused this phone. Check the service token under Cloudflare Access. Your changes are kept here.') : t('Cloudflare Access in front of your server refused this browser. Reload the page to sign in again. Your changes are kept here.') }
       return err.code === 'bad-response'

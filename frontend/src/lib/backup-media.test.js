@@ -60,6 +60,8 @@ describe('import', () => {
     expect(read.state.customEx[0].url).toBe('https://youtu.be/x')
     expect(read.files.map(f => f.hash)).toEqual([main.hash])   // only what the state refers to
     const media = createMediaStore(memoryBackend())
+    await storeBackupMedia(read.files, { media, current: () => false })
+    expect(await media.has(read.files[0].hash)).toBe(false)
     expect(await storeBackupMedia(read.files, { media })).toEqual({ stored: 1, skipped: 0 })
     expect(await media.get(main.hash)).toMatchObject({ mime: 'image/jpeg', pending: true })
   })

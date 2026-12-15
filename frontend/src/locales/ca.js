@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "Introdueix una durada.",
   "Enter a positive rep count.": "Introdueix un nombre de repeticions superior a zero.",
   "Enter an available weight.": "Introdueix un pes disponible.",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "Els plans o les etapes assolides són diferents. Substituir fa servir només la còpia. Combinar hi afegeix plans i etapes compatibles i dona prioritat a la còpia.",
+  "Couldn’t verify the profile. Try importing the backup again.": "No s’ha pogut verificar el perfil. Torna a importar la còpia de seguretat.",
   "Body weight unavailable": "Pes corporal no disponible",
   "Unsupported or zero resistance": "Resistència no admesa o nul·la",
   "No complete work set": "Cap sèrie de treball completa",

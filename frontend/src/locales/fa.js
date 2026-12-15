@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "مدت را وارد کنید.",
   "Enter a positive rep count.": "تعداد تکرار بیشتر از صفر وارد کنید.",
   "Enter an available weight.": "وزنه‌ای موجود وارد کنید.",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "برنامه‌ها یا مراحل کسب‌شده متفاوت‌اند. جایگزینی فقط از نسخهٔ پشتیبان استفاده می‌کند. ادغام برنامه‌ها و مراحل سازگار را با اولویت نسخهٔ پشتیبان اضافه می‌کند.",
+  "Couldn’t verify the profile. Try importing the backup again.": "تأیید نمایه ممکن نشد. دوباره نسخهٔ پشتیبان را وارد کنید.",
   "Body weight unavailable": "وزن بدن در دسترس نیست",
   "Unsupported or zero resistance": "مقاومت پشتیبانی نمی‌شود یا صفر است",
   "No complete work set": "هیچ ست اصلی کامل نیست",

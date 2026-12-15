@@ -42,7 +42,7 @@ const profile = fc.record({
   unit: fc.constantFrom('kg', 'lb'),
   restSec: fc.integer({ min: 15, max: 600 }),
   workouts: fc.array(workout, { maxLength: 12 }),
-  routines: fc.array(fc.record({ name: text, ex: fc.array(fc.record({ id: exId, sets: fc.integer({ min: 1, max: 8 }), reps: fc.integer({ min: 1, max: 30 }) }), { minLength: 1, maxLength: 6 }) }), { maxLength: 5 }),
+  routines: fc.array(fc.record({ name: text, ex: fc.uniqueArray(fc.record({ id: exId, sets: fc.integer({ min: 1, max: 8 }), reps: fc.integer({ min: 1, max: 30 }) }), { selector: e => e.id, minLength: 1, maxLength: 6 }) }), { maxLength: 5 }),
   bodyweight: fc.uniqueArray(fc.record({ d: day, w: fc.integer({ min: 300, max: 2000 }).map(x => x / 10) }), { selector: b => b.d, maxLength: 20 }),
   favEx: fc.uniqueArray(exId, { maxLength: 3 }),
 }).map(p => Object.assign(clone(DEF), {
@@ -65,7 +65,7 @@ afterEach(() => { localStorage.clear(); useStore.setState({ S: clone(DEF), user:
 
 const restore = async file => {
   const { state } = await readBackupFile(file)
-  useStore.getState().importBackup(state)
+  await useStore.getState().importBackup(state)
   return useStore.getState().S
 }
 const saved = () => JSON.parse(localStorage.getItem('gym_state_v1'))
@@ -87,6 +87,15 @@ describe('a backup brings back everything it was made from', () => {
       const { blob } = await exportBackupZip(P, { media: memoryMedia(), now: new Date(1.79e12) })
       const S = await restore(new File([blob], 'opengym-backup.zip'))
       expect(view(S)).toEqual(view(P))
+    }), RUNS)
+  })
+
+  it('refuses a repeated exercise in a routine without changing the other device', async () => {
+    await fc.assert(fc.asyncProperty(profile, exId, async (P, id) => {
+      P.routines.push({ id: 'dup', name: 'Duplicate', ex: [{ id }, { id }] })
+      const before = useStore.getState().S
+      await expect(restore(new File([JSON.stringify(P)], 'dup.json'))).rejects.toMatchObject({ issue: { kind: 'duplicate', id } })
+      expect(useStore.getState().S).toBe(before)
     }), RUNS)
   })
 

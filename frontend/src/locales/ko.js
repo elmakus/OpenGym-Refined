@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "시간을 입력하세요.",
   "Enter a positive rep count.": "반복 횟수를 1 이상 입력하세요.",
   "Enter an available weight.": "사용 가능한 무게를 입력하세요.",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "계획이나 달성한 단계가 다릅니다. 교체하면 백업만 사용합니다. 병합하면 백업을 우선으로 호환되는 계획과 단계를 추가합니다.",
+  "Couldn’t verify the profile. Try importing the backup again.": "프로필을 확인할 수 없어요. 백업을 다시 가져와 주세요.",
   "Body weight unavailable": "체중 정보 없음",
   "Unsupported or zero resistance": "지원하지 않는 저항 또는 저항이 0임",
   "No complete work set": "완료한 본 세트 없음",

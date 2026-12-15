@@ -11,6 +11,8 @@ export default {
   "Enter a duration.": "請輸入持續時間。",
   "Enter a positive rep count.": "請輸入大於零的次數。",
   "Enter an available weight.": "請輸入可用的重量。",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "計畫或已達成的階段不同。取代時只使用備份。合併時會優先採用備份，並加入相容的計畫和階段。",
+  "Couldn’t verify the profile. Try importing the backup again.": "無法驗證個人檔案。請重新匯入備份。",
   "Body weight unavailable": "沒有體重資料",
   "Unsupported or zero resistance": "阻力不支援或為零",
   "No complete work set": "沒有完成的正式組",

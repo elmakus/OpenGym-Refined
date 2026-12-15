@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "יש להזין משך זמן.",
   "Enter a positive rep count.": "יש להזין מספר חזרות גדול מאפס.",
   "Enter an available weight.": "יש להזין משקל זמין.",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "התוכניות או השלבים שהושגו שונים. החלפה משתמשת בגיבוי בלבד. מיזוג מוסיף תוכניות ושלבים תואמים ונותן עדיפות לגיבוי.",
+  "Couldn’t verify the profile. Try importing the backup again.": "לא ניתן לאמת את הפרופיל. יש לנסות לייבא שוב את הגיבוי.",
   "Body weight unavailable": "משקל הגוף אינו זמין",
   "Unsupported or zero resistance": "ההתנגדות אינה נתמכת או שווה לאפס",
   "No complete work set": "אין סט עבודה שלם",

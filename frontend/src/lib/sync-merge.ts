@@ -1052,8 +1052,15 @@ export function keepReset<T extends SyncDoc | null | undefined>(cur: SyncDoc | n
 // stamps its settings, plan days and plans as changed at `now`, and keeps the record of removals.
 
 /** Stamps `next`, a restored backup, as described above. Mutates and returns `next`. */
-export function stampRestore<T extends SyncDoc | null | undefined>(next: T, others: (SyncDoc | null | undefined)[] = [], now: number = Date.now()): T {
+export function stampRestore<T extends SyncDoc | null | undefined>(next: T, others: (SyncDoc | null | undefined)[] = [], now: number = Date.now(), backup: SyncDoc | null | undefined = next): T {
   if (!next || typeof next !== 'object') return next
+  // A deliberate add-back must outlive the stamped clear it replaces on the next ordinary merge.
+  for (const [key, stage] of Object.entries(next.groupStages || {})) {
+    if (stage?.earned && backup?.groupStages?.[key]?.earned && others.some(o => {
+      const old = o?.groupStages?.[key]
+      return old && !old.earned
+    })) stage._ts = now
+  }
   let del = mergeDeletions(next.deleted, null)
   for (const o of others) del = mergeDeletions(del, o?.deleted)
   del = del || {}

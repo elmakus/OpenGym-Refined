@@ -12,6 +12,8 @@ export const PT_BR_OVERRIDES = {
   "Enter a duration.": "Informe a duração.",
   "Enter a positive rep count.": "Informe um número de repetições maior que zero.",
   "Enter an available weight.": "Informe um peso disponível.",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "Os planos ou as etapas alcançadas são diferentes. Substituir usa só o backup. Mesclar adiciona planos e etapas compatíveis e dá prioridade ao backup.",
+  "Couldn’t verify the profile. Try importing the backup again.": "Não foi possível verificar o perfil. Tente importar o backup novamente.",
   "Body weight unavailable": "Peso corporal indisponível",
   "Unsupported or zero resistance": "Resistência incompatível ou nula",
   "No complete work set": "Nenhuma série de trabalho completa",

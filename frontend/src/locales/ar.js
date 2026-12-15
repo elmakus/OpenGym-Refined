@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "أدخل المدة.",
   "Enter a positive rep count.": "أدخل عدد تكرارات أكبر من صفر.",
   "Enter an available weight.": "أدخل وزنًا متاحًا.",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "تختلف الخطط أو المراحل المكتسبة. يستخدم الاستبدال النسخة الاحتياطية وحدها. يضيف الدمج الخطط والمراحل المتوافقة مع إعطاء الأولوية للنسخة الاحتياطية.",
+  "Couldn’t verify the profile. Try importing the backup again.": "تعذّر التحقق من الملف الشخصي. حاول استيراد النسخة الاحتياطية مجددًا.",
   "Body weight unavailable": "وزن الجسم غير متوفر",
   "Unsupported or zero resistance": "المقاومة غير مدعومة أو تساوي صفرًا",
   "No complete work set": "لا توجد مجموعة عمل مكتملة",

@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "请输入时长。",
   "Enter a positive rep count.": "请输入大于零的次数。",
   "Enter an available weight.": "请输入可用的重量。",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "计划或已达成的阶段不同。替换时只使用备份。合并时会优先使用备份，并添加兼容的计划和阶段。",
+  "Couldn’t verify the profile. Try importing the backup again.": "无法验证个人资料。请重新导入备份。",
   "Body weight unavailable": "没有体重数据",
   "Unsupported or zero resistance": "阻力不受支持或为零",
   "No complete work set": "没有完成的正式组",

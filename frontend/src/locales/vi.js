@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "Nhập thời lượng.",
   "Enter a positive rep count.": "Nhập số lần lặp lớn hơn 0.",
   "Enter an available weight.": "Nhập mức tạ có sẵn.",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "Kế hoạch hoặc giai đoạn đã đạt được khác nhau. Thay thế chỉ dùng bản sao lưu. Hợp nhất sẽ thêm các kế hoạch và giai đoạn tương thích, ưu tiên bản sao lưu.",
+  "Couldn’t verify the profile. Try importing the backup again.": "Không thể xác minh hồ sơ. Hãy thử nhập lại bản sao lưu.",
   "Body weight unavailable": "Không có dữ liệu cân nặng",
   "Unsupported or zero resistance": "Kháng lực không được hỗ trợ hoặc bằng 0",
   "No complete work set": "Không có hiệp chính nào hoàn tất",

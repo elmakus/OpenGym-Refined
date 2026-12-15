@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "Ange en tid.",
   "Enter a positive rep count.": "Ange fler än noll repetitioner.",
   "Enter an available weight.": "Ange en tillgänglig vikt.",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "Planerna eller de uppnådda stegen skiljer sig åt. Ersätt använder bara säkerhetskopian. Slå ihop lägger till kompatibla planer och steg och prioriterar säkerhetskopian.",
+  "Couldn’t verify the profile. Try importing the backup again.": "Det gick inte att verifiera profilen. Försök importera säkerhetskopian igen.",
   "Body weight unavailable": "Kroppsvikt saknas",
   "Unsupported or zero resistance": "Motståndet stöds inte eller är noll",
   "No complete work set": "Inget slutfört arbetsset",

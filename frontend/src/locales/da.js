@@ -13,6 +13,8 @@ export default {
   "Enter a duration.": "Angiv en varighed.",
   "Enter a positive rep count.": "Angiv et antal gentagelser over nul.",
   "Enter an available weight.": "Angiv en tilgængelig vægt.",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "Planer eller opnåede trin er forskellige. Erstat bruger kun sikkerhedskopien. Flet tilføjer kompatible planer og trin og prioriterer sikkerhedskopien.",
+  "Couldn’t verify the profile. Try importing the backup again.": "Profilen kunne ikke bekræftes. Prøv at importere sikkerhedskopien igen.",
   "Body weight unavailable": "Kropsvægt ikke tilgængelig",
   "Unsupported or zero resistance": "Ikke-understøttet modstand eller ingen modstand",
   "No complete work set": "Ingen fuldførte arbejdssæt",

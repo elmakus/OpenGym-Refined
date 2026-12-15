@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "Anna kesto.",
   "Enter a positive rep count.": "Anna nollaa suurempi toistomäärä.",
   "Enter an available weight.": "Anna käytettävissä oleva paino.",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "Suunnitelmat tai saavutetut tasot eroavat. Korvaaminen käyttää vain varmuuskopiota. Yhdistäminen lisää yhteensopivat suunnitelmat ja tasot ja asettaa varmuuskopion etusijalle.",
+  "Couldn’t verify the profile. Try importing the backup again.": "Profiilin tarkistus epäonnistui. Yritä tuoda varmuuskopio uudelleen.",
   "Body weight unavailable": "Kehonpaino puuttuu",
   "Unsupported or zero resistance": "Vastusta ei tueta tai se on nolla",
   "No complete work set": "Ei valmiita työsarjoja",

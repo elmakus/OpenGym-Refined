@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "ระบุระยะเวลา",
   "Enter a positive rep count.": "ระบุจำนวนครั้งที่มากกว่าศูนย์",
   "Enter an available weight.": "ระบุน้ำหนักที่มีให้ใช้",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "แผนหรือขั้นที่ทำได้แตกต่างกัน การแทนที่จะใช้เฉพาะข้อมูลสำรอง การรวมจะเพิ่มแผนและขั้นที่เข้ากันได้ โดยให้ความสำคัญกับข้อมูลสำรองก่อน",
+  "Couldn’t verify the profile. Try importing the backup again.": "ตรวจสอบโปรไฟล์ไม่ได้ ลองนำเข้าข้อมูลสำรองอีกครั้ง",
   "Body weight unavailable": "ไม่มีข้อมูลน้ำหนักตัว",
   "Unsupported or zero resistance": "แรงต้านที่ไม่รองรับหรือเป็นศูนย์",
   "No complete work set": "ไม่มีเซ็ตหลักที่ทำครบ",

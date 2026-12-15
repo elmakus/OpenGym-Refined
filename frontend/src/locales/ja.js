@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "時間を入力してください。",
   "Enter a positive rep count.": "回数は1以上で入力してください。",
   "Enter an available weight.": "使用できる重量を入力してください。",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "プランまたは到達した段階が異なります。置き換えるとバックアップのみを使用します。統合するとバックアップを優先して、互換性のあるプランと段階を追加します。",
+  "Couldn’t verify the profile. Try importing the backup again.": "プロフィールを確認できませんでした。バックアップをもう一度インポートしてください。",
   "Body weight unavailable": "体重データなし",
   "Unsupported or zero resistance": "抵抗が未対応またはゼロ",
   "No complete work set": "完了したメインセットなし",

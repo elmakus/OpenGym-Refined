@@ -4,7 +4,7 @@ import { finishCompare } from './finish-compare.js'
 import { buildSessionEntries } from './session-start.js'
 import { buildCompletedWorkout } from './finish-workout.ts'
 import { leftoversOf } from './leftovers.js'
-import { localExtras, mergeStates, resetIdsOf, stampReplace, highestStamp } from './sync-merge.ts'
+import { localExtras, mergeStates, resetIdsOf, stampRestore, stampReplace, highestStamp } from './sync-merge.ts'
 
 const lat = { id: '2330', prog: 'adp' }
 const bw = { id: '0652', bodyweight: true }
@@ -263,4 +263,38 @@ it('rejects a saved projection and does not use a stale override to bypass the r
   s.routines.pop()
   s.routines.push({ ...routine('three', [{ id: '2330', repsMin: 10, reps: 15, bounds: [6, 9] }]), live: true })
   expect(planIssue(s)).toMatchObject({ kind: 'reserved', range: [10, 15] })
+})
+
+it('only deliberate restore can bring an older achievement back over a known clear', () => {
+  const S = state()
+  awardGroups(S, logged(S), 10)
+  const [key] = Object.keys(S.groupStages)
+  const cleared = stampReplace(state(), [S], 20)
+  for (const ordinary of [mergeStates(S, cleared), mergeStates(cleared, S)]) {
+    expect(ordinary.groupStages[key]).toEqual({ _ts: 20 })
+    expect(first(ordinary).group.stage).toBe(1)
+  }
+  const paired = { groupStages: { other: { _ts: 4, earned: true } } }
+  for (const others of [[cleared], [paired, cleared], [cleared, paired]]) {
+    const current = mergeStates(...others)
+    const restored = stampRestore(mergeStates(S, current, { prefer: 'a' }), [...others, S], 30)
+    expect(restored.groupStages[key]).toEqual({ earned: true, _ts: 30 })
+    expect(restored.groupStages.other).toEqual(current.groupStages.other)
+    const reset = { ...state(), resetAt: 40, resetIds: resetIdsOf(restored) }
+    for (const m of [mergeStates(restored, cleared), mergeStates(cleared, restored)]) {
+      expect(first(m).group.stage).toBe(2)
+      expect(first(mergeStates(reset, m)).group.stage).toBe(1)
+      expect(first(mergeStates(m, reset)).group.stage).toBe(1)
+    }
+  }
+  expect(S.groupStages[key]._ts).toBe(10)
+})
+
+it('a restore stamps only what the backup deliberately puts back', () => {
+  const backup = { groupStages: { add: { _ts: 12, earned: true } } }
+  const cleared = { groupStages: { add: { _ts: 10 }, keep: { _ts: 30 } } }
+  const server = { groupStages: { keep: { _ts: 15, earned: true } } }
+  const result = mergeStates(backup, server, { prefer: 'a' })
+  stampRestore(result, [cleared, server, backup], 40, backup)
+  expect(result.groupStages).toEqual({ add: { _ts: 40, earned: true }, keep: { _ts: 15, earned: true } })
 })

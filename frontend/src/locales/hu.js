@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "Adj meg egy időtartamot.",
   "Enter a positive rep count.": "Adj meg nullánál nagyobb ismétlésszámot.",
   "Enter an available weight.": "Adj meg egy elérhető súlyt.",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "A tervek vagy az elért szintek eltérnek. A csere csak a mentést használja. Az egyesítés hozzáadja a kompatibilis terveket és szinteket, a mentésnek adva elsőbbséget.",
+  "Couldn’t verify the profile. Try importing the backup again.": "Nem sikerült ellenőrizni a profilt. Próbáld újra importálni a biztonsági mentést.",
   "Body weight unavailable": "Hiányzik a testsúly",
   "Unsupported or zero resistance": "Nem támogatott vagy nulla ellenállás",
   "No complete work set": "Nincs teljes munkasorozat",

@@ -1,7 +1,6 @@
 import { create } from 'zustand'
-import { activeIssue, planIssue } from '../lib/exercise-groups.ts'
-import { exOr } from '../lib/exercises.ts'
-import { uid, exerciseNameText } from '../lib/format.ts'
+import { activeIssue, conflictMessage, planIssue } from '../lib/exercise-groups.ts'
+import { uid } from '../lib/format.ts'
 import { beep, chime, vibrate, alertBuzz } from '../lib/sound.js'
 import { recordCompletion } from '../lib/supersetFlow.js'
 import { completion, keepHeld, toggleLogged } from '../lib/live-logging.ts'
@@ -22,13 +21,7 @@ import { restNextLine, restOverTitle } from '../lib/rest-next.js'
 // Only manual plan edits go through this guard. Validate the resulting draft
 // before stamps, persistence or a success message, including callbacks after sync.
 export function reportConflict(issue) {
-  const name = issue.id && exerciseNameText(exOr(issue.id))
-  const message = issue.kind === 'reserved' ? t('{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.', name, ...issue.range, issue.routine)
-    : issue.kind === 'duplicate' ? t('{0} is already in this plan.', name)
-    : issue.kind === 'active' ? t('Finish the current workout first.')
-    : issue.kind === 'stale' ? t('Too late, that one’s gone')
-    : t('Choose three different rep exercises with a common range.')
-  useUI.getState().toast(message)
+  useUI.getState().toast(conflictMessage(issue))
   return false
 }
 

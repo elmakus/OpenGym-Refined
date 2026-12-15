@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "Bir süre gir.",
   "Enter a positive rep count.": "Sıfırdan büyük bir tekrar sayısı gir.",
   "Enter an available weight.": "Mevcut bir ağırlık gir.",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "Planlar veya ulaşılan aşamalar farklı. Değiştirme yalnızca yedeği kullanır. Birleştirme, yedeğe öncelik vererek uyumlu planları ve aşamaları ekler.",
+  "Couldn’t verify the profile. Try importing the backup again.": "Profil doğrulanamadı. Yedeği tekrar içe aktarmayı dene.",
   "Body weight unavailable": "Vücut ağırlığı bilinmiyor",
   "Unsupported or zero resistance": "Direnç desteklenmiyor veya sıfır",
   "No complete work set": "Tamamlanmış çalışma seti yok",

@@ -12,6 +12,8 @@ export default {
   "Enter a duration.": "Gib eine Dauer ein.",
   "Enter a positive rep count.": "Gib eine Wiederholungszahl über null ein.",
   "Enter an available weight.": "Gib ein verfügbares Gewicht ein.",
+  "Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.": "Pläne oder erreichte Stufen unterscheiden sich. Beim Ersetzen wird nur das Backup verwendet. Beim Zusammenführen werden kompatible Pläne und Stufen ergänzt. Das Backup hat Vorrang.",
+  "Couldn’t verify the profile. Try importing the backup again.": "Das Profil konnte nicht überprüft werden. Versuche erneut, das Backup zu importieren.",
   "Body weight unavailable": "Körpergewicht fehlt",
   "Unsupported or zero resistance": "Widerstand nicht unterstützt oder null",
   "No complete work set": "Kein vollständiger Arbeitssatz",

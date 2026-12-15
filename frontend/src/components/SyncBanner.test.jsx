@@ -156,6 +156,14 @@ describe('not connected — it says so, and what to do', () => {
     expect(text()).toBe('Your server can’t be reached. Showing the last copy synced with it.')
   })
 
+  it('explains an exact range conflict and keeps retry available', () => {
+    const issue = { kind: 'reserved', id: '2330', range: [10, 15], routine: 'Triple' }
+    mocks.sync = sync('error', { pending: true, lastError: { status: 409, code: 'plan', issue } })
+    render()
+    expect(text()).toMatch(/pull.?down.*10–15.*Triple/i)
+    expect(connectionView(mocks.sync)).toMatchObject({ line: text(), action: 'retry' })
+  })
+
   it('a server error carries its HTTP code, for whoever runs the server', () => {
     mocks.sync = sync('error', { pending: true, lastError: { status: 502, code: 'http' } })
     render()

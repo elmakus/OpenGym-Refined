@@ -402,6 +402,28 @@ describe('the Finish sheet', () => {
     expect(start.sets[0].sides.L).toMatchObject({ w: 0, r: 7 })
   })
 
+  it.each([2, 3])('joins an already earned stage %s before issuing an award or displaying a transition', async stage => {
+    install([])
+    const r = { id: 'r', name: 'R', ex: [{ id: '2330', sets: 1, reps: 10, repsMin: 6, prog: 'adp',
+      members: [{ id: '0652' }, { id: '0017', prog: 'adp' }] }] }
+    useStore.getState().update(s => {
+      s.routines = [r]
+      s.active.routineIds = [r.id]
+      s.active.exposureStart = s.active.start
+      s.active.entries = buildSessionEntries(s, r)
+      Object.assign(s.active.entries[0].sets[0], { w: 50, r: 10, done: true })
+    })
+    const other = clone(S())
+    const key = JSON.stringify([other.active.entries[0].group.context, stage])
+    other.groupStages[key] = { earned: true, _ts: 30 }
+    localStorage.setItem('gym_state_v1', JSON.stringify(other))
+    localStorage.setItem('gym_state_wid', 'already-' + stage)
+    act(() => finishWorkoutNow())
+    expect(S().workouts).toHaveLength(1)
+    expect((await topSheet()).textContent).not.toContain('is now active')
+    expect(S().groupStages).toEqual(other.groupStages)
+  })
+
   it('does not overwrite changes to the same workout saved in another tab', async () => {
     install([{ w: 40, r: 5, done: true }])
     act(() => finishWorkout())
