@@ -23,7 +23,7 @@
 // your own scales with your progress instead of freezing at the day you saved it.
 import { isOn } from './modules.js'
 import { modeOf, isBw, isPerSide } from './history.ts'
-import { isWarmupRow, makeSideSet } from './workout-model.ts'
+import { hasCompletedWork, isWarmupRow, makeSideSet } from './workout-model.ts'
 import { exerciseOf, isAssisted } from './exercises.ts'
 import { rungWeight } from './warmup-snap.js'
 import { isoRun } from './bidi.js'
@@ -192,13 +192,32 @@ export function warmupBlock(S, cfg, rows, { grid, floor = 0, unit = 'kg' } = {})
   return rungRows(rungs, { work, grid, floor, perSide })
 }
 
-/**
- * `rows` with the warm-up block a generated or saved source asks for in front of the work rows,
- * replacing whatever warm-ups they had. Unchanged for every other source.
- */
+const sameRung = (a, b) => a.wp === b.wp && a.wb === b.wb
+
+// A ramp can grow or shrink on blur. Work retains its ordinal, a warm-up its rung.
+export function rowAfterRamp(before, after, i) {
+  const row = before[i]
+  if (!row || !after) return -1
+  if (!isWarmupRow(row)) return i + after.length - before.length
+  const same = r => isWarmupRow(r) && sameRung(r, row)
+  return same(after[i]) ? i : after.findIndex(same)
+}
+
+/** Rebuild from the plan, retaining logged and edited Own rungs even if now omitted. */
 export function withWarmupBlock(S, cfg, rows, opts) {
   const block = warmupBlock(S, cfg, rows, opts)
   if (block == null) return rows
+  if (cfg?.warmup === 'own' && rows.some(isWarmupRow)) {
+    const rungs = ownRowsOf(cfg)
+    const position = row => rungs.findIndex(r => sameRung(r, row))
+    for (const old of rows.filter(isWarmupRow)) {
+      const i = block.findIndex(r => sameRung(r, old))
+      const fixed = old.edited || hasCompletedWork(old)
+      if (i >= 0) block[i] = fixed ? old : { ...old, ...block[i] }
+      else if (fixed || old.rechecked || old.restSec != null || old.note || old.tag || old.media) block.push(old)
+    }
+    block.sort((a, b) => position(a) - position(b))
+  }
   return [...block, ...rows.filter(r => !isWarmupRow(r))]
 }
 

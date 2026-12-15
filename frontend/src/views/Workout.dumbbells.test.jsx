@@ -360,11 +360,11 @@ describe('live Cards', () => {
     ['0841', 72, 2.5, 3, 7, 0, 'down'],
     ['2330', 80, 1, 38.1, 7, 37, 'down'],
     ['2330', 80, 1, 37.9, 13, 39, 'up'],
-  ])('uses the nearest native step in Live, Finish and Start for %s at mass %i, step %s and actual %s', (id, mass, inc, w, r, expected, kind) => {
+  ])('uses the nearest native step in Live, Finish and Start for %s at mass %i, step %s and actual %s', async (id, mass, inc, w, r, expected, kind) => {
     const routine = { id: 'r', ex: [{ id, sets: 2, repsMin: id === '0017' ? 6 : 8, reps: id === '0017' ? 10 : 12, inc, prog: 'adp' }] }
     const S = { ...clone(DEF), workoutView: 'cards', routines: [routine],
       bodyweight: [{ d: todayISO(), ins: [{ w: mass, at: '00:00', id: 'b' }] }] }
-    mount(buildSessionEntries(S, routine), S, routine.id)
+    await act(async () => mount(buildSessionEntries(S, routine), S, routine.id))
     act(() => useStore.getState().update(s => { s.active.mass = mass; s.active.d = todayISO() }))
     type(weight(0), String(w))
     type(reps(0), String(r))
@@ -570,6 +570,68 @@ describe('live Cards', () => {
       expect(sets().map(s => [s.w, s.r, s.done])).toEqual([[25, 5, false], [w, reps, done], [w, 10, false]])
       if (!done) expect(useUI.getState().timer).toBeNull()
     })
+  })
+  const ownRamp = (weights, warmupRows, side = false) => {
+    const r = { id: 'r', ex: [{ id: '2330', sets: 2, reps: side ? 20 : 10, side, sideRestSec: 15,
+      inc: 2.5, prog: 'adp', warmup: 'own', warmupRows }] }
+    const S = { ...clone(DEF), routines: [r], workoutView: 'cards', stackWeights: { 2330: { weights } } }
+    return act(async () => mount(buildSessionEntries(S, r), S, r.id))
+  }
+  it.each(['direct', 'step', 'correct'])('builds the same Own ramp on a %s first work load', async path => {
+    await ownRamp([25, 50, 55], [{ wp: 50, r: 5 }])
+    const input = weight(0)
+    const increase = rows()[0].querySelector('.w button:last-child')
+    if (path === 'step') act(() => increase.click())
+    if (path === 'correct') type(input, '25')
+    if (path !== 'direct') expect(sets().map(s => s.w)).toEqual([25, 25])
+    if (path === 'step') act(() => increase.click())
+    else type(input, '50')
+    expect(sets().map(s => [s.w, s.r])).toEqual([[25, 5], [50, 10], [50, 10]])
+    expect(weight(1)).toBe(input)
+    expect(weight(2).disabled).toBe(true)
+    enter(input, '25')
+    tick(1)
+    expect(sets().map(s => [s.w, s.done])).toEqual([[25, true], [25, false]])
+    expect(weight(0)).toBe(input)
+  })
+  it.each(['open', 'edited', 'logged'])('restores the second Own rung when the first is %s', async status => {
+    await ownRamp([10, 25, 35, 50, 55], [{ wp: 50, r: 8 }, { wp: 75, r: 5 }])
+    type(weight(0), '25')
+    expect(sets().map(s => s.w)).toEqual([10, 25, 25])
+    if (status === 'edited') type(reps(0), '6')
+    if (status === 'logged') tick(0)
+    const warm = clone(sets()[0])
+    const input = weight(1)
+    enter(input, '50')
+    tick(1)
+    expect(sets().map(s => [s.w, s.r, s.done])).toEqual([
+      [status === 'open' ? 25 : 10, status === 'edited' ? 6 : 8, status === 'logged'],
+      [35, 5, false], [50, 10, true], [50, 10, false],
+    ])
+    if (status !== 'open') expect(sets()[0]).toEqual(warm)
+    expect(weight(2)).toBe(input)
+  })
+  it('keeps a warmup tap on its Own rung while a focused correction adds another', async () => {
+    await ownRamp([10, 25, 35, 50], [{ wp: 50, r: 8 }, { wp: 75, r: 5 }])
+    type(weight(0), '25')
+    enter(weight(1), '50')
+    tick(0)
+    expect(sets().map(s => [s.w, s.done])).toEqual([[25, true], [35, false], [50, false], [50, false]])
+  })
+  it('keeps a logged limb and its switch timer on the same Own rung through a work correction', async () => {
+    await ownRamp([], [{ wp: 50, r: 8 }, { wp: 75, r: 5 }], true)
+    type(weight(0), '4')
+    expect(sets().map(s => s.w)).toEqual([2.5, 4, 4])
+    tick(1)
+    const warm = clone(sets()[0])
+    const timer = useUI.getState().timer
+    expect(timer).toMatchObject({ kind: 'switch', forSet: 0 })
+    type(weight(2), '10')
+    expect(sets().map(s => s.w)).toEqual([5, 2.5, 10, 10])
+    expect(sets()[1]).toEqual(warm)
+    expect(useUI.getState().timer).toEqual({ ...timer, forSet: 1 })
+    tick(3)
+    expect(useUI.getState().timer).toBeNull()
   })
   it.each([false, true])('keeps the completed side of a warmup when the work load changes (blur first %s)', blur => {
     const S = { ...clone(DEF), workoutView: 'cards', stackWeights: { '0017': { weights: [0, 5, 20, 25, 30, 40, 45, 80] } } }

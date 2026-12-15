@@ -144,9 +144,11 @@ export function changeSet(S: State, e: Entry, i: number, field: string, v: numbe
     e.sets = cascadeWeight(e.sets, past ? i : start + count - 1, v, past ? side : null, Number(e.target?.backoffStep) || 0, { prev })
     if (!past && !isWarmupRow(row) && i === e.sets.findIndex(x => !isWarmupRow(x)) && modeOf(cfg) === 'reps') {
       const floor = barFloor(S, e.id)
-      if (i === 0 && prev == null && v != null) {
+      const assisted = helps(meaningOf(e))
+      // Own rungs can round together or reach the work load, then split on a later edit.
+      if (v != null && ((i === 0 && prev == null) || (e.target?.warmup === 'own' && !assisted))) {
         e.sets = withWarmupBlock(S, cfg, e.sets, { grid: loads.ramp, floor, unit: S.unit })
-      } else e.sets = liveReramp(e.sets, loads.ramp, floor, helps(meaningOf(e)))
+      } else e.sets = liveReramp(e.sets, loads.ramp, floor, assisted)
     }
   } else {
     if (field === 'r') {

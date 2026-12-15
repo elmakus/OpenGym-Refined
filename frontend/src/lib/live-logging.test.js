@@ -44,6 +44,24 @@ it('locks work by unit on resume and after Undo, leaving warmups and later facts
   expect(changeSet(s, restored, 2, 'r', 0)).toBe(false)
 })
 
+it('retains edited and logged Own rungs when the lighter work load would omit both', () => {
+  const S = { ...state(), hideSuggestedReps: false, stackWeights: withStack({}, '2330', [10, 25, 35, 50]) }
+  const cfg = { id: '2330', sets: 2, reps: 10, prog: 'linear', warmup: 'own', warmupRows: [{ wp: 50, r: 8 }, { wp: 75, r: 5 }] }
+  const [e] = buildSessionEntries(S, { id: 'r', ex: [cfg] })
+  S.active.entries = [e]
+  changeSet(S, e, 0, 'w', 50)
+  changeSet(S, e, 0, 'w', 10)
+  toggleLogged(S, e, 1)
+  const warmups = structuredClone(e.sets.slice(0, 2))
+  expect(warmups).toMatchObject([{ w: 10, edited: true }, { w: 35, done: true }])
+  for (const w of [10, 25, 50]) {
+    expect(changeSet(S, e, 2, 'w', w)).toBe(true)
+    expect(e.sets.slice(0, 2)).toEqual(warmups)
+    expect(e.sets.slice(2).map(s => s.w)).toEqual([w, w])
+    expect(mayLog(e, 3)).toBe(false)
+  }
+})
+
 it.each(['L', 'R'])('shares work and warmup weights until either side (%s) is done', first => {
   const other = first === 'R' ? 'L' : 'R'
   const e = entry([{ ...makeSideSet(row()), warmup: true }, makeSideSet(row()), makeSideSet(row())], { side: true })

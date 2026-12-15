@@ -16,6 +16,7 @@ import { EXIDX, exOr, betterWeight, isAssisted } from '../lib/exercises.ts'
 import { bestsFor, lastRowFor, oddValues } from '../lib/typo-check.js'
 import { usesBar } from '../lib/bar.ts'
 import { changeSet, completion, hiddenReps, keepHeld, mayLog, repStepValue, toggleLogged, visibleSet, weightLocked } from '../lib/live-logging.ts'
+import { rowAfterRamp } from '../lib/warmup-ramp.js'
 import { loadChoices, stepWeight, loadKindFor, baseWeightFor, inventoryFor, rowLoad, sameLoad, plateDelta, dropGrid } from '../lib/plates.ts'
 import { plateText } from '../lib/plate-text.js'
 import { effectiveRoutines, effectiveRoutineIds, dayOverridden, lastEntryFor, bestWeightFor, bestWeightForEntry, freestyleConfig, pickedExerciseConfig, setsDoneActive, setUnitsTotal, supersetUnits, unitOf, setLabel, modeOf, isBw, isPerSide, repStep, EFFORT, effortOf, warmupEffortOn, stepEffort, capEffort, insertWarmupRow, barFloor, makeWarmupAt, canBeWarmup, makeWorkAt, removeRowAt, removeLastSet, setSpanAt, copyRowAt, copySpanAt, insertRowAt, pairAdjacent, unpairSuperset, cleanupSg, pinnedNoteFor, exNoteFor, setsRepsOf, entryPlan, sessionVolume } from '../lib/history.ts'
@@ -1664,6 +1665,13 @@ function ActiveWorkout() {
       const error = editable ? !Number.isFinite(v) && 'load' : loads.error(v)
       if (error) warn(error)
     }
+    if (accepted && field === 'w' && e.target?.warmup === 'own') {
+      const { timer } = useUI.getState()
+      if (timer?.forIdx === idx && timer.forSet != null && timer.owner?.id === e.id && ownsTimer(useStore.getState(), timer.owner)) {
+        const next = rowAfterRamp(e.sets, currentEntry(idx)?.sets, timer.forSet)
+        if (next >= 0 && next !== timer.forSet) shiftRowRefs(idx, timer.forSet, next - timer.forSet)
+      }
+    }
   }
   const modeAt = idx => modeOf({ ...(A.entries[idx].target || {}), id: A.entries[idx].id })
   const addSet = idx => pastLog(useStore.getState().S.active) && mutEntry(idx, e => {
@@ -2307,7 +2315,7 @@ function ActiveWorkout() {
     cues.record()
   }
   const commitRow = (idx, i) => {
-    const before = currentEntry(idx)?.sets.length
+    const before = currentEntry(idx)?.sets
     if (before == null) return
     // Ticking a set ends the typing in that row: drop the keyboard before the rest timer, the
     // effort sheet or the next exercise moves in. WebKit keeps the input focused across the
@@ -2318,8 +2326,8 @@ function ActiveWorkout() {
     rejected.current = null
     const e = currentEntry(idx)
     if (!e || (blocked?.idx === idx && blocked.i === setSpanAt(e.sets, i)[0])) return
-    // Committing the first work load on blur can prepend its automatic warmups.
-    if (!editable && e.sets.length > before) i += e.sets.length - before
+    if (!editable) i = rowAfterRamp(before, e.sets, i)
+    if (i < 0) return
     return { e, i }
   }
   const toggle = (idx, index, side, { quiet = false, onFocusProgress, at, checkTypo = false } = {}) => {
