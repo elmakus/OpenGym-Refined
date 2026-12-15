@@ -459,8 +459,10 @@ function ExerciseBlock({ entryIdx, showTechnique, compact, listed, dense, editin
   const bandsHere = mode === 'reps' && usesBands(S, entry.id, entry.target)
   const loads = loadChoices(S, cfg)
   const loadStep = loads.inc
+  // An ADP hold can still carry a three-place pin after removing the rack.
+  const exactLoad = loads.list != null || entry.planned?.policy === 'adp'
   const stepLoad = (v, step, dir) => pastLog(S.active) ? stepWeight(v, step, dir)
-    : loads.step(v == null || loads.list ? v : cleanNum(v, step), dir)
+    : loads.step(v == null || exactLoad ? v : cleanNum(v, step), dir)
   const locked = (i, side, field) => !pastLog(S.active) &&
     (!mayLog(entry, i, side) || (field === 'w' && weightLocked(entry, i)))
   // The weight column says what a dumbbell weight means when the exercise has said (#474): one
@@ -532,7 +534,7 @@ function ExerciseBlock({ entryIdx, showTechnique, compact, listed, dense, editin
     const part = side ? s.sides[side] : s
     const hide = col.f === 'r' && hiddenReps(S, entry, s, part)
     const weight = col.f === 'w'
-    const value = weight && loads.list && part.w != null ? String(part.w) : viewOf(col, valueOf(col, part))
+    const value = weight && exactLoad && part.w != null ? String(part.w) : viewOf(col, valueOf(col, part))
     return <div className={'stp ' + cls + (wc.steppers ? '' : ' plain')} role="group" aria-label={inSet(s, i, col.hd, side)}>
       {wc.steppers && <button disabled={disabled} aria-label={inSet(s, i, nameIn(col.hd, t('Decrease')), side)} onClick={() => bump(i, col, -1, side)}><Icon name="minus" /></button>}
       <span className="val"><NumberField decimal={col.dec} nullable={col.opt || weight} disabled={disabled}

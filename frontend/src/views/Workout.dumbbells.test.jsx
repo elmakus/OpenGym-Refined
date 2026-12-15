@@ -235,6 +235,23 @@ describe('live Cards', () => {
     mount([entry('0017', [work(6.125)])], { workoutView: 'cards', stackWeights: { '0017': { weights: [0, 6.125] } } })
     expect(weight(0).value).toBe('6.125')
   })
+  it('shows the actual ADP hold when the rack is removed between sessions', () => {
+    const routine = { id: 'r', ex: [{ id: BENCH, sets: 2, repsMin: 6, reps: 10, prog: 'adp', inc: 2.5 }] }
+    const S = { ...clone(DEF), unit: 'kg', dumbbells: { kg: { weights: [10, 12.045, 15] } } }
+    const [last] = buildSessionEntries(S, routine)
+    last.sets[0] = { w: 12.045, r: 8, done: true }
+    const d = '2026-10-08', start = Date.parse(d)
+    S.workouts = [buildCompletedWorkout({ id: 'y', d, start, exposureStart: start, entries: [last] }, { end: start + 60000 })]
+    delete S.dumbbells
+    mount(buildSessionEntries(S, routine), { workoutView: 'cards', workouts: S.workouts })
+    expect(sets()[0].w).toBe(12.045)
+    expect(weight(0).value).toBe('12.045')
+    tick(0)
+    expect(sets()[0]).toMatchObject({ w: 12.045, done: true })
+    expect(weight(1).value).toBe('12.045')
+    act(() => rows()[1].querySelectorAll('.w button')[1].click())
+    expect(sets()[1].w).toBe(14.5)
+  })
   it('rejects a malformed paste without committing a positive prefix or consuming a later tap', () => {
     mount([entry('0025', [work(70), work(70)])], { workoutView: 'cards', plates: { kg: { 10: 1, 25: 1 } } })
     for (const text of ['9x0', '−90', '90.0.0', '75']) {
