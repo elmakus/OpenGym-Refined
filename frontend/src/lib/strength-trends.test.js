@@ -81,11 +81,12 @@ it('uses the latest comparable shape, and averages the indices of two completed 
 it('keeps excluded, timed, unsupported, invalid mass and true deload days out of the indices', () => {
   const e = lift(30, '0017')
   const ws = [workout('2026-03-01', [e], { mass: 90 }), workout('2026-03-02', [e], { mass: null }),
+    workout('2026-03-08', [{ ...e, override: true }], { mass: 90 }),
     workout('2026-03-03', [e], { mass: 30 }), workout('2026-03-04', [e], { bw: 100, excludeFromProgression: true }),
     ...[{ noProg: true }, { deload: true }, { target: { mode: 'time' } }].map((x, i) => workout('2026-03-0' + (i + 5), [{ ...e, ...x }], { mass: 100 }))]
   const t = trend(ws)
-  expect(t.observed).toBe(7)
-  expect(t.points).toEqual([{ d: '2026-03-01', index: 60 / fractionAt(e.id, 10) }])
+  expect(t.observed).toBe(8)
+  expect(t.points).toEqual(['2026-03-01', '2026-03-08'].map(d => ({ d, index: 60 / fractionAt(e.id, 10) })))
   expect(trend([workout(today, [lift(20, '1755')], { mass: 90 })]).points).toEqual([])
   expect(trend([workout(today, [lift(0, '0652')], { mass: 90 })]).points[0].index).toBeCloseTo(90 / fractionAt('0652', 10))
 })

@@ -85,12 +85,91 @@ it('retains missing loads, explicit zero and independent draft provenance on bot
 })
 
 import { buildSessionEntries, plannedConfigOf } from './session-start.js'
-import { buildCompletedWorkout } from './finish-workout.ts'
+import { buildCompletedWorkout, savedIntervals } from './finish-workout.ts'
+import { finishCompare } from './finish-compare.js'
 import { editCompletedSession, saveWorkoutEdit } from './session-edit.js'
-import { changeSet } from './live-logging.ts'
+import { changeSet, toggleLogged } from './live-logging.ts'
+import { recordCompletion } from './supersetFlow.js'
 import { forecast, fractionAt } from './nuzzo.ts'
 import { strengthTrends } from './strength-trends.ts'
 import { awardGroups } from './exercise-groups.ts'
+
+it.each([false, true])('reopens corrected work at its original ordinal after an Own ramp (Undo first: %s)', undo => {
+  const routine = { id: 'r', ex: [{ id: '2330', sets: 2, repsMin: 8, reps: 12, inc: 2.5, prog: 'adp',
+    warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] }] }
+  const active = { id: 'w', routineIds: ['r'], d: '2026-05-31', start, exposureStart: start }
+  const S = { unit: 'kg', routines: [routine], workouts: [], active }
+  active.entries = buildSessionEntries(S, routine)
+  const [entry] = active.entries
+  expect(changeSet(S, entry, 0, 'w', 50)).toBe(true)
+  for (const [i, reps] of [[1, 10], [2, 12]]) {
+    expect(changeSet(S, entry, i, 'r', reps)).toBe(true)
+    expect(toggleLogged(S, entry, i)).toBe(true)
+    recordCompletion(S, 0, i, undefined, start + i * 1000)
+  }
+  expect(changeSet(S, entry, 2, 'r', 13)).toBe(true)
+  if (undo) {
+    expect(toggleLogged(S, entry, 1)).toBe(true)
+    recordCompletion(S, 0, 1)
+  }
+  const w = JSON.parse(JSON.stringify(buildCompletedWorkout(active, { end: start + 3000 })))
+  S.workouts.push(w)
+  S.active = null
+  const [warmup, first, second] = w.entries[0].sets
+  expect(warmup.workIndex).toBeUndefined()
+  expect(first).toMatchObject({ done: !undo, workIndex: 0 })
+  expect(second).toMatchObject({ done: true, workIndex: 1, w: 50, r: 13, at: start + 2000 })
+  expect(second.repOrigin).toBeUndefined()
+  expect(finishCompare(S, w)[0]).toMatchObject({ last: null, trend: null,
+    next: { w: undo ? null : 52.5, kind: undo ? null : 'up' } })
+  S.active = { id: 'later', start: start + 4000 }
+  const [next] = buildSessionEntries(S, routine)
+  expect(next.target.weight).toBe(undo ? null : 52.5)
+  expect(forecast(S, next, 0, 50)).toBe(undo ? null : 10)
+  expect(forecast(S, next, 1, 50)).toBe(13)
+  const points = strengthTrends(S, 0, w.d)[0].exercises[0].points
+  expect(points).toHaveLength(1)
+  if (undo) expect(points[0].index).toBeCloseTo(71.873055)
+})
+
+it('retains both right-side facts but no pair evidence after correcting R1 and undoing L1', () => {
+  const routine = { id: 'pair', ex: [{ id: '2330', side: true, sets: 2, repsMin: 16, reps: 24, prog: 'adp',
+    members: [{ id: '0652' }, { id: '0841' }] }] }
+  const active = { id: 'w', routineIds: ['pair'], d: '2026-05-31', start, exposureStart: start }
+  const S = { unit: 'kg', routines: [routine], workouts: [], active, hideSuggestedReps: true }
+  active.entries = buildSessionEntries(S, routine)
+  const [entry] = active.entries
+  const tick = (i, side, time) => {
+    expect(toggleLogged(S, entry, i, side)).toBe(true)
+    recordCompletion(S, 0, i, side, start + time)
+  }
+  expect(changeSet(S, entry, 0, 'w', 50, 'R')).toBe(true)
+  changeSet(S, entry, 0, 'r', 15, 'R')
+  tick(0, 'R', 1000)
+  changeSet(S, entry, 0, 'r', 10, 'L')
+  tick(0, 'L', 2000)
+  expect(changeSet(S, entry, 1, 'w', 55, 'R')).toBe(true)
+  tick(1, 'R', 3000)
+  changeSet(S, entry, 0, 'r', 13, 'R')
+  tick(0, 'L', 4000)
+  const w = JSON.parse(JSON.stringify(buildCompletedWorkout(active, { end: start + 5000 })))
+  S.workouts.push(w)
+  S.active = null
+  const [saved] = w.entries
+  expect(saved.sets.map(s => [s.workIndex, s.sides.R.at, s.sides.R.repOrigin])).toEqual([[0, start + 1000, undefined], [1, start + 3000, undefined]])
+  expect(finishCompare(S, w)[0]).toMatchObject({ today: [{ side: 'R', w: 50, r: 13 }, { side: 'R', w: 55, r: 15 }],
+    next: { manual: true, kind: null } })
+  expect(awardGroups(S, w, start + 5000)).toEqual([])
+  expect(savedIntervals(w).size).toBe(0)
+  expect(strengthTrends(S, 0, w.d)[0].exercises[0].points).toEqual([])
+  S.active = { id: 'later', start: start + 6000 }
+  const [next] = buildSessionEntries(S, routine)
+  expect(next.target.weight).toBeNull()
+  for (const [i, load, reps] of [[0, 50, 13], [1, 55, 15]]) {
+    expect(forecast(S, next, i, load, 'R')).toBe(reps)
+    expect(forecast(S, next, i, load, 'L')).toBeNull()
+  }
+})
 
 it('keeps original position, prescription, clocks, mass and ordinals through partial Finish and correction', () => {
   const routine = { id: 'r', ex: [{ id: '0025', reps: 7 }, { id: '2330', reps: 12, sets: 2, prog: 'off' }] }
