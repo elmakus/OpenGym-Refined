@@ -2185,7 +2185,7 @@ function ActiveWorkout() {
   // `startedAt`/`auto`: a hold the chain started by itself when its count-in ended (lib/auto-holds.js).
   const startTimed = (idx, i, onFocusProgress, { startedAt = null } = {}) => {
     if (editing) return
-    const e = startedAt == null ? commitRow(idx, i)?.e : currentEntry(idx)
+    const e = commitRow(idx, i)?.e
     if (!e?.sets[i] || e.sets[i].done || !timedAt(idx)) return
     const { error } = completion(useStore.getState().S, e, i, undefined, 'play')
     if (error) return warn(error)

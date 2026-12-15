@@ -115,6 +115,29 @@ describe('holds that start by themselves', () => {
     expect(doneOf()).toEqual([true, false])
   })
 
+  it.each([[6, 'expiry'], [6, 'Go now'], [5, 'expiry']])('checks a load of %i entered during the count-in before %s', (weight, action) => {
+    renderWorkout([{ ...plank(2), id: '0289' }], { dumbbells: { kg: { weights: [5, 10] } } })
+    tapStart()
+    wait(41_000)
+    expect(useUI.getState().countIn?.owner.i).toBe(1)
+    const input = container.querySelectorAll('.setrow input[aria-label*="Weight"]')[1]
+    enter(input, String(weight), action !== 'Go now')
+    vibrate.mockClear()
+    if (action === 'Go now') act(() => useUI.getState().goNow())
+    else wait(2000)
+    expect(useUI.getState().countIn).toBeNull()
+    expect(!!useUI.getState().work).toBe(weight === 5)
+    expect(useUI.getState().autoSay === 'Go!').toBe(weight === 5)
+    expect(entriesNow()[0].sets[1].w).toBe(weight === 5 ? 5 : 0)
+    if (weight === 6) {
+      expect(vibrate).not.toHaveBeenCalledWith(250)
+      enter(input, '10')
+      act(() => container.querySelector('.setgo:not([disabled])').click())
+    }
+    wait(10000)
+    expect(entriesNow()[0].sets[1]).toMatchObject({ done: true, w: weight === 5 ? 5 : 10, sec: 10 })
+  })
+
   it.each([[5, false], [6, false], [6, true]])('checks a focused load of %i before announcing a completed hold (resumed %s)', (weight, resumed) => {
     renderWorkout([{ ...plank(2), id: '0289' }], { timerFlash: true, dumbbells: { kg: { weights: [5, 10] } } })
     const flash = useUI.getState().timerFlashId

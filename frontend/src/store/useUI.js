@@ -725,7 +725,7 @@ export const useUI = create((set, get) => ({
   stopCountIn() {
     stopCountInTicking()
     if (get().countIn) {
-      set({ countIn: null })
+      set({ countIn: null, autoSay: '' })
       if (MOBILE) disarmRestAlert()
     }
   },
@@ -750,9 +750,7 @@ export const useUI = create((set, get) => ({
     const ci = get().countIn
     if (!ci) return
     if (!validHold(ci.owner, 'auto')) return get().stopCountIn()
-    stopCountInTicking()
-    set({ countIn: null, autoSay: t('Go!') })
-    try { autoHooks?.startHold?.(ci.owner, Date.now()) } catch { /* the play button still works */ }
+    if (startCountedHold(ci, Date.now())) set({ autoSay: t('Go!') })
   },
   // The rest is over (it ran out, or was skipped at `at`): the next hold counts in, when there is
   // one that starts by itself. True when it did, for the rest to end without its Ready.
@@ -828,6 +826,13 @@ const stopCountInTicking = () => {
   if (ciInt) clearInterval(ciInt); ciInt = null
   if (ciTick && typeof document !== 'undefined') document.removeEventListener('visibilitychange', ciTick); ciTick = null
 }
+const startCountedHold = (ci, at) => {
+  try { autoHooks?.startHold?.(ci.owner, at) } catch { /* the play button still works */ }
+  // Play clears its count-in. A refused edit still needs to cancel the booked cues.
+  const ui = useUI.getState()
+  if (ui.countIn === ci) ui.stopCountIn()
+  return !!ui.work
+}
 const runCountIn = (set, get) => {
   stopCountInTicking()
   ciTick = () => {
@@ -847,10 +852,10 @@ const runCountIn = (set, get) => {
       return
     }
     const live = visible && now - ci.endsAt < 1500
-    if (live) { beep(snd, 990, 0.3); vibrate(250); cues.go() }
-    stopCountInTicking()
-    set({ countIn: null, autoSay: live ? t('Go!') : '' })
-    try { autoHooks?.startHold?.(ci.owner, ci.endsAt) } catch { /* the play button still works */ }
+    if (startCountedHold(ci, ci.endsAt) && live) {
+      beep(snd, 990, 0.3); vibrate(250); cues.go()
+      set({ autoSay: t('Go!') })
+    }
   }
   ciInt = setInterval(() => ciTick?.(), 250)
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', ciTick)
