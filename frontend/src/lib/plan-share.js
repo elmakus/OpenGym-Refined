@@ -13,9 +13,9 @@ import { normalizeTempo } from './tempo.js'
 import { cleanRepHold } from './rep-hold.ts'
 import { warmupModeOf, ownRowsOf } from './warmup-ramp.js'
 import { routineNoteOf } from './routine-note.ts'
-import { groupMembers, materialize, memberFields } from './exercise-groups.ts'
+import { groupMembers, materialize, memberFields, withCustomDefaults } from './exercise-groups.ts'
 import { slotExerciseIds } from './exercise-merge.js'
-import { EXIDX, builtinById, canonicalExId, isBodyweightEq, isCustomEx } from './exercises.ts'
+import { EXIDX, builtinById, canonicalExId, isBodyweightEq, isCardio, isCustomEx } from './exercises.ts'
 import { cleanBackups } from './routine-backups.js'
 import { cleanUrl } from './media-refs.js'
 import { modeOf, exLine, MAX_PLANNED_WARMUPS } from './history.ts'
@@ -133,7 +133,7 @@ function convertedBundle(bundle, destinationUnit) {
 }
 
 // Keep only the meaningful config fields, so the file stays small and readable.
-function cleanEx(e, unit) {
+function cleanEx(e, unit, exercise = e.id) {
   const o = { id: e.id }
   if (e.sets != null) o.sets = e.sets
   const mode = modeOf(e)
@@ -158,7 +158,7 @@ function cleanEx(e, unit) {
     if (e.m != null) o.m = e.m
     if (e.weight) o.weight = e.weight
   } else {
-    if (e.mode === 'reps' && modeOf({ id: e.id }) !== 'reps') o.mode = 'reps'
+    if (e.mode === 'reps' && isCardio(exercise)) o.mode = 'reps'
     if (e.reps != null) o.reps = e.reps
     if (e.weight) o.weight = e.weight
     // Pyramid sets are the prescription itself; without them a "12 · 8 · 6 · Max · 12" arrives as 5 × 12.
@@ -172,7 +172,7 @@ function cleanEx(e, unit) {
   }
   // How the exercise is logged travels too (issues #31/#32) — the bodyweight flag only when
   // it disagrees with the catalogue, since agreeing is what the other end already assumes.
-  if (e.bodyweight != null && e.bodyweight !== isBodyweightEq(e.id)) o.bodyweight = e.bodyweight
+  if (e.bodyweight != null && e.bodyweight !== isBodyweightEq(exercise)) o.bodyweight = e.bodyweight
   // Reps work and timed holds (a per-side hold is an L and an R hold per set); never cardio.
   if (e.side && mode !== 'cardio') o.side = true
   // Progression settings travel with the plan — a shared Greyskull routine that arrives
@@ -405,11 +405,11 @@ export function parsePlan(raw, destinationUnit = 'kg') {
   }
   const sourceUnit = declaredPlanUnit(data)
   const customEx = (Array.isArray(data.customEx) ? data.customEx : []).filter(c => c && c.id)
-  const known = new Set(customEx.map(c => c.id))
+  const known = new Map(customEx.map(c => [c.id, c]))
   let dropped = 0
   const routines = data.routines.filter(r => r && Array.isArray(r.ex)).map(r => ({
     ...r,
-    ex: r.ex.filter(e => {
+    ex: r.ex.map(e => e?.members ? withCustomDefaults(e, known) : e).filter(e => {
       if (e?.members !== undefined) {
         if (groupMembers(e).length !== 3 || !slotExerciseIds(e).every(id => known.has(id) || builtinById(canonicalExId(id)))) throw notPlan()
       }
@@ -447,7 +447,7 @@ export function parsePlan(raw, destinationUnit = 'kg') {
       const { warmupSets, warmup: _warmup, warmupRows: _warmupRows, intensifier, restSec, restOff: _restOff, warmupRestSec, warmupRestOff: _warmOff, sideRestSec: _sideRest, sideRestOff: _sideOff, subs: _subs, subCfg: _subCfg, nextRestSec: _nextRestSec, nextRestOff: _nextRestOff, pyramid: _pyramid, pyramidRest: _pyramidRest, pyramidWeight: _pyramidWeight, sgName: _sgName, sgRest: _sgRest, sgGap: _sgGap, sgCircuit: _sgCircuit, incline: _incline, level: _level, tempo: _tempo, repHold: _repHold, inc: _inc, ...passthrough } = e2
       if (!known.has(passthrough.id)) passthrough.id = canonicalExId(passthrough.id)
       const cfg = convertedExercise({ ...passthrough, ...engine, ...cleanNextRest(e), ...(pyramid.length ? { pyramid } : {}), ...(pyramidRest.length ? { pyramidRest } : {}), ...(pyramidWeight.length ? { pyramidWeight } : {}), ...(warm ? { warmupSets: warm } : {}), ...warmChoice, ...(intens ? { intensifier: intens } : {}), ...(rest ? { restSec: rest } : restOff ? { restOff: true } : {}), ...(warmOff ? { warmupRestOff: true } : warmRest ? { warmupRestSec: warmRest } : {}), ...(sideOff ? { sideRestOff: true } : sideRest ? { sideRestSec: sideRest } : {}), ...(subs.length ? { subs } : {}), ...(sgName ? { sgName } : {}), ...(sgRest ? { sgRest } : {}), ...(sgGap ? { sgGap } : {}), ...(sgCircuit ? { sgCircuit } : {}), ...(incline > 0 ? { incline } : {}), ...(level > 0 ? { level } : {}), ...(Number.isFinite(inc) && inc > 0 ? { inc } : {}), ...(normalizeTempo(_tempo) ? { tempo: normalizeTempo(_tempo) } : {}), ...(modeOf(e) === 'reps' && cleanRepHold(_repHold) ? { repHold: cleanRepHold(_repHold) } : {}) }, sourceUnit || destination, destination)
-      return slot.members ? cleanEx(cfg, destination) : cfg
+      return slot.members ? cleanEx(cfg, destination, known.get(cfg.id)) : cfg
     }))
   }))
   // Exercise units (#657): only kg or lb, and only for exercises the plan still holds.

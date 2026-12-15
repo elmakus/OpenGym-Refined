@@ -4,6 +4,7 @@ import {
   importRoutineLink, importedRoutineName, linkFor, ownServer, ownPayloadFromLocation, toBase64Url, fromBase64Url, cleanFrom, LINK_FMT, MAX_LINK,
 } from './routine-link.js'
 import { EXIDX, registerCustom } from './exercises.ts'
+import { materialize, planIssue } from './exercise-groups.ts'
 import { youtubeSearchUrl } from './youtube.js'
 
 const BENCH = '0025', CURL = '0463', PLANK = '8221', RAISE = '0334'
@@ -307,6 +308,42 @@ it('refuses malformed or unresolved group links including a custom known only to
     [{ id: CURL }, { id: RAISE, mode: 'time' }], [{ id: CURL }, { id: 'gone' }]]) {
     expect(() => read(members)).toThrow()
   }
+})
+
+it('keeps explicit load and rep overrides on custom group members in a fresh profile', () => {
+  const customEx = [
+    { ...custom, eq: 'body weight', fullBody: true },
+    { ...custom, id: 'cx2', n: 'Second', bp: 'cardio' },
+  ]
+  const routine = { id: 'r', name: 'Group', ex: [
+    { id: 'cx1', bodyweight: false, prog: 'adp', sets: 3, repsMin: 8, reps: 12, members: [{ id: 'cx2', mode: 'reps' }, { id: BENCH }] },
+  ] }
+  registerCustom(customEx)
+  const sent = routineLinkBundle(state({ customEx }), routine)
+  expect(sent.routines[0].ex[0]).toMatchObject({ bodyweight: false, members: [{ mode: 'reps' }, { id: BENCH }] })
+  registerCustom([])
+  const dest = state({ customEx: [] })
+  importRoutineLink(dest, readRoutineBundle(sent, 'kg'))
+  expect(planIssue(dest)).toBeNull()
+  registerCustom(dest.customEx)
+  const [entry] = materialize(dest, dest.routines[0]).ex
+  expect(entry.group.context[0].slice(1)).toEqual([8, 12])
+  expect(entry.group.context[2][0].slice(0, 2)).toEqual(['adp', 'weighted'])
+})
+
+it('checks group members against the incoming definitions before remapping a reused custom id', () => {
+  const routine = { id: 'r', name: 'Group', ex: [
+    { id: BENCH, sets: 3, repsMin: 8, reps: 12, members: [{ id: 'cx1' }, { id: CURL }] },
+  ] }
+  registerCustom([custom])
+  const sent = routineLinkBundle(state(), routine)
+  const local = { ...custom, bp: 'cardio', n: 'Local' }
+  registerCustom([local])
+  const dest = state({ customEx: [local] })
+  importRoutineLink(dest, readRoutineBundle(sent, 'kg'))
+  expect(planIssue(dest)).toBeNull()
+  expect(dest.customEx[0]).toEqual(local)
+  expect(dest.routines[0].ex[0].members[0].id).toBe(dest.customEx[1].id)
 })
 
 it('discards a second plan and runtime-only fields from nested members on import', () => {

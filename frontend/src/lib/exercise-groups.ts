@@ -1,6 +1,7 @@
 // A group is one slot. The routine owns its plan; the profile owns achievements.
 // Only the performed member is materialized into a workout.
 import type { Entry, GroupContext, GroupIdentity, Routine, RoutineSlot, State, Workout } from '../types/model.ts'
+import type { Exercise } from '../types/library.ts'
 import { t } from './i18n-core.ts'
 import { exerciseNameText } from './format.ts'
 import { builtinById, exOr, isBodyweightEq, isCardio } from './exercises.ts'
@@ -90,15 +91,19 @@ export function conflictMessage(issue: Issue | { kind: 'stale' }) {
   return t('Choose three different rep exercises with a common range.')
 }
 
-function validate(S: Profile, occurrences?: Entry[], prev?: Profile): Issue | null {
-  const seen = new Map<string, { group?: string; routine: string }>()
-  // On import or sync the catalogue still contains the previous copy's customs.
-  const customs = new Map((Array.isArray(S.customEx) ? S.customEx : []).filter(c => c?.id && !c.deleted).map(c => [c.id, c]))
+// On import or sync the catalogue still contains the previous copy's customs.
+export function withCustomDefaults(slot: RoutineSlot, customs: Map<string, Exercise>): RoutineSlot {
   const configured = (m: RoutineSlot) => {
     const ex = customs.get(m?.id)
     if (!ex) return m
     return { ...m, bodyweight: m.bodyweight ?? isBodyweightEq(ex), mode: m.mode ?? (isCardio(ex) ? 'cardio' : 'reps') }
   }
+  return Array.isArray(slot.members) ? { ...configured(slot), members: slot.members.map(configured) } : configured(slot)
+}
+
+function validate(S: Profile, occurrences?: Entry[], prev?: Profile): Issue | null {
+  const seen = new Map<string, { group?: string; routine: string }>()
+  const customs = new Map((Array.isArray(S.customEx) ? S.customEx : []).filter(c => c?.id && !c.deleted).map(c => [c.id, c]))
   // Visit unchanged routines first so a conflict identifies the other plan
   // even when the edited routine is first on screen.
   const routines = [...(S.routines || [])]
@@ -115,13 +120,13 @@ function validate(S: Profile, occurrences?: Entry[], prev?: Profile): Issue | nu
     const here = new Map<string, number>()
     for (const slot of plan.ex || []) {
       if (plan !== live && slot.group) return { kind: 'invalid', id: slot.id }
-      const first = configured(slot)
+      const first = withCustomDefaults(slot, customs)
       const bounds = plan === live ? slot.bounds : slotBounds(S, plan, first)
       let group = slot.group?.context[0]
       if (slot.members !== undefined) {
         if (!bounds || !Array.isArray(slot.members) || slot.members.some(m => m?.group) || !Number.isInteger(slot.sets) ||
             slot.sets! < 1 || slot.sets! > PLAN_MAX_SETS || !withBounds(first, bounds)) return { kind: 'invalid', id: slot.id }
-        const members = groupMembers({ ...first, members: slot.members.map(configured) }, bounds)
+        const members = groupMembers(first, bounds)
         if (members.length !== 3) return { kind: 'invalid', id: slot.id }
         group = identity(S, members, bounds)
       }
