@@ -1,8 +1,9 @@
 // Settings → Workout → Forgotten workouts (lib/forgotten-workout.js): idle, left the gym, the
 // grace, nobody answering, and Reopen.
 import { describe, expect, it } from 'vitest'
+import { sessionEnd } from './finish-workout.ts'
 import {
-  decideForgotten, honestEnd, idleSince, lastSetOf, usualRestSec, readForgottenPrefs, writeForgottenPrefs,
+  decideForgotten, idleSince, lastSetOf, readForgottenPrefs, writeForgottenPrefs,
   leaveGymOn, forgottenForWatch, readForgottenState, writeForgottenState, keepGoingPatch,
   reopenRecord, saveReopen, readReopen, canReopen, applyReopen, REOPEN_MS, FORGOTTEN_DEFAULTS,
 } from './forgotten-workout.js'
@@ -121,30 +122,27 @@ describe('forgotten workouts: left the gym', () => {
   })
 })
 
-describe('forgotten workouts: the honest end', () => {
-  it('last set plus its own rest, then the exercise rest, then the app default', () => {
-    expect(honestEnd(workout(), { now: last + 3600e3 })).toBe(last + 120e3)
-    const A = workout(); delete A.entries[0].target.restSec
-    expect(honestEnd(A, { now: last + 3600e3, restSec: 75 })).toBe(last + 75e3)
-    A.entries[0].sets[2].rest = 200
-    expect(honestEnd(A, { now: last + 3600e3 })).toBe(last + 200e3)
-    expect(usualRestSec(null, 0)).toBe(0)
+describe('forgotten workouts: activity and explicit Finish', () => {
+  it('leaves a session open regardless of the rest planned after the last tick', () => {
+    const A = workout()
+    for (const rest of [0, 90, 200]) {
+      A.entries[0].sets[2].rest = rest
+      expect(idleSince(A)).toBe(last)
+      expect(decideForgotten({ A, now: last + 3600e3, prefs }).state).toBe('ask')
+    }
   })
 
-  it('never later than now', () => {
-    expect(honestEnd(workout(), { now: last + 30e3 })).toBe(last + 30e3)
-  })
-
-  it('nothing logged: it ends where it began', () => {
+  it('asks without creating a completion time for an empty session', () => {
     const A = workout(); A.entries[0].sets.forEach(s => { s.done = false; delete s.at })
     expect(lastSetOf(A)).toBe(null)
-    expect(honestEnd(A, { now: T0 + 3600e3 })).toBe(T0)
+    expect(idleSince(A)).toBe(T0)
+    expect(decideForgotten({ A, now: T0 + 3600e3, prefs })).toEqual({ state: 'ask', reason: 'idle', askAt: T0 + 45 * MIN, askNow: true })
   })
 
   it('a cardio row ticked at its start reaches to its end', () => {
     const A = workout()
     A.entries.push({ id: 'run', sets: [{ min: 20, done: true, at: last + 2 * MIN }] })
-    expect(honestEnd(A, { now: last + 3600e3, restSec: 0 })).toBe(last + 22 * MIN)
+    expect(sessionEnd(A, last + 3600e3)).toBe(last + 22 * MIN)
   })
 
   it('one side of a per-side set counts', () => {

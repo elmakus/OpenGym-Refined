@@ -96,8 +96,7 @@ public final class RestAlert {
      * `cues` (JSON [{ dt, title }], may be empty): the alerts that follow this one by themselves, for
      * timed holds that run themselves (lib/auto-holds.js): the count-in, the go and the end of each
      * hold. Each is booked when the one before it rang (chainNext), at its time after that one, so a
-     * paused or lengthened rest moves them all. `countdown` false: no countdown card (a count-in or
-     * a hold has none, the card's buttons are the rest's), and a rest card still up goes.
+     * paused or lengthened rest moves them all. A count-in or hold clears the rest card.
      */
     public static void schedule(Context ctx, long at, int id, String title, boolean sound, String tone, boolean vibrate,
                                 boolean alarmBuzz, String channelId, String visibility, String importance,

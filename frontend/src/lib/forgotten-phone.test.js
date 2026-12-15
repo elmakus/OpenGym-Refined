@@ -21,14 +21,15 @@ const last = T0 + 11 * MIN
 const flush = () => new Promise(r => setTimeout(r, 0))
 
 function makeStores (active) {
-  let S = { restSec: 90, active }
+  let S = { restSec: 90, active }, owner = {}
   const subs = new Set()
   const useStore = {
-    getState: () => ({ S, tourSandbox: false }),
+    getState: () => ({ S, tourSandbox: false, ownerSession: () => owner }),
+    handover () { owner = {}; this.set({ ...S }) },
     subscribe: fn => { subs.add(fn); return () => subs.delete(fn) },
     set (next) { const prev = { S }; S = next; for (const f of subs) f({ S }, prev) },
   }
-  let ui = { timer: null, work: null }
+  let ui = { timer: null, work: null, sheets: [] }
   const uiSubs = new Set()
   const useUI = {
     getState: () => ui,
@@ -45,17 +46,21 @@ let stop = () => {}
 beforeEach(() => { localStorage.clear(); ln.scheduled = []; ln.pending = []; ln.cancelled = 0; ln.listeners = {}; ln.granted = true; vi.useFakeTimers({ toFake: ['Date'] }) })
 afterEach(() => { stop(); _resetForgottenPhone(); vi.useRealTimers() })
 
-function start (A = workout()) {
+function start (A = workout(), readLeft = async () => null) {
   const st = makeStores(A)
   const calls = { finish: [], prompts: [], closed: 0, discard: 0, used: [], deadlines: [] }
   stop = startForgotten({
     ...st,
     finish: o => calls.finish.push(o),
     discard: () => { calls.discard++ },
-    openPrompt: p => { calls.prompts.push(p); return { close: () => { calls.closed++ } } },
+    openPrompt: p => {
+      const id = calls.prompts.push(p)
+      st.useUI.setState({ sheets: [{ id }] })
+      return { id, close: () => { calls.closed++; st.useUI.setState({ sheets: [] }) } }
+    },
     gymOn: () => true,
     noteUse: (wid, at) => calls.used.push([wid, at]),
-    readLeft: async () => null,
+    readLeft,
     onLeft: () => () => {},
     notifications: fakeNotifications,
     sessionDeadline: d => calls.deadlines.push(d),
@@ -316,6 +321,110 @@ describe('forgotten workouts on the phone', () => {
     tap(button)
     expect(calls.finish).toHaveLength(1)
     expect(calls.discard).toBe(0)
+  })
+
+  it.each(['onKeep', 'onFinish'])('the current card resolves once through %s and leaves the performed work intact', choice => {
+    vi.setSystemTime(last + 46 * MIN)
+    const { st, calls } = start()
+    const prompt = calls.prompts[0]
+    prompt[choice]()
+    prompt[choice]()
+    expect(calls.used.length).toBe(choice === 'onKeep' ? 1 : 0)
+    expect(calls.finish.length).toBe(choice === 'onFinish' ? 1 : 0)
+    expect(st.useStore.getState().S.active).toEqual(workout())
+    expect(calls.closed).toBe(1)
+  })
+
+  it('accepts only the current in-app prompt, even on the same workout', () => {
+    vi.setSystemTime(last + 46 * MIN)
+    const { st, calls } = start()
+    const idle = calls.prompts[0]
+    noteLeftGym(Date.now())
+    const left = calls.prompts.at(-1)
+    expect(left.state).toBe('left')
+    idle.onFinish()
+    idle.onKeep()
+    expect(calls.finish).toEqual([])
+    expect(calls.used).toEqual([])
+    expect(st.useUI.getState().sheets).toHaveLength(1)
+    left.onDiscard()
+    left.onDiscard()
+    left.onFinish()
+    expect(calls.discard).toBe(1)
+    expect(calls.finish).toEqual([])
+    expect(st.useUI.getState().sheets).toEqual([])
+  })
+
+  it.each(['dismissed', 'other profile', 'editor', 'past', 'logging', 'pending mass'])('ignores a delayed prompt after %s', reason => {
+    vi.setSystemTime(last + 46 * MIN)
+    const { st, calls } = start()
+    const prompt = calls.prompts[0]
+    if (reason === 'dismissed') st.useUI.setState({ sheets: [] })
+    else if (reason === 'other profile') st.useStore.handover()
+    else {
+      const A = workout()
+      if (reason === 'editor') A.editingWorkoutId = A.id
+      if (reason === 'past') A.backfill = {}
+      if (reason === 'logging') A.entries[0].sets[2] = { r: 9, w: 60, done: true, at: Date.now() }
+      if (reason === 'pending mass') A.massPrompt = 'pending'
+      st.useStore.set({ active: A })
+    }
+    prompt.onFinish()
+    prompt.onKeep()
+    expect(calls.finish).toEqual([])
+    expect(calls.used).toEqual([])
+    expect(readForgottenState('w1').snoozeAt).toBe(0)
+  })
+
+  it.each(['later set', 'disabled', 'paused', 'running clock', 'keep going', 'editor'])('validates a delayed gym answer against %s', reason => {
+    vi.setSystemTime(last + 4 * MIN)
+    const { st, calls } = start()
+    const at = last + MIN
+    noteLeftGym(at)
+    const prompt = calls.prompts[0]
+    const A = workout()
+    if (reason === 'later set') A.entries[0].sets[2] = { done: true, at: last + 3 * MIN }
+    if (reason === 'disabled') writeForgottenPrefs({ leaveGym: false })
+    if (reason === 'paused') A.pausedAt = last + 2 * MIN
+    if (reason === 'running clock') st.useUI.setState({ timer: { endsAt: Date.now() + MIN } })
+    if (reason === 'keep going') keepGoing()
+    if (reason === 'editor') A.editingWorkoutId = A.id
+    st.useStore.set({ active: A })
+    noteLeftGym(at, 'finish')
+    noteLeftGym(at, 'keep')
+    expect(calls.finish).toEqual([])
+    expect(calls.used).toHaveLength(reason === 'keep going' ? 1 : 0)
+    prompt.onFinish()
+    expect(calls.finish).toEqual([])
+  })
+
+  it.each(['other profile', 'other workout', 'stopped'])('drops an asynchronous gym answer after %s', async change => {
+    vi.setSystemTime(last + 3 * MIN)
+    let resolve
+    const { st, calls } = start(workout(), () => new Promise(done => { resolve = done }))
+    if (change === 'other profile') st.useStore.handover()
+    if (change === 'other workout') st.useStore.set({ active: { ...workout(), id: 'w2' } })
+    if (change === 'stopped') stop()
+    resolve({ at: last + MIN, answer: 'finish' })
+    await flush()
+    expect(calls.finish).toEqual([])
+  })
+
+  it('requires the idle notification id and workout, and reads a gym action from its current leave', async () => {
+    vi.setSystemTime(last + 5 * MIN)
+    const { calls } = start(workout(), async () => ({ at: last + MIN }))
+    await vi.waitFor(() => expect(ln.listeners.localNotificationActionPerformed).toBeTruthy())
+    const tap = ln.listeners.localNotificationActionPerformed
+    for (const notification of [{ id: 3100 }, { id: 3100, extra: { forgotten: 'w2' } }, { id: 888, extra: { forgotten: 'w1' } }]) {
+      tap({ actionId: 'finish', notification })
+    }
+    expect(calls.finish).toEqual([])
+    tap({ actionId: 'finish', notification: { id: 3001, extra: { forgotten: true } } })
+    await flush()
+    expect(calls.finish).toHaveLength(1)
+    tap({ actionId: 'finish', notification: { id: 3001, extra: { forgotten: true } } })
+    await flush()
+    expect(calls.finish).toHaveLength(1)
   })
 
   it('the words name the minutes chosen', () => {

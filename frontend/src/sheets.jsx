@@ -4981,9 +4981,12 @@ function WorkoutComplete({ close, finish }) {
   </div>
 }
 function forWorkout(action) {
-  const { S: { active }, user } = useStore.getState()
+  const active = S().active, owner = useStore.getState().ownerSession()
   return () => {
-    if (active && S().active?.id === active.id && useStore.getState().user?.id === user?.id) action()
+    const current = S().active
+    if (owner && owner === useStore.getState().ownerSession() && active && current && current.id === active.id &&
+        current.editingWorkoutId === active.editingWorkoutId && !!current.backfill === !!active.backfill &&
+        current.massPrompt !== 'pending') action()
   }
 }
 export function workoutCompleteSheet() {
@@ -5095,7 +5098,7 @@ function LastAndNext({ st, w }) {
   if (!rows.length) return null
   const nextWord = { up: t('step up'), hold: t('same again'), down: t('lighter'), deload: t('deload'), shorter: t('shorter') }
   // One line for what was lifted and what was held: an exercise done both ways shows both.
-  const line = (id, sets, holds, adp) => [sets?.length ? setsLine(sets.map(x => viewRow(st, id, x)), exUnitOf(st, id), adp) : '', holds?.length ? holdsLine(holds.map(x => viewRow(st, id, x)), exUnitOf(st, id)) : ''].filter(Boolean).join('  ·  ')
+  const line = (id, sets, holds, showZero) => [sets?.length ? setsLine(sets.map(x => viewRow(st, id, x)), exUnitOf(st, id), showZero) : '', holds?.length ? holdsLine(holds.map(x => viewRow(st, id, x)), exUnitOf(st, id)) : ''].filter(Boolean).join('  ·  ')
   return <div style={{ textAlign: 'start', marginBottom: 14 }}>
     <h4 className="sec">{t('Last time and next time')}</h4>
     <div className="list">{rows.map(row => {
@@ -5108,9 +5111,10 @@ function LastAndNext({ st, w }) {
           {tr ? <span style={{ color: tr[1], display: 'inline-flex' }} aria-label={row.trend > 0 ? t('Up on last time') : row.trend < 0 ? t('Down on last time') : t('Same as last time')}><Icon name={tr[0]} /></span>
             : !row.adp && !next?.id && <span className="tag nocap">{t('First time')}</span>}
         </div>
-        <div className="small">{t('Today')}: {line(row.id, row.today, row.holds, row.adp)}</div>
+        <div className="small">{t('Today')}: {line(row.id, row.today, row.holds, row.adp || row.showZero)}</div>
         {(row.last || row.lastHolds) && <div className="small dim">{t('Last time')}: {line(row.id, row.last, row.lastHolds, row.adp)}</div>}
         {next && <div className="small accent">{t('Next time')}: {nextId !== row.id && exNameOf(nextId) + ' · '}
+          {next.manual && t('Enter an available weight.') + ' · '}
           {isoRun((next.w != null ? fmtPlate(shownWeight(st, nextId, next.w)) + ' ' + exUnitOf(st, nextId) : '') + (next.w != null && next.r != null ? ' × ' : '') + (next.r != null ? next.r + (next.amrap ? '+' : '') : '') + (next.bands ? ' × ' + bandText(next.bands) : ''))}
           {next.side && ' · ' + t('per side')}{next.id && next.sets > 0 && ' · ' + tn('{0} set', '{0} sets', next.sets)}
           {next.kind && ' · ' + nextWord[next.kind]}</div>}
@@ -5242,10 +5246,16 @@ function UpdateRoutine({ offers, owner }) {
 
 function FinishSummary({ w, owner, prs, awards, e1prs = [], additions = [], offers = [], close }) {
   const st = useStore(s => s.S)
+  const stale = useStore(s => s.ownerSession() !== owner || !!s.S.active)
+  useEffect(() => { if (stale) close() }, [stale, close])
+  if (stale) return null
+  const leave = () => {
+    if (useStore.getState().ownerSession() === owner && !S().active) closeThenNav(close, '/home')
+  }
   const trained = loadOfWorkouts([w])
   return <div style={{ textAlign: 'center', padding: '8px 0' }}>
     {/* Sticky, so the summary can be left from the top however far it has been scrolled. */}
-    <div className="fin-x"><button type="button" className="iconbtn" aria-label={t('Close')} onClick={() => closeThenNav(close, '/home')}><Icon name="xmark" /></button></div>
+    <div className="fin-x"><button type="button" className="iconbtn" aria-label={t('Close')} onClick={leave}><Icon name="xmark" /></button></div>
     <div style={{ fontSize: '2.75rem', display: 'flex', justifyContent: 'center', color: 'var(--acc-ink)', position: 'relative' }}><Icon name="trophy" /><SeasonDeco spot="finish" workout /></div>
     <h3 style={{ margin: '8px 0' }}>{t('Workout complete!')}</h3>
     {awards.map(([from, to]) => <div className="accent" key={from}>{t('{0} is now active.', exNameOf(to))}</div>)}
@@ -5264,7 +5274,7 @@ function FinishSummary({ w, owner, prs, awards, e1prs = [], additions = [], offe
     {/* Done is one tap away right under the numbers: the body map, what's next and the photo
         corner sit below it for whoever wants them, nobody has to scroll to leave (Discord). */}
     <div className="fin-actions">
-      <Button variant="primary" onClick={() => closeThenNav(close, '/home')}>{t('Nice!')}</Button>
+      <Button variant="primary" onClick={leave}>{t('Nice!')}</Button>
       {/* The workout as a picture for a Story or a chat (components/ShareCard.jsx), the same
           card History's Share as image makes. */}
       {isOn(st, 'motivation') && <Button variant="tinted" icon="share" data-fin-share onClick={() => shareWorkoutSheet(S().workouts.find(x => x.id === w.id) || w)}>{t('Share')}</Button>}
@@ -5284,12 +5294,10 @@ function FinishSummary({ w, owner, prs, awards, e1prs = [], additions = [], offe
 }
 export function discardWorkoutNow() {
   const A = S().active
-  if (!A || A.editingWorkoutId || A.massPrompt === 'pending') return
-  // Name it before the watch sees a missing workout as a Finish (#776).
+  if (!A || A.editingWorkoutId || A.massPrompt === 'pending' || !useStore.getState().ownerSession()) return
+  if (!update(s => { s.active = null })) return
+  // A connected watch sees leftUnsaved synchronously. Retain the ID for a later connection too.
   markDiscarded(A.id)
-  update(s => { s.active = null })
-  ui().stopRest()
-  ui().stopWork()
   nav('/home')
 }
 export function discardWorkout() {
@@ -5317,20 +5325,21 @@ export function finishWorkoutSheet() {
     title: !done ? t('Nothing logged yet') : done < total ? t('Finish early?') : t('Finish workout?'),
     subtitle: done && done < total ? tn('{0} set still unchecked. Finish the workout now?', '{0} sets still unchecked. Finish the workout now?', total - done) : null,
     sections: [
-      { items: [done ? { icon: 'flag', accent: true, label: t('Finish and save'), onClick: forWorkout(doFinishWorkout) }
-        : { icon: 'play', accent: true, label: t('Continue workout') }] },
+      { items: [
+        done && { icon: 'flag', accent: true, label: t('Finish and save'), onClick: forWorkout(doFinishWorkout) },
+        { icon: 'play', accent: !done, label: t('Continue workout') },
+      ] },
       { items: [{ icon: 'trash', danger: true, label: t('Discard workout'), onClick: forWorkout(discardWorkout) }] },
     ],
   })
 }
 // Finish and save without a question: the Apple Watch's Finish (lib/watch-sync.js) runs exactly
 // what the phone's Finish and save runs.
-// `end` and `auto` (lib/forgotten-workout.js): a workout that ended by itself is saved ending at
-// its last set plus the usual rest, marked as such, and can be reopened for 24 hours.
+// A watch may also report its end time and auto-end reason for Reopen.
 export const finishWorkoutNow = (opts) => doFinishWorkout(opts && typeof opts === 'object' && !opts.nativeEvent ? opts : undefined)
 function doFinishWorkout({ end: endAt, auto, kcal } = {}) {
-  const active = S().active
-  if (!active || active.editingWorkoutId || active.massPrompt === 'pending' || (!setsDoneActive(active) && !active.circuits?.length)) return
+  const active = S().active, owner = useStore.getState().ownerSession()
+  if (!owner || !active || active.editingWorkoutId || active.massPrompt === 'pending' || (!setsDoneActive(active) && !active.circuits?.length)) return
   // A circuit's clock still running (store/useCircuit.js) stops first, so its result is saved too.
   useCircuit.getState().wrapUp()
   const st = S()
@@ -5406,11 +5415,6 @@ function doFinishWorkout({ end: endAt, auto, kcal } = {}) {
   }
   if (autoEnd) saveReopen(reopenRecord(st, A, w, { reason: w.autoEnded }))
   useStore.getState().autoBackupNow()
-  useUI.getState().stopRest()
-  // A hold still counting (a plank left unchecked, then Finish early) goes with the workout, as
-  // on Discard: its bar is app-wide and would chime over the summary, and its callback writes
-  // into s.active, which is gone. What it held is not logged, like any set left unchecked.
-  useUI.getState().stopWork()
   beep(snd(), 880, 0.15); beep(snd(), 1100, 0.15, 0.18); beep(snd(), 1320, 0.3, 0.36)
   // The workout is saved: a sheet still open about it (the watch's Finish lands while "That's the
   // whole workout!" shows) would ask to finish it again once the summary closes.
@@ -5420,7 +5424,6 @@ function doFinishWorkout({ end: endAt, auto, kcal } = {}) {
   // workout" leaves that routine out.
   const offers = past ? [] : routineOffers(A, S().routines, { fromLast: startsFromLast(st), addedSlot: slotFromEntry }).filter(offersMoreThanAdditions)
   const kept = additions.filter(a => !offers.some(o => o.routineId === a.routineId))
-  const owner = useStore.getState().ownerSession()
   ui().openSheet(close => <FinishSummary owner={owner} w={shown} awards={awards} prs={prs} e1prs={e1prs} additions={kept} offers={offers} close={close} />, { kind: 'center', locked: true, wide: true })
 }
 

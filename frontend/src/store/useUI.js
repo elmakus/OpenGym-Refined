@@ -971,7 +971,7 @@ export function restoreWork(now = Date.now()) {
   const drop = () => { try { ls.removeItem(WORK_KEY) } catch { /* nothing to drop */ } return false }
   const owner = restoredOwner(saved.owner)
   if (!(total > 0) || !(saved.endsAt > 0) || !ownerSet(useStore.getState(), owner)) return drop()
-  const wk = { left: total, total, endsAt: saved.endsAt, label: saved.label || '', overtime: !!saved.overtime, ...(saved.alerted ? { alerted: true } : {}), ...(saved.auto ? { auto: true } : {}), owner }
+  const wk = { left: total, total, endsAt: saved.endsAt, label: saved.label || '', overtime: !!saved.overtime, ...(saved.alerted ? { alerted: true } : {}), ...(saved.auto ? { auto: true } : MOBILE ? { booked: true } : {}), owner }
   // A hold paused before the reload stays paused at the seconds it held.
   if (saved.paused && saved.left > 0) {
     useUI.setState({ work: { ...wk, left: Math.round(saved.left), paused: true } })

@@ -8,8 +8,10 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import Workout from './views/Workout.jsx'
 import { DEF, useStore } from './store/useStore.js'
-import { useUI } from './store/useUI.js'
-import { beginWorkout, finishWorkout, finishWorkoutNow, finishWorkoutSheet, workoutCompleteSheet } from './sheets.jsx'
+import { useUI, restoreWork, restoreRest, WORK_KEY, REST_KEY } from './store/useUI.js'
+import { aliasSnapshot } from './lib/exercise-aliases.js'
+import { setNav } from './lib/nav.js'
+import { beginWorkout, discardWorkoutNow, finishWorkout, finishWorkoutNow, finishWorkoutSheet, workoutCompleteSheet } from './sheets.jsx'
 import { withStack } from './lib/dumbbells.ts'
 import { buildSessionEntries } from './lib/session-start.js'
 import { changeSet, toggleLogged } from './lib/live-logging.ts'
@@ -17,6 +19,8 @@ import { materialize } from './lib/exercise-groups.ts'
 import { exerciseNameText } from './lib/format.ts'
 import { EXIDX } from './lib/exercises.ts'
 import { EXDB } from './lib/exercises-data.js'
+
+vi.mock('./lib/api.js', async original => ({ ...await original(), api: vi.fn(async () => ({})) }))
 
 const clone = v => JSON.parse(JSON.stringify(v))
 const S = () => useStore.getState().S
@@ -63,9 +67,14 @@ afterEach(async () => {
   // Both Cards and Finish lazy-load the current season's decoration.
   await act(() => vi.dynamicImportSettled())
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  setNav(() => {})
   mounted.splice(0).forEach(r => act(() => r.unmount()))
   document.body.innerHTML = ''
   useUI.getState().stopWork()
+  useUI.getState().stopRest()
+  useUI.getState().stopCountIn()
+  useStore.setState({ ready: false, user: null })
   vi.useRealTimers()
 })
 
@@ -97,6 +106,41 @@ describe('finishing while a timed hold runs', () => {
     expect(useUI.getState().work).toBeNull()
     expect(() => vi.advanceTimersByTime(60_000)).not.toThrow()
     expect(held).not.toHaveBeenCalled()
+  })
+})
+
+describe.each(['Finish', 'Discard'])('%s timer cleanup', action => {
+  it.each(['work', 'rest', 'paused work', 'paused rest', 'restored work', 'restored rest', 'count-in'])('stops the %s and clears its saved clock', phase => {
+    install([{ w: 40, r: 5, done: true }])
+    useStore.setState({ ready: true })
+    useStore.getState().update(s => {
+      s.autoHolds = true
+      s.active.entries.push({ id: 'plank', target: { mode: 'time' }, sets: [{ sec: 45 }] })
+    })
+    const ui = useUI.getState(), owner = { idx: 1, i: 0, id: 'plank' }
+    const field = phase === 'count-in' ? 'countIn' : phase.endsWith('work') ? 'work' : 'timer'
+    if (field === 'countIn') ui.startCountIn(owner)
+    else if (field === 'work') ui.startWork(45, 'Plank', vi.fn(), owner)
+    else ui.startRest(45, 0)
+    expect(useUI.getState()[field]).toBeTruthy()
+    if (phase.startsWith('paused')) {
+      ui.pauseAuto()
+      expect(useUI.getState()[field].paused).toBe(true)
+    }
+    if (phase.startsWith('restored')) {
+      const key = field === 'work' ? WORK_KEY : REST_KEY
+      const saved = localStorage.getItem(key)
+      ui.stopWork()
+      ui.stopRest()
+      localStorage.setItem(key, saved)
+      expect(field === 'work' ? restoreWork() : restoreRest()).toBe(true)
+    }
+    act(() => action === 'Finish' ? finishWorkoutNow() : discardWorkoutNow())
+    expect(S().active).toBeNull()
+    expect(useUI.getState()).toMatchObject({ work: null, timer: null, countIn: null })
+    for (const key of [REST_KEY, WORK_KEY]) expect(localStorage.getItem(key)).toBeNull()
+    expect(() => vi.advanceTimersByTime(60000)).not.toThrow()
+    expect(S().workouts).toHaveLength(action === 'Finish' ? 1 : 0)
   })
 })
 
@@ -160,7 +204,7 @@ describe('the Finish sheet', () => {
     act(() => finishWorkoutSheet())
     const host = await topSheet()
     expect(host.querySelector('h3').textContent).toBe('Finish workout?')
-    expect([...host.querySelectorAll('.menu-item .tt')].map(e => e.textContent)).toEqual(['Finish and save', 'Discard workout'])
+    expect([...host.querySelectorAll('.menu-item .tt')].map(e => e.textContent)).toEqual(['Finish and save', 'Continue workout', 'Discard workout'])
     expect(host.querySelector('.menu-item.danger').textContent).toContain('Discard workout')
     tapItem(host, 'Finish and save')
     expect(S().active).toBeNull()
@@ -213,6 +257,29 @@ describe('the Finish sheet', () => {
     expect(S().workouts).toHaveLength(0)
   })
 
+  it('clears rest and work timers once, only after Discard is confirmed', async () => {
+    install([{ w: 40, r: 5, done: true }])
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    mounted.push(root)
+    await act(async () => root.render(<MemoryRouter><Workout /></MemoryRouter>))
+    const { stopRest, stopWork } = useUI.getState()
+    const timer = { left: 30, total: 90, endsAt: Date.now() + 30_000 }
+    const work = { left: 20, total: 45, endsAt: Date.now() + 20_000, label: 'Plank' }
+    act(() => useUI.setState({ timer, work, stopRest: vi.fn(stopRest), stopWork: vi.fn(stopWork) }))
+    try {
+      act(() => host.querySelector('.whdr-finish').click())
+      await tapInTopSheet('Discard workout')
+      expect(useUI.getState()).toMatchObject({ timer, work })
+      await tapInTopSheet('Discard')
+      expect(S().active).toBeNull()
+      expect(useUI.getState()).toMatchObject({ timer: null, work: null })
+      expect(useUI.getState().stopRest).toHaveBeenCalledOnce()
+      expect(useUI.getState().stopWork).toHaveBeenCalledOnce()
+    } finally { act(() => useUI.setState({ stopRest, stopWork })) }
+  })
+
   it('keeps work, timers and stage on a failed write, commits both exactly once on retry', async () => {
     install([])
     const r = { id: 'routine', name: 'R', ex: [{ id: '2330', sets: 2, reps: 10, repsMin: 6, prog: 'adp', members: [{ id: '0652' }, { id: '0017', prog: 'adp' }] }] }
@@ -224,6 +291,8 @@ describe('the Finish sheet', () => {
       s.active.entries[0].rid = r.id
       s.active.entries[0].sets.forEach(row => Object.assign(row, { w: 50, r: 10, done: true }))
     })
+    useStore.setState({ user: { id: 'test' } })
+    const backup = vi.spyOn(useStore.getState(), 'autoBackupNow')
     const before = S().active
     useUI.getState().startRest(120, 0)
     const storage = globalThis.localStorage
@@ -240,6 +309,7 @@ describe('the Finish sheet', () => {
     const host = await topSheet()
     tapItem(host, 'Finish and save')
     expect(S().active).toBe(before)
+    expect(backup).not.toHaveBeenCalled()
     expect(useUI.getState().timer.left).toBe(120)
     expect(S().workouts).toEqual([])
     expect(S().groupStages).toEqual({})
@@ -250,6 +320,8 @@ describe('the Finish sheet', () => {
     expect(S().active).toBeNull()
     expect(useUI.getState().timer).toBeNull()
     const stored = JSON.parse(storage.getItem('gym_state_v1'))
+    expect(backup).toHaveBeenCalledOnce()
+    expect(storage.getItem('gym_dirty')).toBe('1')
     expect(stored.workouts.map(w => w.entries[0].id)).toEqual(['2330'])
     expect(materialize(stored, r).ex[0].id).toBe('0652')
     expect((await topSheet()).textContent).toContain(exerciseNameText(EXIDX['0652']))
@@ -273,6 +345,40 @@ describe('the Finish sheet', () => {
     const summary = (await topSheet()).textContent
     expect(summary).toContain('Today: 12.125 kg × 10')
     expect(summary).toContain('Next time: 13.25 kg × 10')
+  })
+
+  it('distinguishes an actual weighted zero from a bodyweight exercise under a native policy', async () => {
+    install([])
+    const r = { id: 'r', ex: ['0841', '0652'].map(id => ({ id, sets: 1, reps: 8, prog: 'linear' })) }
+    useStore.getState().update(s => {
+      s.routines = [r]
+      s.active.routineIds = [r.id]
+      s.active.exposureStart = s.active.start
+      s.active.entries = buildSessionEntries(s, r)
+      s.active.entries.forEach((e, i) => { e.sets = [{ w: 0, r: 8 + i, done: true }] })
+    })
+    act(() => finishWorkoutNow())
+    const summary = (await topSheet()).textContent
+    expect(summary).toContain('Today: 0 kg × 8')
+    expect(summary).toContain('Today: 9')
+  })
+
+  it('explicitly asks for a manual opening on a new loaded destination', async () => {
+    install([])
+    const r = { id: 'r', ex: [{ id: '0017', sets: 1, reps: 10, repsMin: 6, prog: 'adp',
+      members: [{ id: '2330', prog: 'adp' }, { id: '0652' }] }] }
+    useStore.getState().update(s => {
+      s.routines = [r]
+      s.active.routineIds = [r.id]
+      s.active.exposureStart = s.active.start
+      s.active.entries = buildSessionEntries(s, r)
+      s.active.entries[0].sets = [{ w: 0, floor: 0, r: 10, done: true }]
+    })
+    act(() => finishWorkoutNow())
+    const summary = (await topSheet()).textContent
+    expect(summary).toContain('Today: 0 kg × 10')
+    expect(summary).toContain('Next time: ' + exerciseNameText(EXIDX['2330']) + ' · Enter an available weight.')
+    expect(summary).not.toContain('same again')
   })
 
   it('shows actual sides including zero, and the same floor goal and count as the next Start', async () => {
@@ -316,6 +422,115 @@ describe('the Finish sheet', () => {
     await tapInTopSheet('Finish and save')
     expect(S().workouts).toHaveLength(0)
     expect(S().active.id).toBe('fin')
+  })
+
+  it('continues with the same facts, and checks for completed work again on Save', async () => {
+    install([{ w: 40, r: 5, done: true }])
+    const before = S()
+    act(() => finishWorkout())
+    await tapInTopSheet('Continue workout')
+    expect(S()).toBe(before)
+    expect(useUI.getState().sheets).toHaveLength(0)
+    act(() => finishWorkout())
+    act(() => useStore.getState().update(s => { s.active.entries[0].sets[0].done = false }))
+    await tapInTopSheet('Finish and save')
+    expect(S().active.id).toBe('fin')
+    expect(S().workouts).toHaveLength(0)
+  })
+
+  it.each(['Save', 'Discard', 'retry'])('rejects %s after leaving and returning to the same profile', async choice => {
+    install([{ w: 40, r: 5, done: true }])
+    act(() => finishWorkout())
+    if (choice === 'Discard') await tapInTopSheet('Discard workout')
+    if (choice === 'retry') {
+      vi.spyOn(useStore.getState(), 'update').mockReturnValueOnce(false)
+      await tapInTopSheet('Finish and save')
+    }
+    act(() => {
+      useStore.setState({ user: { id: 'other' } })
+      useStore.getState().ownerSession()
+      useStore.setState({ user: null })
+    })
+    await tapInTopSheet(choice === 'Save' ? 'Finish and save' : choice === 'retry' ? 'Try again' : 'Discard')
+    expect(S().active.id).toBe('fin')
+    expect(S().workouts).toEqual([])
+  })
+
+  it.each([{ editingWorkoutId: 'fin' }, { backfill: {} }, { massPrompt: 'pending' }])('ignores the old completion prompt on %o', async patch => {
+    install([{ w: 40, r: 5, done: true }])
+    act(() => workoutCompleteSheet())
+    act(() => useStore.setState({ S: { ...S(), active: { ...S().active, ...patch } } }))
+    await tapInTopSheet('Finish workout')
+    expect(useUI.getState().sheets).toHaveLength(0)
+    expect(S().active).toMatchObject(patch)
+    expect(S().workouts).toEqual([])
+  })
+
+  it('closes stale summary content without navigating a new session', async () => {
+    install([{ w: 40, r: 5, done: true }])
+    act(() => finishWorkoutNow())
+    const host = await topSheet(), navigate = vi.fn()
+    setNav(navigate)
+    const done = [...host.querySelectorAll('button')].find(b => b.textContent === 'Nice!')
+    act(() => install([{ w: 50, r: 7 }]))
+    act(() => done.click())
+    expect(host.textContent).toBe('')
+    expect(useUI.getState().sheets).toHaveLength(0)
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('keeps the timer and page after a refused Discard', () => {
+    install([{ w: 40, r: 5, done: true }])
+    const navigate = vi.fn()
+    setNav(navigate)
+    useUI.getState().startRest(90, 0)
+    vi.spyOn(useStore.getState(), 'update').mockReturnValueOnce(false)
+    act(() => discardWorkoutNow())
+    expect(navigate).not.toHaveBeenCalled()
+    expect(localStorage.getItem('gym_watch_discarded')).toBeNull()
+    expect(useUI.getState().timer.left).toBe(90)
+    expect(S().active.id).toBe('fin')
+  })
+
+  it.each(['already local', 'saved elsewhere', 'discarded elsewhere'])('refuses a workout %s', async state => {
+    install([{ w: 40, r: 5, done: true }])
+    const other = clone(S())
+    if (state !== 'discarded elsewhere') other.workouts = [{ ...other.active, end: Date.now() }]
+    if (state === 'already local') useStore.setState({ S: other })
+    else {
+      other.active = null
+      localStorage.setItem('gym_state_v1', JSON.stringify(other))
+      localStorage.setItem('gym_state_wid', 'competing')
+    }
+    const before = S()
+    act(() => finishWorkoutNow())
+    expect(S()).toBe(before)
+    expect((await topSheet()).textContent).toContain('Try again')
+  })
+
+  it('installs unrelated joined definitions and aliases only on successful retry', async () => {
+    install([{ w: 40, r: 5, done: true }])
+    const other = { ...clone(S()), customEx: [{ id: 'joined', name: 'Joined', custom: true, _ts: 30 }],
+      exAliases: { joined: ['Alias'] }, _ts: 30 }
+    const storage = localStorage
+    storage.setItem('gym_state_v1', JSON.stringify(other))
+    storage.setItem('gym_state_wid', 'joined')
+    vi.stubGlobal('localStorage', {
+      getItem: key => storage.getItem(key), removeItem: key => storage.removeItem(key),
+      setItem: (key, value) => {
+        if (key === 'gym_state_v1') throw new DOMException('quota', 'QuotaExceededError')
+        storage.setItem(key, value)
+      },
+    })
+    act(() => finishWorkoutNow())
+    expect(S().workouts).toHaveLength(0)
+    expect(EXIDX.joined).toBeUndefined()
+    expect(aliasSnapshot().joined).toBeUndefined()
+    vi.unstubAllGlobals()
+    await tapInTopSheet('Try again')
+    expect(S().workouts).toHaveLength(1)
+    expect(EXIDX.joined.name).toBe('Joined')
+    expect(aliasSnapshot().joined).toEqual(['Alias'])
   })
 
   it('nothing checked: says so', async () => {

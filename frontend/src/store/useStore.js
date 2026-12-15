@@ -739,8 +739,6 @@ export const useStore = create((set, get) => {
     // custom exercises marked as such (#378): one stored without the flag by an older plan import
     // goes out with it on the next push, without a stamp of its own (healCustomEx).
     S.customEx = healCustomEx(S.customEx)
-    registerCustom(S.customEx)
-    registerExerciseAliases(S.exAliases, S.exShownName)
     // Finish can be retried only until KEY is written. A failed write id
     // after that cannot undo it. Ordinary edits still survive quota in memory.
     let saved = false
@@ -768,8 +766,10 @@ export const useStore = create((set, get) => {
           .catch(() => {})
       }
     }
-    meta.set(S, { base, owed: owed || !saved || (!!joined && storedOwed()) })
-    if (!saved) saveOwed(true)
+    registerCustom(S.customEx)
+    registerExerciseAliases(S.exAliases, S.exShownName)
+    meta.set(S, { base, owed: owed || storeLag || (!!joined && storedOwed()) })
+    if (storeLag) saveOwed(true)
     // The running workout moved (a set ticked, added or removed, a workout started or finished): on
     // a phone it goes to the file at once rather than after the usual wait. localStorage alone is
     // not enough there: the WebView writes it to disk on its own schedule, and an app killed within
@@ -1630,6 +1630,7 @@ export const useStore = create((set, get) => {
     },
     update(mut, push = true, validate, finishId) {
       const prev = get().S
+      if (finishId && prev.workouts.some(w => w.id === finishId)) return false
       // Under test, every change proves it left the previous state as it was: the draft shares
       // whatever the producer did not touch, so a write into one of those would change history.
       const prevJson = import.meta.env?.MODE === 'test' ? JSON.stringify(prev) : null

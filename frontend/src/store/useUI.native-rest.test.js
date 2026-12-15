@@ -18,7 +18,7 @@ vi.mock('../lib/rest-alert.js', () => ({
 vi.mock('../lib/sound.js', () => ({ prepareAudio: vi.fn(), beep: vi.fn(), chime: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn() }))
 vi.mock('../lib/api.js', () => ({ api: vi.fn(() => Promise.resolve({ ok: true })) }))
 
-import { useUI } from './useUI.js'
+import { useUI, restoreWork, WORK_KEY } from './useUI.js'
 import { useStore } from './useStore.js'
 import { api } from '../lib/api.js'
 import { armRestAlert, disarmRestAlert, holdRestAlert } from '../lib/rest-alert.js'
@@ -46,9 +46,22 @@ beforeEach(() => {
 })
 afterEach(() => {
   useUI.getState().stopRest()
-  useStore.setState({ S: originalSettings, user: null })
+  useStore.setState({ S: originalSettings, user: null, ready: false })
   hide(false)
   vi.useRealTimers()
+})
+
+it('disarms the manual hold restored before a profile handover', () => {
+  const active = { id: 'w', entries: [{ id: 'plank', target: { mode: 'time' }, sets: [{ sec: 45 }] }] }
+  useStore.setState({ ready: true, S: { ...originalSettings, active } })
+  const owner = { idx: 0, i: 0, id: 'plank', workout: 'w', session: useStore.getState().ownerSession() }
+  localStorage.setItem(WORK_KEY, JSON.stringify({ owner, endsAt: Date.now() + 32000, total: 45 }))
+  expect(restoreWork()).toBe(true)
+  disarmRestAlert.mockClear()
+  useStore.setState({ user: { id: 'other' } })
+  expect(useUI.getState().work).toBeNull()
+  expect(disarmRestAlert).toHaveBeenCalledOnce()
+  expect(localStorage.getItem(WORK_KEY)).toBeNull()
 })
 
 describe('the rest the app starts, pauses and ends', () => {

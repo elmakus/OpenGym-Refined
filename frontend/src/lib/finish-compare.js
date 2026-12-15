@@ -4,10 +4,10 @@
 // after this workout was saved, so the summary cannot promise a number the next session won't.
 import { isWarmupRow, isFailureSet, isSideSet, dropsOf } from './workout-model.ts'
 import { buildPlannedEntry } from './session-start.js'
-import { actual, canProgress, compatible, helps, indexedWork, meaningOf, massAt } from './work-evidence.ts'
+import { actual, canProgress, compatible, helps, indexedWork, meaningOf, massAt, unweighted } from './work-evidence.ts'
 import { adpHistory, adpResults } from './adp.ts'
 import { materialize } from './exercise-groups.ts'
-import { workoutAt, modeOf, burstRepsOf, repStep, isBw } from './history.ts'
+import { workoutAt, modeOf, burstRepsOf, entryRoutineId } from './history.ts'
 import { setBandsOf } from './bands.js'
 
 const workSets = entry => (Array.isArray(entry?.sets) ? entry.sets : [])
@@ -67,21 +67,26 @@ function comparePlan(st, w, e, routine, cfg) {
   const today = performed(e)
   if (!today.length) return null
   const changed = cfg && cfg.id !== e.id
-  const anchor = !changed && adpResults(st, e, w)?.anchor
-  const prior = anchor && adpHistory({ ...st, active: w }, e).find(p => compatible(p.entry, e))?.entry
+  const anchor = adpResults(st, e, w)?.anchor
+  const prior = e.planned?.policy === 'adp' && adpHistory({ ...st, active: w }, e).find(p => compatible(p.entry, e))?.entry
   const sign = helps(meaningOf(e)) ? -1 : 1
   const last = prior ? performed(prior) : null
   const prev = prior && actual(indexedWork(prior.sets)[0])
-  const trend = prev ? Math.sign(sign * (anchor.w - prev.w) || anchor.r - prev.r) : null
+  const trend = anchor && prev ? Math.sign(sign * (anchor.w - prev.w) || anchor.r - prev.r) : null
   let next = null
-  if (cfg && canProgress(w, e)) {
+  if (cfg && (e.deload || canProgress(w, e))) {
     const start = Math.max(Date.now(), (w.completedAt ?? w.end ?? 0) + 1)
     const active = { start, mass: massAt(st, { start }) }
-    const { target } = buildPlannedEntry({ ...st, active }, cfg, routine)
-    const weight = isBw(target) ? null : target.weight
-    const change = anchor && weight != null ? sign * (weight - anchor.w) : null
-    if (weight != null || changed) next = {
-      id: cfg.id, w: weight, sets: target.sets, r: target.reps / repStep(target), side: !!target.side,
+    const built = buildPlannedEntry({ ...st, active }, cfg, routine)
+    const work = built.sets.filter(s => !isWarmupRow(s))
+    const first = work[0]
+    const opening = isSideSet(first) ? first.sides.L : first
+    const body = unweighted(built.planned.resistance)
+    const weight = body ? null : opening?.w ?? null
+    const change = !changed && anchor && weight != null ? sign * (weight - anchor.w) : null
+    if (opening) next = {
+      id: cfg.id, w: weight, sets: work.length, r: opening.r, side: isSideSet(first),
+      ...(!body && weight == null ? { manual: true } : {}),
       kind: change == null ? null : change > 0 ? 'up' : change < 0 ? 'down' : 'hold',
     }
   }
@@ -103,19 +108,22 @@ export function finishCompare(st, w) {
     if (!entry?.id || seen.has(entry.id)) continue
     const mode = modeOf(entry.target || entry)
     if (mode !== 'reps' && mode !== 'time') continue
-    const rid = entry.rid ?? w.routineId
+    const rid = entryRoutineId(w, entry)
     const routine = rid && materialize(st, (st.routines || []).find(r => r.id === rid))
-    const cfg = routine && !routine.excludeFromProgression && !entry.noProg && !w.noProg && !entry.sessionOnly
+    const adp = entry.planned?.policy === 'adp'
+    const cfg = routine && !routine.excludeFromProgression && (!entry.noProg || (adp && entry.deload)) && !w.noProg && !entry.sessionOnly
       ? (routine.ex || []).find(c => entry.group
         ? JSON.stringify(c?.group?.context) === JSON.stringify(entry.group.context) : c?.id === entry.id) : null
-    if (entry.planned?.policy === 'adp' || (entry.group && cfg && cfg.id !== entry.id)) {
+    if (adp || (entry.group && cfg && cfg.id !== entry.id)) {
       const row = comparePlan(st, w, entry, routine, cfg)
       if (row) { rows.push(row); seen.add(entry.id) }
       continue
     }
+    // Keep the native whole-set comparison independent of individual limbs shown on Today.
     const today = workSets(entry)
+    const shown = Array.isArray(entry.sets) && entry.sets.some(isSideSet) ? performed(entry) : today
     const holds = holdSets(entry)
-    if (!today.length && !holds.length) continue
+    if (!shown.length && !holds.length) continue
     seen.add(entry.id)
     let last = null, lastHolds = null
     for (let i = workouts.length - 1; i >= 0 && ((today.length && !last) || (holds.length && !lastHolds)); i--) {
@@ -207,7 +215,8 @@ export function finishCompare(st, w) {
     }
     // Lifted and held in one session: the lift decides the arrow where it has a last time.
     const trend = today.length && (last || !holds.length) ? trendOf(today, last) : holdTrendOf(holds, lastHolds)
-    rows.push({ id: entry.id, today, last, trend, next, ...(holds.length ? { holds, lastHolds, nextHold } : {}) })
+    const weightedZero = entry.planned?.resistance && !unweighted(entry.planned.resistance) && shown.some(s => s.w === 0 && !s.bands)
+    rows.push({ id: entry.id, today: shown, last, trend, next, ...(weightedZero ? { showZero: true } : {}), ...(holds.length ? { holds, lastHolds, nextHold } : {}) })
   }
   return rows
 }

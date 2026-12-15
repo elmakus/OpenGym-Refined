@@ -109,7 +109,7 @@ describe('the rest alert in the Android app', () => {
     expect(unhandled).toEqual([])
   })
 
-  it('passes what the notification needs: the end, the whole rest, the labels and the accent', async () => {
+  it('passes the end, the whole rest and the accent without action fields', async () => {
     h.platform = 'android'
     const schedule = vi.fn(async () => {})
     h.registerPlugin = vi.fn(() => new Proxy({}, {
@@ -119,9 +119,10 @@ describe('the rest alert in the Android app', () => {
     const at = Date.now() + 90_000
     await alert.armRestAlert(at, { totalSec: 90, accent: 'red', sound: false })
     expect(schedule).toHaveBeenCalledWith(expect.objectContaining({
-      at, totalMs: 90_000, sound: false, title: 'Rest’s over. Next set!', pause: 'Pause', resume: 'Resume', skip: 'Skip',
-      accent: (0xff000000 | 0xff453a) >>> 0, ink: 0xffffffff,
+      at, totalMs: 90_000, sound: false, title: 'Rest’s over. Next set!', countdownTitle: 'Rest',
+      accent: (0xff000000 | 0xff453a) >>> 0,
     }))
+    for (const key of ['pause', 'resume', 'minus', 'plus', 'skip', 'ink']) expect(schedule.mock.calls[0][0]).not.toHaveProperty(key)
   })
 
   // Settings → Vibrate off, with the phone locked: the notification still buzzed the whole

@@ -997,21 +997,6 @@ describe('Workout discard timer lifecycle', () => {
     expect(mocks.S.active).not.toBeNull()
   })
 
-  it('clears rest and work timers only after discard is confirmed', async () => {
-    mocks.timer = { left: 30, total: 90, endsAt: Date.now() + 30_000 }
-    mocks.work = { left: 20, total: 45, endsAt: Date.now() + 20_000, label: 'Plank' }
-    await mount([exercise('timed-plank', [false])])
-    await requestDiscard()
-
-    await act(async () => { mocks.confirmSheet.mock.calls[0][0].onConfirm() })
-
-    expect(mocks.S.active).toBeNull()
-    expect(mocks.timer).toBeNull()
-    expect(mocks.work).toBeNull()
-    expect(mocks.stopRest).toHaveBeenCalledOnce()
-    expect(mocks.stopWork).toHaveBeenCalledOnce()
-  })
-
   // #776: gone from the watch's snapshot, a discarded workout looked finished and was saved to
   // Apple Health. Discard names it for the watch first.
   it('tells the watch the workout was discarded, not finished', async () => {

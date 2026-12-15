@@ -4,7 +4,8 @@ import { changeSet, hiddenReps } from './live-logging.ts'
 import { eligible } from './work-evidence.ts'
 import { buildSessionEntries } from './session-start.js'
 import { buildCombinedEntries } from './session-merge.js'
-import { todayISO } from './format.ts'
+import { addDeload } from './deload-cycle.js'
+import { todayISO, weekKey } from './format.ts'
 import { finishCompare } from './finish-compare.js'
 import { buildCompletedWorkout } from './finish-workout.ts'
 import { nextPrescription, policyFor, profileRule, ROUTINE_POLICIES } from './progression.ts'
@@ -169,6 +170,9 @@ it('walks the minimum assistance goal on all prescribed rows only, then grows se
     for (let r = 6; r <= 10; r++) {
       const e = train(S, atFloor(sets, r))
       const grow = r === 10 && sets < 6
+      const saved = { ...S.workouts.at(-1), routineId: 'r' }
+      const [{ next }] = finishCompare({ ...S, active: null, routines: [{ id: 'r', ex: [help] }] }, saved)
+      expect(next).toMatchObject({ w: e.sets[0].w, r: e.sets[0].r, sets: e.sets.length })
       expect(e.target).toMatchObject({ weight: 5, reps: grow ? 6 : Math.min(10, r + 1), sets: grow ? sets + 1 : sets })
       expect(e.sets).toHaveLength(e.target.sets)
       if (sets === 6 && r === 10) expect(e.plan.why[0]).toContain('harder variation')
@@ -247,7 +251,54 @@ it('compares less assistance as harder, prints actual limbs, and shows the next 
   }
   expect(compare(30, row(30, 10)).next).toMatchObject({ w: 25, kind: 'up' })
   expect(compare(0, row(0, 10)).next).toMatchObject({ w: 0, r: 7, sets: 1, side: true, kind: 'hold' })
-  expect(compare(0, { done: false })).toMatchObject({ today: [{ side: 'L', w: 0, r: 12 }], last: null, trend: null, next: null })
+  expect(compare(0, { done: false })).toMatchObject({ today: [{ side: 'L', w: 0, r: 12 }], last: null, trend: null,
+    next: { w: null, manual: true, kind: null, side: true, r: 10, sets: 1 } })
+})
+
+it.each([
+  ['raised', cfg, [row(50, 14)], 55, 'up'],
+  ['exact MAX', cfg, [row(50, 12)], 52.5, 'up'],
+  ['regressed', cfg, [row(50, 6)], 45, 'down'],
+  ['recovered', cfg, [row(50, 6), row(50, 10)], 50, 'hold'],
+  ['weighted zero', { ...cfg, id: '0841' }, [row(0, 10)], 0, 'hold'],
+  ['known mass', { ...cfg, id: '0841', inc: 1 }, [row(20, 12)], 24, 'up'],
+  ['skipped mass', { ...cfg, id: '0841', inc: 1 }, [row(20, 12)], 21, 'up', null],
+  ['new stock', cfg, [row(27, 10)], 20, 'down', 80, { stackWeights: withStack({}, cfg.id, [20, 30]) }],
+])('shows the same first ordinary prescription as Start after %s', (_, c, rows, weight, kind, mass = 80, patch = {}) => {
+  const plan = { ...c, warmupSets: 2 }
+  const w = prior({ ...work(rows, plan), rid: 'r' }, 0, mass)
+  w.exposureStart = start - 100
+  const S = state([w], { ...patch, active: null, routines: [{ id: 'r', ex: [plan] }] })
+  const [{ next }] = finishCompare(S, w)
+  const built = open({ ...S, active: { start: start + 1, mass } }, plan)
+  const first = built.sets.find(s => !s.warmup && s.phase !== 'warmup')
+  expect(first.w).toBe(weight)
+  expect(next).toMatchObject({ w: first.w, r: first.r, sets: built.target.sets, kind })
+})
+
+it('shows earlier compatible Last and an unchanged opening without a direction after Undo of work one', () => {
+  const earlier = prior(work([row(50, 12)]))
+  const w = prior({ ...work([{ ...row(60, 15), workIndex: 1 }]), rid: 'r' }, 0)
+  w.exposureStart = start - 500
+  const S = state([earlier, w], { active: null, routines: [{ id: 'r', ex: [cfg] }] })
+  const [result] = finishCompare(S, w)
+  expect(result).toMatchObject({ today: [{ w: 60, r: 15 }], last: [{ w: 50, r: 12 }], trend: null, next: { w: 52.5, kind: null } })
+  expect(open({ ...S, active: { start: start + 1 } }).sets[0].w).toBe(result.next.w)
+})
+
+it('previews an accepted deload week without treating that workout as a new anchor', () => {
+  const c = { ...cfg, id: '0841' }
+  const S = state([prior(work([row(0, 12)], c))], { weekStart: 1, routines: [{ id: 'r', ex: [c] }] })
+  addDeload(S, weekKey(todayISO(), 1))
+  const e = open(S, c)
+  expect(e).toMatchObject({ deload: true, noProg: true })
+  const w = prior({ ...e, rid: 'r', sets: [row(0, 16)] }, 0)
+  w.exposureStart = start - 500
+  S.workouts.push(w)
+  const [result] = finishCompare({ ...S, active: null }, w)
+  const built = open({ ...S, active: { start: start + 1 } }, c)
+  expect(result).toMatchObject({ today: [{ w: 0, r: 16 }], trend: null, next: { w: 0, r: 12, sets: 2, kind: null } })
+  expect(built.sets.map(s => s.w)).toEqual([result.next.w, result.next.w])
 })
 
 it('does not show the original slot as Next for a different session-only target after a swap', () => {

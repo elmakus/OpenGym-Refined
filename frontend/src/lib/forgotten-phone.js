@@ -15,7 +15,7 @@ const CHECK_MS = 30 * 1000
 
 let deps = null
 let timer = null
-let shown = null         // the card on screen: { wid, state }
+let shown = null         // the current card, owner and sheet handle
 let planned = null       // the notification planned last ("wid|at", '' for none, null: not known, as at launch)
 let planning = Promise.resolve()
 
@@ -84,7 +84,7 @@ async function planNow(wid, at) {
     }])
     // Planned for a workout that has ended since (the watch's start, sets and finish read in one go
     // as the page woke): its finish found nothing planned to take back, so this one must not go out.
-    if (deps?.useStore.getState().S?.active?.id !== wid) { planned = ''; return }
+    if (!running(wid)) { planned = ''; return }
     await L.schedule({ notifications: list })
     // Went out at `at` unless the workout moves on before: then this is planned again, later.
     writeForgottenState(wid, { notifyAt: at })
@@ -102,22 +102,30 @@ function askedAtOf(st, now) {
   return st.notifyAt && st.notifyAt <= now ? st.notifyAt : 0
 }
 
-/** One look at the running workout. Exported for the tests. */
-export function checkForgotten(now = Date.now()) {
-  if (!deps) return null
-  const { useStore, useUI } = deps
-  const S = useStore.getState().S
-  const A = S?.active
-  if (!A || A.massPrompt === 'pending' || useStore.getState().tourSandbox) { hide(); if (planned !== '') planNotification(null, 0); return null }
+function running(wid) {
+  const store = deps?.useStore.getState(), A = store?.S?.active
+  if (!A || (wid && wid !== A.id) || A.editingWorkoutId || A.backfill || A.massPrompt === 'pending' ||
+      store.tourSandbox || !store.ownerSession()) return null
+  return A
+}
+
+function decision(A, st, now) {
   const prefs = readForgottenPrefs()
-  const st = readForgottenState(A.id)
   // A long hold pushes the reminder past its end. Overtime still counts as active.
-  const runs = counting(useUI.getState())
+  const runs = counting(deps.useUI.getState())
   const busyUntil = Math.max(0, ...runs.map(r => Number(r.endsAt) || 0))
-  const d = decideForgotten({
+  return decideForgotten({
     A, now, prefs, leaveGym: leaveGymOn(prefs, deps.gymOn()), leftAt: st.leftAt, askedAt: askedAtOf(st, now),
     snoozeAt: st.snoozeAt, activeAt: Math.max(Number(A.reopenedAt) || 0, busyUntil), resting: runs.length > 0 && busyUntil <= now,
   })
+}
+
+/** One look at the running workout. Exported for the tests. */
+export function checkForgotten(now = Date.now()) {
+  if (!deps) return null
+  const A = running()
+  if (!A) { hide(); if (planned !== '') planNotification(null, 0); return null }
+  const d = decision(A, readForgottenState(A.id), now)
   if (d.state === 'ask' || d.state === 'left') {
     if (d.askNow) writeForgottenState(A.id, { askedAt: now })
     show(A.id, d)
@@ -129,9 +137,21 @@ export function checkForgotten(now = Date.now()) {
 }
 
 function show(wid, d) {
-  if (shown && shown.wid === wid && shown.state === d.state) return
+  const owner = deps.useStore.getState().ownerSession()
+  if (shown?.wid === wid && shown.state === d.state && shown.owner === owner) return
   hide()
-  shown = { wid, state: d.state, handle: deps.openPrompt({ wid, state: d.state, copy: forgottenCopy() }) }
+  const prompt = { wid, state: d.state, owner }
+  const choose = action => () => {
+    if (shown !== prompt || owner !== deps.useStore.getState().ownerSession() ||
+        deps.useUI.getState().sheets.at(-1)?.id !== prompt.handle.id || checkForgotten()?.state !== d.state) return
+    action(wid)
+  }
+  prompt.handle = deps.openPrompt({
+    state: d.state, copy: forgottenCopy(),
+    onKeep: choose(id => keepGoing(Date.now(), id)), onFinish: choose(finishFromPrompt),
+    onDiscard: choose(id => answer(id, deps.discard)),
+  })
+  shown = prompt
 }
 function hide() {
   if (!shown) return
@@ -141,8 +161,8 @@ function hide() {
 
 /** "Keep going", from the card, the notification or a watch (`at`: when it was tapped). */
 export function keepGoing(at = Date.now(), wid) {
-  const A = deps?.useStore.getState().S?.active
-  if (!A || A.massPrompt === 'pending' || (wid && A.id !== wid)) return
+  const A = running(wid)
+  if (!A) return
   writeForgottenState(A.id, keepGoingPatch(at))
   hide()
   deps.noteUse?.(A.id, at)
@@ -151,35 +171,33 @@ export function keepGoing(at = Date.now(), wid) {
 
 // Opening a menu answers the reminder even if the user then continues.
 function answer(wid, action) {
-  const A = deps?.useStore.getState().S?.active
-  if (!A || A.massPrompt === 'pending' || A.editingWorkoutId || A.backfill || (wid && A.id !== wid)) return
+  const A = running(wid)
+  if (!A) return
   hide()
   writeForgottenState(A.id, keepGoingPatch())
   action?.()
 }
 
-export const finishFromPrompt = wid => answer(wid, deps?.finish)
-export const discardFromPrompt = wid => answer(wid, deps?.discard)
+const finishFromPrompt = wid => answer(wid, deps.finish)
 
 /**
  * The native gym reminder saw the phone leave a gym at `at`; `answer`: what was tapped on its
  * notification ('finish', 'keep'), if the app was opened from one of its buttons.
  */
 export function noteLeftGym(at, answer = '') {
-  const A = deps?.useStore.getState().S?.active
-  if (!A || A.massPrompt === 'pending' || !(at > 0)) return
+  const A = running()
+  if (!A || !(at > 0)) return
   const st = readForgottenState(A.id)
-  // A leave from before this workout (or before its last Keep going) is old news.
-  if (at <= Math.max(Number(A.start) || 0, st.snoozeAt)) return
+  if (at < st.leftAt || decision(A, { ...st, leftAt: at }, Date.now()).state !== 'left') return
   if (at > st.leftAt) writeForgottenState(A.id, { leftAt: at })
-  if (answer === 'finish') { finishFromPrompt(); return }
-  if (answer === 'keep') { keepGoing(); return }
+  if (answer === 'finish') { finishFromPrompt(A.id); return }
+  if (answer === 'keep') { keepGoing(Date.now(), A.id); return }
   checkForgotten()
 }
 
 /**
  * Starts looking after forgotten workouts. `opts`: finish(opts?), discard(), openPrompt(props)
- * returning { close }, gymOn() (the gym reminder set up here), noteUse(wid) for the watches,
+ * returning { id, close }, gymOn() (the gym reminder set up here), noteUse(wid) for the watches,
  * readLeft() → the native side's last gym leave { at } or null, onLeft(cb) → stop.
  */
 export function startForgotten({ useStore, useUI, ...rest }) {
@@ -191,10 +209,16 @@ export function startForgotten({ useStore, useUI, ...rest }) {
     const run = !!useStore.getState().S?.active
     if (run) timer = setTimeout(() => { checkForgotten(); tick() }, CHECK_MS)
   }
-  const readLeft = async () => {
-    try { const r = await deps.readLeft?.(); if (r?.at) noteLeftGym(Number(r.at), r.answer) } catch { /* no gym reminder here */ }
+  const readLeft = async action => {
+    const A = running(), owner = useStore.getState().ownerSession()
+    if (!A) return
+    try {
+      const r = await deps.readLeft?.()
+      if (!gone && r?.at && owner === useStore.getState().ownerSession() && running(A.id)) noteLeftGym(Number(r.at), action || r.answer)
+    } catch { /* no gym reminder here */ }
   }
   const offStore = useStore.subscribe((s, prev) => {
+    if (shown && shown.owner !== useStore.getState().ownerSession()) hide()
     if (s.S === prev.S) return
     const id = s.S?.active?.id || null
     // Another workout (or none): this one's question and leave are not its business.
@@ -216,10 +240,10 @@ export function startForgotten({ useStore, useUI, ...rest }) {
   let gone = false
   ln().then(x => x?.L && Promise.resolve(x.L.addListener('localNotificationActionPerformed', e => {
     const n = e?.notification
-    const ours = n?.id === ASK_NOTIFICATION_ID || n?.id === LEFT_NOTIFICATION_ID || n?.extra?.forgotten
-    if (!ours || gone) return
+    if (gone) return
+    if (n?.id === LEFT_NOTIFICATION_ID) { readLeft(e.actionId); return }
     const wid = n?.extra?.forgotten
-    if (n.id === ASK_NOTIFICATION_ID && !wid) return
+    if (n?.id !== ASK_NOTIFICATION_ID || !wid) return
     if (e.actionId === 'keep') keepGoing(Date.now(), wid)
     else if (e.actionId === 'finish') finishFromPrompt(wid)
     else checkForgotten()

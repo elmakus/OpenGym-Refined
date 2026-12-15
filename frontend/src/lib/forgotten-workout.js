@@ -2,7 +2,6 @@
 //
 // On this phone an unanswered reminder stays a question. The native
 // watch snapshot and Reopen keep their existing formats.
-import { sessionEnd } from './finish-workout.ts'
 import { hasCompletedWork } from './workout-model.ts'
 
 export const FORGOTTEN_KEY = 'gym_forgotten_v1'
@@ -16,8 +15,6 @@ export const REOPEN_MS = 24 * 3600 * 1000
 export const ASK_CHOICES = Object.freeze([30, 45, 60, 90, 0])
 export const GRACE_CHOICES = Object.freeze([2, 5, 10])
 export const FORGOTTEN_DEFAULTS = Object.freeze({ askMin: 45, graceMin: 5, leaveGym: null })
-// A rest nobody set: the app's own default.
-const DEFAULT_REST_SEC = 90
 const MIN = 60 * 1000
 
 // Told whenever a choice or the running workout's leave changes: the watches get a new snapshot.
@@ -72,30 +69,12 @@ export function lastSetOf(A) {
   return best
 }
 
-/** The rest that would have followed that set: its own, its exercise's, the app's. */
-export function usualRestSec(last, restSec = DEFAULT_REST_SEC) {
-  const own = num(last?.set?.rest) || num(last?.entry?.target?.restSec) || num(last?.entry?.restSec)
-  if (own) return own
-  if (last?.entry?.target?.restOff) return 0
-  return restSec > 0 ? restSec : 0
-}
-
 /**
  * What idle time counts from: the last set, the start, the phone used in the workout
  * (`activeAt`: a tick, an edit, the app opened on it), a "Keep going" answered (`snoozeAt`).
  */
 export function idleSince(A, { activeAt = 0, snoozeAt = 0 } = {}) {
   return Math.max(lastSetOf(A)?.at || 0, num(A?.start), num(activeAt), num(snoozeAt))
-}
-
-/** When a workout that ended by itself really ended: the reach of its sets plus the usual rest. */
-export function honestEnd(A, { restSec = DEFAULT_REST_SEC, now = Date.now() } = {}) {
-  const last = lastSetOf(A)
-  // Nothing logged: it ended where it began (or where it was last touched, if later).
-  if (!last) return Math.min(now, Math.max(num(A?.start), 0) || now)
-  // The reach of the run of sets (a cardio row's own minutes included), however long ago.
-  const reach = sessionEnd(A, Number.MAX_SAFE_INTEGER)
-  return Math.min(now, Math.max(reach, last.at) + usualRestSec(last, restSec) * 1000)
 }
 
 /**

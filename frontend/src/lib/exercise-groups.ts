@@ -55,6 +55,11 @@ const identity = (S: Profile, members: RoutineSlot[], [lo, hi]: Bounds): GroupId
 
 const stageKey = (context: GroupContext, stage: number) => JSON.stringify([context, stage])
 
+function activeStage(S: Profile, context: GroupContext) {
+  const earned = (n: number) => S.groupStages?.[stageKey(context, n)]?.earned
+  return earned(3) ? 3 : earned(2) ? 2 : 1
+}
+
 export function materialize(S: Profile, r: Routine): Routine {
   if (!r?.ex?.some(slot => slot?.members)) return r
   return { ...r, ex: r.ex.map((slot, i) => {
@@ -66,8 +71,7 @@ export function materialize(S: Profile, r: Routine): Routine {
       identity(S, members, bounds), i === 0,
       members.map(m => [policyFor(m, r, 'reps', profileRule(S)), resistanceOf(m), !!m.side, dbLoadFor(S, m) === 'as']),
     ]
-    const earned = (n: number) => S.groupStages?.[stageKey(context, n)]?.earned
-    const stage = earned(3) ? 3 : earned(2) ? 2 : 1
+    const stage = activeStage(S, context)
     return { ...members[stage - 1]!, group: { context, stage } }
   }) }
 }
@@ -162,14 +166,13 @@ export const activeIssue = (S: Profile, entries: Entry[]) => validate(S, entries
 export function awardGroups(S: State, w: Workout, now: number) {
   const awards: [string, string][] = []
   for (const e of w.entries) {
-    if (!e.group || !canProgress(w, e)) continue
+    if (!e.group || e.sessionOnly || !canProgress(w, e)) continue
     const { stage, context } = e.group
     const [ids, , max] = context[0]
     if ((stage !== 1 && stage !== 2) || ids.length !== 3 || ids[stage - 1] !== exerciseKey(S, e.id)) continue
-    const key = stageKey(context, stage + 1)
-    if (S.groupStages?.[key]?.earned || !allRequired(e, e.planned?.sets ?? 0, max, massAt(S, w))) continue
+    if (activeStage(S, context) !== stage || !allRequired(e, e.planned?.sets ?? 0, max, massAt(S, w))) continue
     S.groupStages ??= {}
-    S.groupStages[key] = { earned: true, _ts: now }
+    S.groupStages[stageKey(context, stage + 1)] = { earned: true, _ts: now }
     awards.push([e.id, ids[stage]!])
   }
   return awards

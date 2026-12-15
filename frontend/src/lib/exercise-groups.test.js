@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { materialize, groupMembers, planIssue, awardGroups, withBounds, activeIssue } from './exercise-groups.ts'
+import { finishCompare } from './finish-compare.js'
 import { buildSessionEntries } from './session-start.js'
 import { buildCompletedWorkout } from './finish-workout.ts'
 import { leftoversOf } from './leftovers.js'
@@ -80,6 +81,29 @@ function openedLoad(S) {
   return buildSessionEntries(S, S.routines[0])[0].sets[0].w
 }
 
+it('previews bodyweight and a manual loaded opening, or the destination’s own earned work', () => {
+  const S = state()
+  const qualify = at => {
+    const w = { ...logged(S), id: String(at), completedAt: at, start: at - 1, exposureStart: at - 1 }
+    if (w.entries[0].id === bw.id) w.entries[0].sets.forEach(s => { s.w = 0 })
+    S.workouts.push(w)
+    expect(awardGroups(S, w, at)).toHaveLength(1)
+    return w
+  }
+  const body = qualify(10)
+  expect(finishCompare(S, body)[0].next).toEqual({ id: bw.id, w: null, r: 10, side: false, sets: 3, kind: null })
+  expect(openedLoad(S)).toBe(0)
+  const latDay = qualify(20)
+  expect(finishCompare(S, latDay)[0].next).toMatchObject({ id: lat.id, w: null, manual: true, sets: 3, r: 15, kind: null })
+  expect(openedLoad(S)).toBeNull()
+  const [e] = buildSessionEntries(S, S.routines[0])
+  e.sets = [{ done: true, w: 52, r: 15, workIndex: 0 }]
+  S.workouts.unshift({ id: 'earlier', entries: [e], completedAt: 2 })
+  const next = finishCompare(S, latDay)[0].next
+  expect(next.w).toBeGreaterThan(52)
+  expect(next).toMatchObject({ id: lat.id, w: openedLoad(S), kind: null })
+})
+
 it('keeps previous achievements for each position, exact range, order, policy and technical context', () => {
   const S = state()
   awardGroups(S, logged(S), 20)
@@ -99,7 +123,7 @@ it('keeps previous achievements for each position, exact range, order, policy an
 it('does not pool shortfalls, mixed help, exclusion, absent ordinals or alternative exercises', () => {
   const S = state()
   for (const r of [[18,15,14], [15,15]]) expect(awardGroups(S, logged(S, r), 20)).toEqual([])
-  for (const patch of [{ noProg: true }, { deload: true }, { override: true }, { id: '0025' }, { group: undefined }]) {
+  for (const patch of [{ noProg: true }, { deload: true }, { override: true }, { id: '0025' }, { group: undefined }, { sessionOnly: true }]) {
     const w = logged(S)
     Object.assign(w.entries[0], patch)
     expect(awardGroups(S, w, 20)).toEqual([])
@@ -110,6 +134,21 @@ it('does not pool shortfalls, mixed help, exclusion, absent ordinals or alternat
     expect(awardGroups(S, w, 20)).toEqual([])
   }
   expect(first(S).id).toBe('0017')
+})
+
+it('needs only the original count and cannot add a lower achievement after a later one', () => {
+  const S = state()
+  const w = logged(S, [15, 15, 15, 8])
+  expect(w.entries[0].planned.sets).toBe(3)
+  expect(awardGroups(S, w, 20)).toEqual([['0017', '0652']])
+  const [second] = Object.keys(S.groupStages)
+  const next = logged(S)
+  next.entries[0].sets.forEach(row => { row.w = 0 })
+  expect(awardGroups(S, next, 30)).toEqual([['0652', '2330']])
+  delete S.groupStages[second]
+  expect(first(S).group.stage).toBe(3)
+  expect(awardGroups(S, w, 40)).toEqual([])
+  expect(S.groupStages[second]).toBeUndefined()
 })
 
 it('requires one valid floor throughout, even across equipment changes or a late mass answer', () => {

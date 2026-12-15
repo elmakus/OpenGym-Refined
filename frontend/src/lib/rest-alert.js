@@ -25,20 +25,13 @@ export const REST_CHANNEL_ID = 'rest-over'
 // posted on a second channel that never vibrates (RestAlert.java).
 export const REST_QUIET_CHANNEL_ID = 'rest-over-quiet'
 
-// One object the native side schedules. Public + high is what the notification shade can show.
-// The lock screen follows the user's notification settings.
-// `key` is a preset's key or the user's own colour as '#rrggbb' (lib/accent.js accentValue).
-export function accentColors(key) {
-  const { accent, ink } = accentPair(key)
-  return { accent: argb(accent), ink: argb(ink) }
-}
+const accentColor = key => argb(accentPair(key).accent)
 
 // `cues`: alerts that follow this one by themselves, `[{ dt, title }]` with `dt` in ms after `at`
 // (timed holds that run themselves, lib/auto-holds.js chainCues): the count-in, the go and the end
 // of each hold, rung by the phone while the page sleeps. The native side books each one when the
 // one before it rang, so a skip or a paused rest moves them all (RestAlert.java, RestAlertPlugin.swift).
-// `countdown: false` books the alert without the rest's countdown card (a count-in or a hold has
-// none: the card's buttons are the rest's).
+// A count-in or a hold books its alert without the rest countdown card.
 const MAX_CUES = 16
 export function buildCues(cues) {
   if (!Array.isArray(cues)) return []
@@ -54,19 +47,12 @@ export function buildRestAlert({ at, title, countdownTitle, totalSec, accent, so
   // 'u:<hash>': a sound of one's own (lib/user-sounds.js), which the native side plays from its file.
   const kind = Object.hasOwn(REST_SOUNDS, tone) || /^u:[0-9a-f]{64}$/.test(tone || '') ? tone : classic === true ? 'classic' : 'chime'
   const totalMs = Math.max(1000, Math.round((totalSec > 0 ? totalSec : (at - now) / 1000) * 1000))
-  const colors = accentColors(accent)
   return {
     id: REST_ALERT_ID,
     channelId: vibrate ? REST_CHANNEL_ID : REST_QUIET_CHANNEL_ID,
     title: title || t('Rest’s over. Next set!'),
     countdownTitle: countdownTitle || t('Rest'),
-    pause: t('Pause'),
-    resume: t('Resume'),
-    minus: '− 15s',
-    plus: '+ 15s',
-    skip: t('Skip'),
-    accent: colors.accent,
-    ink: colors.ink,
+    accent: accentColor(accent),
     totalMs,
     at,
     allowWhileIdle: true,
@@ -152,7 +138,7 @@ export function holdRestAlert(leftSec, totalSec) {
   })
 }
 
-// What the notification's own buttons did (pause, ±15s, skip), for useUI to mirror in the bar.
+// Keep incoming native rest changes in step with the bar.
 let onNativeRest = null
 export function bindNativeRest(cb) { onNativeRest = cb }
 
@@ -233,10 +219,9 @@ export function hushNative() {
 // The running countdown repaints with this swatch. No-op when no rest is on screen.
 export function setRestAccent(key) {
   if (!MOBILE) return
-  const { accent, ink } = accentColors(key)
   enqueue(async () => {
     const p = await restPlugin()
-    if (p) await p.RestAlert.setAccent({ accent, ink })
+    if (p) await p.RestAlert.setAccent({ accent: accentColor(key) })
   })
 }
 
@@ -302,13 +287,7 @@ async function deliver(alert) {
     localOnly: alert.localOnly,
     countdownTitle: alert.countdownTitle,
     totalMs: alert.totalMs,
-    pause: alert.pause,
-    resume: alert.resume,
-    minus: alert.minus,
-    plus: alert.plus,
-    skip: alert.skip,
     accent: alert.accent,
-    ink: alert.ink,
     cues: alert.cues,
     countdown: alert.countdown,
   })
