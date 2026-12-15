@@ -217,17 +217,20 @@ const runWork = (set, get) => {
     const { S: st } = useStore.getState()
     const snd = st.sound, endSound = toneFor(st, 'hold')   // a timed hold's own slot (lib/user-sounds.js)
     if (left <= 0) {
-      if (seenLive && !wk.alerted && (!wk.owner || validHold(wk.owner))) {
+      const chimed = seenLive && !wk.alerted
+      const overtime = wk.overtime && left > -MAX_WORK_OVERTIME_SEC
+      if (overtime) set({ work: { ...wk, left, alerted: true } })
+      else {
+        const done = workDone || ownerDone(wk)
+        get().stopWork()
+        // A focused load can still be refused when the screen commits it.
+        const endedAt = Math.min(Date.now(), wk.endsAt - Math.min(0, left) * 1000)
+        if (done?.(wk.total - left, { chimed, endedAt }) === false) return
+      }
+      if (chimed && (!overtime || !wk.owner || validHold(wk.owner))) {
         endTone(snd, endSound, wk.endsAt)
         alertBuzz([200, 100, 200]); get().flashTimer()
       }
-      if (wk.overtime && left > -MAX_WORK_OVERTIME_SEC) { set({ work: { ...wk, left, alerted: true } }); return }
-      const done = workDone || ownerDone(wk)
-      get().stopWork()
-      // `chimed` tells the set's own tick that this end has already sounded and buzzed — not
-      // so when overtime ran out, whose end chime played when the target was reached.
-      // `endedAt`: when it ran out by the clock, which a phone that was locked hears of late.
-      if (done) done(wk.total - left, { chimed: seenLive && !wk.alerted, endedAt: Math.min(Date.now(), wk.endsAt - Math.min(0, left) * 1000) })
       return
     }
     if (left <= 3) { beep(snd, 660, 0.1); if (seenLive) cues.count(left) }
@@ -272,16 +275,19 @@ const validHold = (o, auto = false) => {
 // goes to its set, and a hold that ran out (or got its Done) ticks the set off. No rest follows:
 // that is the workout screen's to start, and the hold mostly ended while the app was away.
 const ownerDone = wk => !wk?.owner ? null : (elapsed, { abandoned = false, endedAt } = {}) => {
-  if (!ownerSet(useStore.getState(), wk.owner)) return
+  if (!ownerSet(useStore.getState(), wk.owner)) return false
   const { idx, i } = wk.owner
-  useStore.getState().update(s => {
+  let logged = false
+  const accepted = useStore.getState().update(s => {
     const entry = s.active.entries[idx]
     const st = entry.sets[i]
     keepHeld(st, elapsed, wk.total)
     if (abandoned || !toggleLogged(s, entry, i)) return
     delete st.planSec
     recordCompletion(s, idx, i, undefined, endedAt)
+    logged = true
   }, true)
+  return accepted && logged
 }
 const stopRestTicking = () => {
   if (timerInt) clearInterval(timerInt); timerInt = null
@@ -641,9 +647,8 @@ export const useUI = create((set, get) => ({
     // Paused time is not held time: the end moved out by it, and a paused hold holds its seconds.
     const elapsed = heldSec(wk, Math.min(at, Date.now()), { early: true, overtimeMax: wk.overtime ? MAX_WORK_OVERTIME_SEC : 0 })
     const done = workDone || ownerDone(wk)
-    if (!wk.owner || validHold(wk.owner)) vibrate(30)
     get().stopWork()
-    if (done) done(elapsed, { endedAt: Math.min(at, Date.now()) })
+    if (done?.(elapsed, { endedAt: Math.min(at, Date.now()) }) !== false) vibrate(30)
   },
   // A rest is starting while a hold runs that is not the one being ticked — a set finished on
   // another row, or on another exercise, which the List layout puts one tap away. The hold cannot

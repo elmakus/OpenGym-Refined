@@ -11,6 +11,7 @@ import Workout from './Workout.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI, WORK_KEY, REST_KEY } from '../store/useUI.js'
 import { EXIDX } from '../lib/exercises.ts'
+import { vibrate } from '../lib/sound.js'
 
 vi.mock('../lib/sound.js', () => ({ prepareAudio: vi.fn(), beep: vi.fn(), chime: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn(), unlock: vi.fn() }))
 vi.mock('../lib/api.js', () => ({ api: vi.fn(() => Promise.resolve({})), appBase: () => '/' }))
@@ -38,6 +39,12 @@ const entriesNow = () => useStore.getState().S.active.entries
 const doneOf = (idx = 0) => entriesNow()[idx].sets.map(s => s.done)
 const tapStart = () => act(() => container.querySelector('button[aria-label*=": Start set"]').click())
 const wait = ms => act(() => { vi.advanceTimersByTime(ms) })
+const enter = (input, value, blur = false) => act(() => {
+  input.focus()
+  Object.getOwnPropertyDescriptor(input.constructor.prototype, 'value').set.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  if (blur) input.blur()
+})
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -102,6 +109,30 @@ describe('holds that start by themselves', () => {
     wait(44_000)
     expect(useUI.getState().work).toBeNull()
     expect(doneOf()).toEqual([true, false])
+  })
+
+  it.each([5, 6])('checks a focused load of %i before announcing a completed hold', weight => {
+    renderWorkout([{ ...plank(2), id: '0289' }], { timerFlash: true, dumbbells: { kg: { weights: [5, 10] } } })
+    const flash = useUI.getState().timerFlashId
+    tapStart()
+    wait(8000)
+    enter(container.querySelector('.setrow input[aria-label*="Weight"]'), String(weight))
+    wait(2000)
+    const accepted = weight === 5
+    expect(entriesNow()[0].sets[0]).toMatchObject({ w: accepted ? 5 : 0, sec: 10, held: true, done: accepted })
+    expect(!!useUI.getState().timer).toBe(accepted)
+    expect(useUI.getState().timerFlashId - flash).toBe(accepted ? 1 : 0)
+  })
+
+  it('keeps the actual time without a success buzz when Done blurs an invalid load', () => {
+    renderWorkout([{ ...plank(2), id: '0289' }], { dumbbells: { kg: { weights: [5, 10] } } })
+    tapStart()
+    wait(6000)
+    enter(container.querySelector('.setrow input[aria-label*="Weight"]'), '6', true)
+    vibrate.mockClear()
+    act(() => useUI.getState().finishWorkEarly())
+    expect(entriesNow()[0].sets[0]).toMatchObject({ w: 0, sec: 6, planSec: 10, held: true, done: false })
+    expect(vibrate).not.toHaveBeenCalled()
   })
 
   it.each(['hold', 'count-in', 'rest'])('an accepted insertion before a %s follows the original exercise, a duplicate leaves it alone', async phase => {
@@ -196,17 +227,11 @@ describe('holds that start by themselves', () => {
   it.each([['Left', false], ['Right', true]])('does not start the prior load when the %s input is refused', (side, blur) => {
     renderWorkout([{ ...sideHold(), id: '0334' }], { dumbbells: { kg: { weights: [5, 10] } } })
     const input = container.querySelector(`input[aria-label="Set 1 (${side}): Weight (kg)"]`)
-    const enter = value => act(() => {
-      input.focus()
-      Object.getOwnPropertyDescriptor(input.constructor.prototype, 'value').set.call(input, value)
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-      if (blur) input.blur()
-    })
-    enter('6')
+    enter(input, '6', blur)
     tapStart()
     expect(useUI.getState().work).toBeNull()
     expect(entriesNow()[0].sets[0].w).toBe(0)
-    enter('5')
+    enter(input, '5', blur)
     tapStart()
     expect(useUI.getState().work?.owner.i).toBe(0)
     expect(entriesNow()[0].sets.slice(0, 2).map(r => r.w)).toEqual([5, 5])

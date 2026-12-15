@@ -166,6 +166,16 @@ it('keeps ineligible elapsed evidence when an earlier row was undone before pre-
   expect(row.at).toBeUndefined()
 })
 
+it('does not announce a refused completion before the screen rebinds', () => {
+  useStore.getState().update(s => { s.timerFlash = true })
+  const flash = useUI.getState().timerFlashId
+  localStorage.setItem(WORK_KEY, JSON.stringify({ endsAt: Date.now() + 1000, total: 32, owner: { ...owner, i: 1 } }))
+  expect(restoreWork()).toBe(true)
+  vi.advanceTimersByTime(1000)
+  expect(useStore.getState().S.active.entries[1].sets[1]).toMatchObject({ sec: 32, held: true, planSec: 32 })
+  expect(useUI.getState().timerFlashId).toBe(flash)
+})
+
 it('drops a running callback before an identical exercise in a different workout can receive it', () => {
   const done = vi.fn()
   useUI.getState().startWork(45, 'Plank', done, owner)

@@ -2216,11 +2216,11 @@ function ActiveWorkout() {
     const idx = mine ? holdAt.idx : owner.idx
     const i = mine ? holdAt.i : owner.i
     if (mine) holdAt = null
-    if (!ownerSet(useStore.getState(), { ...owner, idx, i })) return
+    if (!ownerSet(useStore.getState(), { ...owner, idx, i })) return false
     // Keep the actual seconds even when order or load no longer permits a tick.
     mutEntry(idx, en => keepHeld(en.sets[i], elapsed, plan))
     const restBefore = useUI.getState().timer
-    if (abandoned || !toggleRef.current(idx, i, undefined, { quiet: chimed, onFocusProgress, at: endedAt })) return
+    if (abandoned || !toggleRef.current(idx, i, undefined, { quiet: chimed, onFocusProgress, at: endedAt })) return false
     // Holds that run themselves (lib/auto-holds.js). A hold that ran out while the phone was locked
     // is heard of late: its set is logged at the time it ended and its rest started then, so the
     // rest is as far along as it would have been. With no rest after it, the next hold counts in.
