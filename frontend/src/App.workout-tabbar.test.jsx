@@ -21,6 +21,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 let host, root, original
 
 beforeEach(() => {
+  vi.useFakeTimers()
   original = useStore.getState()
   localStorage.setItem('gym_guest', '1')
   window.location.hash = '#/workout'
@@ -43,6 +44,8 @@ afterEach(() => {
   useUI.getState().stopRest()
   useUI.getState().stopWork()
   useStore.setState(original)
+  vi.advanceTimersByTime(350) // Let Modals finish restoring scroll before happy-dom goes away.
+  vi.useRealTimers()
   localStorage.clear()
 })
 

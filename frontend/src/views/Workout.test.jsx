@@ -638,6 +638,22 @@ describe('set ticks for screen readers', () => {
 })
 
 describe('Workout add exercise flow', () => {
+  it('keeps adding after its own insertions while refusing a config from an earlier position', async () => {
+    await mount([exercise('first', [false]), exercise('last', [false])])
+    await click([...container.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add exercise'))
+    const pick = mocks.exercisePicker.mock.calls.at(-1)[0]
+    await act(async () => { pick({ id: '0027' }) })
+    const stale = mocks.exConfigSheet.mock.calls.at(-1)[2]
+    await act(async () => { pick({ id: '0025' }, true) })
+    await act(async () => { pick({ id: '0025' }, true) })
+    await act(async () => { pick({ id: '1236' }) })
+    const save = mocks.exConfigSheet.mock.calls.at(-1)[2]
+    await act(async () => { save({ sets: 2, reps: 24, repsMin: 16 }) })
+    expect(mocks.S.active.entries.map(e => e.id)).toEqual(['first', '0025', '1236', 'last'])
+    expect(mocks.S.active.cur).toBe(2)
+    await act(async () => { expect(stale({ sets: 3, reps: 10 })).toBe(false) })
+  })
+
   it.each([
     ['current position', a => { a.cur = 1 }],
     ['unit boundary', a => { delete a.entries[1].sg }],

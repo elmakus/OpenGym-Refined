@@ -1912,65 +1912,71 @@ function ActiveWorkout() {
     workoutCompleteSheet()
   }
   // Adds an exercise after the current unit: the button under the session and the ⋯ menu's Add.
-  const addExercise = () => exercisePicker((ex, quick) => {
-    // A freehand add inherits the current unit's routine (its `rid`) so it lands in that
-    // routine's block in a combined session and gets a real prescription; a routine-less
-    // freestyle session has no `rid` to inherit. It inherits the block's `noProg` too: an
-    // exercise added to a rehab or deload routine's block is kept out of progression like the
-    // rest of it, the way a swap or an edit there is — it takes the routine's own numbers and
-    // never becomes the baseline the regular sessions progress from. An exercise kept out by
-    // hand (its ⋯ menu) is that exercise's own choice for today and is not passed on; a session
-    // kept out as a whole (the header ⋮) takes the new one with it (joinSessionNoProg).
-    const curEntry = A.entries[A.cur]
-    const curRid = curEntry?.rid
-    const routine = curRid ? S.routines.find(r => r.id === curRid) : null
-    const freestyle = !routine
-    // Freestyle has no routine prescription to apply: show the last target in the config
-    // sheet and carry its completed rows forward. A planned session uses its configured
-    // target when progression is off, while progression-enabled sessions keep their path.
-    const seed = freestyle ? freestyleConfig(sessionHistory(S), { id: ex.id, ...pickedExerciseConfig(ex.id, undefined, S) }) : null
-    const commit = cfg => {
-      const { S: now, ownerSession } = useStore.getState()
-      const current = now.active
-      if (!owner || owner !== ownerSession() || !sameOccurrence(current, A, A.cur) || current.cur !== A.cur) return false
-      const source = curRid ? now.routines.find(r => r.id === curRid) : null
-      if (routine && !source) return false
-      if (!editable) {
-        const target = { ...viewTarget(now, ex.id, cfg), id: ex.id }
-        const mode = modeOf(target)
-        if (!Number.isInteger(cfg.sets) || cfg.sets < 1 || cfg.sets > PLAN_MAX_SETS ||
-            (mode === 'reps' && !repBounds(target)) ||
-            (mode === 'time' && !(Number.isInteger(cfg.sec) && cfg.sec > 0))) return false
-        // Zero is also the picker's default when no load has been entered.
-        if (target.weight != null && target.weight !== 0) {
-          const error = loadChoices(exView(sessionGymView(now), ex.id), target).error(target.weight)
-          if (error) { warn(error); return false }
+  const addExercise = () => {
+    // The picker stays open for multiple adds. Only its own successful insert can move the next pick.
+    let next = A
+    return exercisePicker((ex, quick) => {
+      const from = next
+      // A freehand add inherits the current unit's routine (its `rid`) so it lands in that
+      // routine's block in a combined session and gets a real prescription; a routine-less
+      // freestyle session has no `rid` to inherit. It inherits the block's `noProg` too: an
+      // exercise added to a rehab or deload routine's block is kept out of progression like the
+      // rest of it, the way a swap or an edit there is — it takes the routine's own numbers and
+      // never becomes the baseline the regular sessions progress from. An exercise kept out by
+      // hand (its ⋯ menu) is that exercise's own choice for today and is not passed on; a session
+      // kept out as a whole (the header ⋮) takes the new one with it (joinSessionNoProg).
+      const curEntry = from.entries[from.cur]
+      const curRid = curEntry?.rid
+      const routine = curRid ? S.routines.find(r => r.id === curRid) : null
+      const freestyle = !routine
+      // Freestyle has no routine prescription to apply: show the last target in the config
+      // sheet and carry its completed rows forward. A planned session uses its configured
+      // target when progression is off, while progression-enabled sessions keep their path.
+      const seed = freestyle ? freestyleConfig(sessionHistory(S), { id: ex.id, ...pickedExerciseConfig(ex.id, undefined, S) }) : null
+      const commit = cfg => {
+        const { S: now, ownerSession } = useStore.getState()
+        const current = now.active
+        if (!owner || owner !== ownerSession() || !sameOccurrence(current, from, from.cur) || current.cur !== from.cur) return false
+        const source = curRid ? now.routines.find(r => r.id === curRid) : null
+        if (routine && !source) return false
+        if (!editable) {
+          const target = { ...viewTarget(now, ex.id, cfg), id: ex.id }
+          const mode = modeOf(target)
+          if (!Number.isInteger(cfg.sets) || cfg.sets < 1 || cfg.sets > PLAN_MAX_SETS ||
+              (mode === 'reps' && !repBounds(target)) ||
+              (mode === 'time' && !(Number.isInteger(cfg.sec) && cfg.sec > 0))) return false
+          // Zero is also the picker's default when no load has been entered.
+          if (target.weight != null && target.weight !== 0) {
+            const error = loadChoices(exView(sessionGymView(now), ex.id), target).error(target.weight)
+            if (error) { warn(error); return false }
+          }
         }
+        const slot = current.entries[from.cur]
+        const noProg = builtOutOfProgression(slot, source)
+        const insertAt = insertionIndexAfterCurrentUnit(supersetUnits(current.entries), from.cur, current.entries.length)
+        const built = buildSessionEntry(now, ex.id, cfg, source, slot, insertAt === 0)
+        if (!update(s => {
+          const entry = { id: ex.id, ...built, ...(!editable && { sessionOnly: true, addedInSession: true }), ...(curRid ? { rid: curRid } : {}), ...(noProg ? { noProg: true } : {}) }
+          s.active.entries.splice(insertAt, 0, joinSessionNoProg(s.active, entry))
+          s.active.cur = insertAt
+        }, true, validateSession)) return false
+        next = useStore.getState().S.active
+        if (focusMode) focusPointerEpoch.current++
+        progressHighWater.current.splice(insertAt, 0, 0)
+        if (holdAt?.idx >= insertAt) holdAt.idx++
+        useUI.getState().shiftRestOwner(insertAt, 1)
+        return true
       }
-      const slot = current.entries[A.cur]
-      const noProg = builtOutOfProgression(slot, source)
-      const insertAt = insertionIndexAfterCurrentUnit(supersetUnits(current.entries), A.cur, current.entries.length)
-      const built = buildSessionEntry(now, ex.id, cfg, source, slot, insertAt === 0)
-      if (!update(s => {
-        const entry = { id: ex.id, ...built, ...(!editable && { sessionOnly: true, addedInSession: true }), ...(curRid ? { rid: curRid } : {}), ...(noProg ? { noProg: true } : {}) }
-        s.active.entries.splice(insertAt, 0, joinSessionNoProg(s.active, entry))
-        s.active.cur = insertAt
-      }, true, validateSession)) return false
-      if (focusMode) focusPointerEpoch.current++
-      progressHighWater.current.splice(insertAt, 0, 0)
-      if (holdAt?.idx >= insertAt) holdAt.idx++
-      useUI.getState().shiftRestOwner(insertAt, 1)
-      return true
-    }
-    // The "+" on a picker row reads as "add this now" — routed through the same detail
-    // sheet before, so it added nothing until you'd scrolled past it and found the real
-    // button. Quick-add commits with the same default (or, freestyle, last-session) config
-    // the sheet would have opened with; tapping the row still opens that sheet for anyone
-    // who wants to set sets/reps first.
-    if (quick) { if (commit(seed || pickedExerciseConfig(ex.id, undefined, S))) useUI.getState().toast(t('“{0}” added to {1}', exerciseNameText(ex), routine ? routine.name : t('Freestyle'))) }
-    // The confirm names what it changes: this workout, never the routine behind it.
-    else exConfigSheet(ex, null, commit, null, routine, seed, null, t('Add to this workout'), { liveAdd: !editable, freestyle: freestyle ? 'add' : false })
-  })
+      // The "+" on a picker row reads as "add this now" — routed through the same detail
+      // sheet before, so it added nothing until you'd scrolled past it and found the real
+      // button. Quick-add commits with the same default (or, freestyle, last-session) config
+      // the sheet would have opened with; tapping the row still opens that sheet for anyone
+      // who wants to set sets/reps first.
+      if (quick) { if (commit(seed || pickedExerciseConfig(ex.id, undefined, S))) useUI.getState().toast(t('“{0}” added to {1}', exerciseNameText(ex), routine ? routine.name : t('Freestyle'))) }
+      // The confirm names what it changes: this workout, never the routine behind it.
+      else exConfigSheet(ex, null, commit, null, routine, seed, null, t('Add to this workout'), { liveAdd: !editable, freestyle: freestyle ? 'add' : false })
+    })
+  }
   // Which gym this session is at (#808): small in the header, one tap to switch, only with two gyms
   // or more. A saved workout being edited shows where it was done and does not switch. Switching
   // mid-session asks first, then moves the sets not done yet onto that gym's plates and dumbbells.
