@@ -129,6 +129,34 @@ it.each(['L', 'R'])('trims to the surviving limb after Undo %s without changing 
   expect(intervals(saved)).toEqual([])
 })
 
+it('does not use the surviving limb’s time for a pair rechecked in saved history', () => {
+  const S = state(entry('x', [row()]), entry('pair', [makeSideSet(row())]), entry('y', [row(), row()]))
+  const log = (side, at) => {
+    const sets = S.active.entries[1].sets
+    sets[0] = toggleSide(sets[0], side)
+    recordCompletion(S, 1, 0, side, at)
+  }
+  tick(S, 0, 0, 10000)
+  log('R', 20000)
+  log('L', 30000)
+  tick(S, 2, 0, 40000)
+  tick(S, 2, 1, 50000)
+  S.workouts.push(finish(S))
+  S.active = null
+  expect(intervals(S.workouts[0])).toEqual([['pair', 20, -100], ['y', 10, -110], ['y', 10, -110]])
+  editCompletedSession(S, 'w')
+  log('R', 910000)
+  saveWorkoutEdit(S)
+  editCompletedSession(S, 'w')
+  log('R', 920000)
+  const saved = saveWorkoutEdit(S)
+  expect(intervals(saved)).toEqual([['y', 10, -110]])
+  const pair = saved.entries[1].sets[0]
+  expect(pair.sides.L.at).toBe(30000)
+  expect(pair.sides.R).not.toHaveProperty('at')
+  expect(pair).not.toHaveProperty('at')
+})
+
 it('does not join across an undone exercise after replacement and recreation', () => {
   const S = state(...['x', 'y', 'z', 'w'].map(id => entry(id, [row()])))
   for (let i = 0; i < 4; i++) tick(S, i, 0, 10000 * (i + 1))

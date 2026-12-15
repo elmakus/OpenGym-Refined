@@ -296,7 +296,11 @@ export function recordCompletion(S, idx, i, side, at = Date.now()) {
     else delete row.at
     return null
   }
-  if (A.editingWorkoutId) return null
+  if (A.editingWorkoutId) {
+    // A surviving limb’s time cannot date a pair completed in the editor.
+    delete row.at
+    return null
+  }
   if (side) row.sides[side].at = at
   row.at = partner?.done ? Math.max(partner.at, at) : at
   const flow = completionRest(S, idx, i)
