@@ -39,11 +39,11 @@ export function adpResults(S: State, e: Entry, workout: Workout, loads = loadCho
   return { anchor, live, next, hint: Math.max(min, Math.min(anchor.r, max)) }
 }
 
-export function refreshAdp(S: State, e: Entry) {
+export function refreshAdp(S: State, e: Entry, loads?: ReturnType<typeof loadChoices>) {
   const active = S.active
   if (!active || active.editingWorkoutId || e.planned?.policy !== 'adp' || !canProgress(active, e)) return
   if (active.massPrompt === 'pending' && ['weighted', 'assisted'].includes(meaningOf(e))) return
-  const loads = loadChoices(S, shapeOf(e))
+  loads ??= loadChoices(S, shapeOf(e))
   const result = adpResults(S, e, active, loads)
   const first = e.sets.find(ordinary)
   const original = e.target?.weight
@@ -97,7 +97,7 @@ function floorPlan(prior: Prior, floor: number, bounds: [number, number], cfg: E
   return capped && sets >= cap ? { sets, reps, harderVariation: true, why: ['{0} sets of {1}. Time to add weight or try a harder variation.', sets, reps] } : { sets, reps }
 }
 
-export function adpPrescription(S: State, cfg: ExerciseCfg, first: boolean, cap: number): Prescription {
+export function adpPrescription(S: State, cfg: ExerciseCfg, first: boolean, cap: number, loads = loadChoices(S, cfg)): Prescription {
   const e: Entry = {
     id: cfg.id!, sets: [], target: withMeaning(S, cfg),
     planned: { ...cfg, first, policy: 'adp', resistance: resistanceOf(cfg) },
@@ -106,7 +106,6 @@ export function adpPrescription(S: State, cfg: ExerciseCfg, first: boolean, cap:
   const prior = adpHistory(S, e)
   const history = prior.filter(p => compatible(p.entry, e))
   const earned = history[0]
-  const loads = loadChoices(S, cfg)
   const result = earned && adpResults(S, earned.entry, earned.workout, loads)
   let weight = result?.next
   if (!result) {

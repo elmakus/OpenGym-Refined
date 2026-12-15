@@ -112,7 +112,7 @@ export function toggleLogged(S: State, e: Entry, i: number, side?: Side) {
 }
 
 // Mutate a store draft in the exercise's displayed unit.
-export function changeSet(S: State, e: Entry, i: number, field: string, v: number | null, side?: Side, origin: 'manual' | 'revealed' = 'manual') {
+export function changeSet(S: State, e: Entry, i: number, field: string, v: number | null, side?: Side, origin: 'manual' | 'revealed' = 'manual', loads?: ReturnType<typeof loadChoices>) {
   const past = S.active?.editingWorkoutId || S.active?.backfill
   const row = e?.sets?.[i]
   const part = side ? row?.sides?.[side] : row
@@ -121,7 +121,7 @@ export function changeSet(S: State, e: Entry, i: number, field: string, v: numbe
   if (field === 'w') {
     if (v != null && !validLoad(v)) return false
     const cfg = shapeOf(e)
-    const loads = loadChoices(S, cfg)
+    loads ??= loadChoices(S, cfg)
     if (v == null && (unweighted(meaningOf(e)) || (modeOf(cfg) === 'time' && loads.valid(0)))) v = 0
     if (!past && (weightLocked(e, i) || (v == null ? part.done : !loads.valid(v)))) return false
     const prev = part.w
@@ -159,6 +159,6 @@ export function changeSet(S: State, e: Entry, i: number, field: string, v: numbe
     if (field === 'sec') delete row.planSec
     e.sets[i] = markWarmupEdited(e.sets[i]!, field)
   }
-  if (!past && ordinary(row) && (field === 'w' || (field === 'r' && part.done))) refreshAdp(S, e)
+  if (!past && ordinary(row) && (field === 'w' || (field === 'r' && part.done))) refreshAdp(S, e, loads)
   return true
 }

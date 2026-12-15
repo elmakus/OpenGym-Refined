@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App, { widgetLinkDeps } from './App.jsx'
 import { buildSessionEntries } from './lib/session-start.js'
 import { runWidgetLink } from './lib/widget-links.js'
 import { discardWorkoutNow, finishWorkoutNow, finishWorkoutSheet } from './sheets.jsx'
 import { massAt } from './lib/work-evidence.ts'
+import { adpResults } from './lib/adp.ts'
+import { MOBILE } from './lib/mobile.js'
 import { DEF, useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 
@@ -19,6 +21,13 @@ vi.mock('./lib/api.js', async importOriginal => ({
 }))
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 let host, root, original
+let full = false
+const write = Storage.prototype.setItem
+const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (key, value) {
+  if (full && key === 'gym_state_v1') throw new DOMException('quota', 'QuotaExceededError')
+  return write.call(this, key, value)
+})
+afterAll(() => storage.mockRestore())
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -39,6 +48,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  full = false
   act(() => root.unmount())
   host.remove()
   useUI.getState().stopRest()
@@ -96,7 +106,7 @@ it.each([['Save', 26], ['Skip', 29]])('waits for a valid full-body anchor and as
   expect(useUI.getState().sheets.at(-1)?.locked).toBe(true)
   expect(dialog().textContent).toMatch(/approximate/i)
   expect(dialog().querySelector('input').value).toBe('')
-  for (const bad of ['', '5e0', '-50']) {
+  for (const bad of ['', '5e0', '-50', '−50', '0', '8.0.0']) {
     type(dialog().querySelector('input'), bad)
     click('Save')
     expect(active().massPrompt).toBe('pending')
@@ -111,6 +121,95 @@ it.each([['Save', 26], ['Skip', 29]])('waits for a valid full-body anchor and as
   expect(active().entries[0].sets[1].w).toBe(expected)
   tick()
   tick()
+  expect(useUI.getState().sheets).toHaveLength(0)
+})
+
+it('waits for the current profile before presenting the restored question', async () => {
+  useStore.getState().update(s => { s.active.massPrompt = 'pending' })
+  useStore.setState({ ready: false })
+  await act(async () => root.render(<App />))
+  expect(dialog()).toBeNull()
+  expect(!!host.querySelector('.setrow')).toBe(!MOBILE)
+  act(() => useStore.setState({ ready: true }))
+  expect(dialog().textContent).toMatch(/approximate/i)
+})
+
+it.each([
+  ['Save', 15, 14, 26], ['Skip', 15, 14, 27.5], ['Save', 9, 9, 30], ['Skip', 9, 9, 30],
+])('%s after R%i/L%i refreshes the weaker paired result and retains the rest deadline', async (action, right, left, w) => {
+  const cfg = { id: '0017', sets: 2, side: true, reps: 24, repsMin: 16, prog: 'adp', restSec: 90,
+    warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] }
+  useStore.getState().update(s => {
+    s.stackWeights = { '0017': { weights: [5, 26, 27.5, 30, 80] } }
+    s.workoutView = s.active.workoutView = 'cards'
+    s.active.mass = null
+    s.active.entries = buildSessionEntries(s, { id: 'r', ex: [cfg] })
+  })
+  await act(async () => root.render(<App />))
+  const row = i => host.querySelectorAll('.setrow')[i]
+  const tick = i => act(() => row(i).querySelector('[role=checkbox]').click())
+  const sets = () => active().entries[0].sets
+  type(row(0).querySelector('.w input'), '30')
+  expect(sets()[0].warmup).toBe(true)
+  tick(0)
+  tick(1)
+  expect(dialog()).toBeNull()
+  type(row(3).querySelector('.r input'), String(right))
+  tick(3)
+  expect(dialog()).toBeNull()
+  type(row(2).querySelector('.r input'), String(left))
+  tick(2)
+  expect(dialog().textContent).toMatch(/approximate/i)
+  expect(sets()[2].sides.L).toMatchObject({ w: 30, r: 12 })
+  const deadline = useUI.getState().timer.endsAt
+  act(() => vi.advanceTimersByTime(2000))
+  if (action === 'Save') type(dialog().querySelector('input'), '80')
+  click(action)
+  expect(useUI.getState().timer.endsAt).toBe(deadline)
+  expect(active().massPrompt).toBe('answered')
+  expect(useStore.getState().S.bodyweight.map(r => r.w)).toEqual(action === 'Save' ? [80] : [])
+  for (const part of Object.values(sets()[2].sides)) expect(part).toMatchObject({ w, r: left === 9 ? 9 : 12 })
+  tick(2)
+  tick(2)
+  expect(useUI.getState().sheets).toHaveLength(0)
+})
+
+it('keeps performed assistance at the newly supplied mass without awarding progression', async () => {
+  const cfg = { id: '0017', sets: 2, reps: 12, repsMin: 8, prog: 'adp' }
+  useStore.getState().update(s => {
+    s.stackWeights = { '0017': { weights: [5, 30, 80] } }
+    s.workoutView = s.active.workoutView = 'cards'
+    s.active.mass = null
+    s.active.entries = buildSessionEntries(s, { id: 'r', ex: [cfg] })
+  })
+  await act(async () => root.render(<App />))
+  type(host.querySelector('.setrow .w input'), '80')
+  act(() => host.querySelector('.setrow [role=checkbox]').click())
+  type(dialog().querySelector('input'), '80')
+  click('Save')
+  const e = active().entries[0]
+  expect(e.sets[0]).toMatchObject({ w: 80, done: true })
+  expect(e.sets[1].w).toBe(30)
+  expect(adpResults(useStore.getState().S, e, active())).toBeNull()
+})
+
+it.each(['Save', 'Skip'])('keeps the pending answer and input when primary storage refuses %s', async action => {
+  useStore.getState().update(s => { s.active.massPrompt = 'pending' })
+  await act(async () => root.render(<App />))
+  type(dialog().querySelector('input'), '80')
+  const before = useStore.getState().S
+  const stored = localStorage.getItem('gym_state_v1')
+  full = true
+  click(action)
+  expect(active().massPrompt).toBe('pending')
+  expect(useStore.getState().S).toBe(before)
+  expect(localStorage.getItem('gym_state_v1')).toBe(stored)
+  expect(dialog().querySelector('input').value).toBe('80')
+  expect(useUI.getState().toastMsg).toMatch(/still open.*storage/)
+  full = false
+  click(action)
+  expect(active()).toMatchObject({ massPrompt: 'answered', mass: action === 'Save' ? 80 : null })
+  expect(useStore.getState().S.bodyweight).toHaveLength(action === 'Save' ? 1 : 0)
   expect(useUI.getState().sheets).toHaveLength(0)
 })
 
@@ -175,7 +274,7 @@ it.each(['Save', 'Skip'])('restores the locked question on Home, with no Finish 
   expect(useUI.getState().sheets).toHaveLength(0)
 })
 
-it('rechecks the stored owner before accepting a large-change confirmation', async () => {
+it.each(['owner', 'readiness', 'workout'])('rechecks %s before accepting a large-change confirmation', async change => {
   useStore.getState().update(s => {
     s.bodyweight = [{ d: '2025-01-01', w: 50 }]
     s.active.massPrompt = 'pending'
@@ -184,7 +283,9 @@ it('rechecks the stored owner before accepting a large-change confirmation', asy
   type(dialog().querySelector('input'), '80')
   click('Save')
   expect(useUI.getState().sheets).toHaveLength(2)
-  localStorage.setItem('gym_owner', 'other')
+  if (change === 'owner') localStorage.setItem('gym_owner', 'other')
+  if (change === 'readiness') act(() => useStore.setState({ ready: false }))
+  if (change === 'workout') act(() => useStore.getState().update(s => { s.active.id = 'new' }))
   act(() => [...host.querySelectorAll('.center button')].find(b => b.textContent === 'Save as typed').click())
   expect(active().massPrompt).toBe('pending')
   expect(useStore.getState().S.bodyweight.map(r => r.w)).toEqual([50])

@@ -85,6 +85,17 @@ it('withdraws live corrections on Undo and protects actual, manual and revealed 
   expect(e.sets[1].r).toBe(5)
 })
 
+it('recomputes Live and Next separately after corrections without compounding', () => {
+  const rows = [row(100, 12), row(102.5, 10)]
+  expect(result(rows)).toMatchObject({ live: 102.5, next: 105 })
+  rows[1].r = 6
+  expect(result(rows)).toMatchObject({ live: 100, next: 105 })
+  rows[0].done = false
+  expect(result(rows)).toBeNull()
+  const actuals = [row(50, 6), row(50, 14), row(50, 14), row(55, 14), row(60, 6)]
+  expect(actuals.map((_, i) => result(actuals.slice(0, i + 1)).live)).toEqual([45, 55, 55, 60, 60])
+})
+
 it('orders earned, retained seed, midpoint, conservative fallback and manual across compatible history', () => {
   const old = work([row(50, 14)])
   const S = state([prior(old)])
@@ -94,7 +105,7 @@ it('orders earned, retained seed, midpoint, conservative fallback and manual acr
   expect(open(S, cfg, true).sets[0].w).toBeGreaterThan(50)
   expect(open(S, { ...cfg, reps: 22 }).sets[0].w).toBeLessThan(50)
   const list = { stackWeights: withStack({}, cfg.id, [25, 30, 45]) }
-  const aged = state([prior(work([row(20, 10)]), 50 * 86400000)], list)
+  const aged = state([prior(work([row(20, 10)]), 43 * 86400000)], list)
   expect(open(aged).sets[0].w).toBe(25)
   expect(open(aged, cfg, true).sets[0].w).toBeNull()
   old.planned.policy = 'linear'
@@ -121,6 +132,19 @@ it('uses full-body resistance, directional help, confirmed zero and one step aft
 const help = { ...cfg, id: '0017', repsMin: 6, reps: 10, inc: 5 }
 const pins = { stackWeights: withStack({}, help.id, [5, 10, 15, 20, 25, 30, 40, 60, 80]) }
 const atFloor = (sets, r = 10, w = 5) => Array.from({ length: sets }, () => ({ ...row(w, r), floor: 5 }))
+
+it('caps assistance before the nearest-pin tie and takes one step after Skip', () => {
+  const S = state([], { stackWeights: withStack({}, help.id, [5, 10, 20, 25, 30, 80]) })
+  expect(result([row(30, 10)], help, S)).toMatchObject({ live: 30, next: 25 })
+  expect(result([row(30, 20)], help, S)).toMatchObject({ live: 20, next: 20 })
+  S.active.mass = null
+  S.active.massPrompt = 'answered'
+  expect(result([row(30, 20)], help, S)).toMatchObject({ live: 25, next: 25 })
+})
+
+it.each([[6, 0, 0], [10, 0, 0], [12, 0, 2.5], [14, 7.5, 7.5]])('treats zero added load × %i as weighted work', (reps, live, next) => {
+  expect(result([row(0, reps)], { ...cfg, id: '0841' })).toMatchObject({ live, next })
+})
 
 it('previews the legal assistance at the latest weigh-in without replacing a frozen unknown', () => {
   const saved = { ...prior(work([row(60, 8)], help)), completedAt: Date.now() - 86400000 }
@@ -353,6 +377,29 @@ it('holds a confirmed weighted zero when the suggested weekly deload is accepted
   const e = open(S, c)
   expect(e).toMatchObject({ deload: true, noProg: true, target: { weight: 0, sets: 2, reps: 12 } })
   expect(e.sets.map(r => r.w)).toEqual([0, 0])
+})
+
+it.each([[0, 0], [undefined, 5], [80, 5]])('holds the least confirmed assistance on a deload after 5 and %s', (w, expected) => {
+  const S = state([prior(work([row(5, 8), row(w, 9)], help))], { weekStart: 1, hideSuggestedReps: true })
+  S.active.d = '2026-11-18'
+  const normal = open(S, help)
+  expect(hiddenReps(S, normal, normal.sets[0])).toBe(true)
+  S.deloadCycle = { extra: ['2026-11-16'] }
+  const e = open(S, help)
+  expect(e.sets.map(s => [s.w, s.r])).toEqual([[expected, 10], [expected, 10]])
+  expect(hiddenReps(S, e, e.sets[0])).toBe(false)
+  expect(S.hideSuggestedReps).toBe(true)
+})
+
+it('uses complete equal-load pairs within the prescribed rows for weekly assistance', () => {
+  const c = { ...help, side: true, sets: 2, repsMin: 12, reps: 20 }
+  const pair = w => ({ ...row(w, 18), sides: { R: row(w, 10), L: row(w, 8) } })
+  const last = prior(work([pair(5), pair(0), pair(0)], c))
+  const S = state([last], { weekStart: 1, deloadCycle: { extra: ['2026-11-16'] } })
+  S.active.d = '2026-11-18'
+  expect(open(S, c).target.weight).toBe(0)
+  last.entries[0].sets[1].sides.L.w = 10
+  expect(open(S, c).target.weight).toBe(5)
 })
 
 it('cannot earn, initialize or seed from an override or a row without a planned position', () => {

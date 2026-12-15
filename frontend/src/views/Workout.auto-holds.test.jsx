@@ -11,6 +11,7 @@ import Workout from './Workout.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI, WORK_KEY, REST_KEY } from '../store/useUI.js'
 import { EXIDX } from '../lib/exercises.ts'
+import { buildSessionEntries } from '../lib/session-start.js'
 import { vibrate } from '../lib/sound.js'
 
 vi.mock('../lib/sound.js', () => ({ prepareAudio: vi.fn(), beep: vi.fn(), chime: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn(), unlock: vi.fn() }))
@@ -29,6 +30,7 @@ function renderWorkout(entries, over = {}) {
   S.autoHolds = true
   Object.assign(S, over)
   S.active = { id: 'auto-test', d: '2026-10-27', start: Date.now(), routineId: null, name: 'Holds', bw: null, cur: 0, entries }
+  if (over.workoutView) S.active.workoutView = over.workoutView
   useStore.setState({ S, user: null })
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -113,6 +115,40 @@ describe('holds that start by themselves', () => {
     wait(44_000)
     expect(useUI.getState().work).toBeNull()
     expect(doneOf()).toEqual([true, false])
+  })
+
+  it.each([['Play', false], ['Play', true], ['Done', false], ['Done', true]])('refuses a bad weight on %s (blur first %s) without consuming a later tap', (action, blur) => {
+    const routine = { id: 'r', ex: [{ id: '0289', mode: 'time', sets: 2, sec: 30, dbLoad: 'each', weight: 5 }] }
+    const S = { ...clone(DEF), autoHolds: false, workoutView: 'cards', dumbbells: { kg: { weights: [5, 10] } } }
+    renderWorkout(buildSessionEntries(S, routine), S)
+    const input = container.querySelector('.setrow .r.dec input')
+    const button = container.querySelector(action === 'Play' ? '.setgo' : '.setrow [role=checkbox]')
+    const before = useStore.getState().S
+    enter(input, '6')
+    expect(input.value).toBe('6')
+    expect(entriesNow()[0].sets[0]).toMatchObject({ w: 5, sec: 30, done: false })
+    vibrate.mockClear()
+    act(() => button.dispatchEvent(new Event('pointerdown', { bubbles: true })))
+    if (blur) act(() => input.blur())
+    act(() => button.click())
+    expect(useStore.getState().S).toBe(before)
+    expect(input.value).toBe('5')
+    expect(useUI.getState()).toMatchObject({ timer: null, work: null, countIn: null })
+    expect(useUI.getState().toastMsg).toContain('available')
+    expect(vibrate).not.toHaveBeenCalled()
+    wait(30000)
+    expect(entriesNow()[0].sets[0]).toEqual(before.active.entries[0].sets[0])
+    act(() => button.dispatchEvent(new Event('pointerdown', { bubbles: true })))
+    act(() => button.click())
+    if (action === 'Done') expect(entriesNow()[0].sets[0]).toMatchObject({ w: 5, sec: 30, done: true })
+    else {
+      expect(useUI.getState().work.owner.i).toBe(0)
+      enter(input, '10')
+      wait(8000)
+      act(() => container.querySelector('.setrow [role=checkbox]').click())
+      expect(entriesNow()[0].sets[0]).toMatchObject({ w: 10, sec: 8, done: true, held: true })
+      expect(doneOf()).toEqual([true, false])
+    }
   })
 
   it.each([[6, 'expiry'], [6, 'Go now'], [5, 'expiry']])('checks a load of %i entered during the count-in before %s', (weight, action) => {

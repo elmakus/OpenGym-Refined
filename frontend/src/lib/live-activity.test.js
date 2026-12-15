@@ -1,5 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setWeightDecimals, weightDecimals } from './format.ts'
+import { _setLangState } from './i18n-core.ts'
+import { setCueText } from './spoken-cues.js'
+import { restNextLine } from './rest-next.js'
+import pl from '../locales/pl.js'
 
 // The workout's Live Activity (lib/live-activity.js): the state the Lock Screen and the Dynamic
 // Island show, and the Done taps that come back from it. A tap is applied once, by its id, through
@@ -32,20 +37,34 @@ describe('upcomingSets', () => {
 })
 
 describe('buildLiveActivity', () => {
-  it('keeps a fractional timed load on both notification lines', () => {
+  it.each([['en', 1], ['en', 2], ['pl', 1], ['pl', 2]])('keeps a fractional timed load in notification and cue text (%s, %i decimals)', (lang, decimals) => {
+    const original = weightDecimals()
+    const polish = lang === 'pl'
+    const pin = polish ? '12,25' : '12.25'
     const active = { id: 'hold', start: 1000, cur: 0, entries: [
-      entry('0334', [{ sec: 45, w: 12.125, done: false }], { target: { mode: 'time' } }),
+      entry('0289', [{ sec: 30, w: 12.25, done: false }], { target: { mode: 'time', dbLoad: 'each' } }),
     ] }
-    const { cur } = L.buildLiveActivity(S(active)).state
-    expect(cur.target).toContain('12.125')
-    expect(cur.bg).toContain('12.125 kg')
+    try {
+      setWeightDecimals(decimals)
+      _setLangState(lang, polish ? pl : {})
+      const st = S(active, { dumbbells: { kg: { weights: [10, 12.25, 14] } } })
+      const { cur } = L.buildLiveActivity(st).state
+      expect(cur.target).toBe('0:30 · ' + pin)
+      expect(cur.bg).toBe('30 s · ' + pin + ' kg')
+      expect(cur.sh).toBe('30 s')
+      expect(restNextLine(st, 0)).toContain(pin + ' kg, 30 s')
+      expect(setCueText(st, active.entries[0], 0)).toContain(polish ? '12,25 kilograma, 30 sekund' : '12.25 kilos, 30 seconds')
+    } finally {
+      _setLangState('en', {})
+      setWeightDecimals(original)
+    }
   })
   it('distinguishes a blank load from confirmed zero and preserves the actual assistance pin', () => {
     const target = w => L.buildLiveActivity(S({ id: 'first', start: 1000, cur: 0,
-      entries: [entry('0017', [set({ w })])] }, { stackWeights: { '0017': { weights: [0, 6.125] } } })).state.cur.target
+      entries: [entry('0017', [set({ w })])] }, { stackWeights: { '0017': { weights: [0, 6.25] } } })).state.cur.target
     expect(target(null)).not.toContain('0×')
     expect(target(0)).toContain('0×8')
-    expect(target(6.125)).toContain('6.125×8')
+    expect(target(6.25)).toContain('6.25×8')
   })
   const A = { id: 'w1', name: 'Push', start: 1000, cur: 0, entries: [entry('0025', [set({ done: true }), set({ w: 62.5 }), set()]), entry('c9', [set()], { target: { name: 'Cable thing', mode: 'reps' } })] }
 

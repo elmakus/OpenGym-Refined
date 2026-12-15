@@ -431,15 +431,16 @@ function BwSheet({ required, onDone, close, initial, edit, approxFor }) {
   const [timeSet, setTimeSet] = useState(!!editing)
   const pickDate = d => { setDate(d); if (!timeSet) setTime(defaultTimeFor(st, d, todayISO())) }
   const answer = mass => {
-    const { S: { active }, ownerSession } = useStore.getState()
-    if (ownerSession() !== approxFor.owner || active?.id !== approxFor.id || active.editingWorkoutId ||
+    const { ready, S: { active }, ownerSession } = useStore.getState()
+    if (!ready || ownerSession() !== approxFor.owner || active?.id !== approxFor.id || active.editingWorkoutId ||
         active.backfill || active.massPrompt !== 'pending') return
-    update(s => {
+    const saved = update(s => {
       if (mass != null) addWeighIn(s, { d: todayISO(), at: timeOf(Date.now()), w: mass })
       s.active.mass = mass
       s.active.massPrompt = 'answered'
       for (const e of s.active.entries) refreshAdp(s, e)
-    })
+    }, true, undefined, approxFor.id)
+    if (!saved) toast(t('Your workout is still open. Check the profile and available storage.'))
   }
   const save = () => {
     const n = Math.round((v || 0) * 10) / 10

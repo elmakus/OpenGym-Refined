@@ -399,7 +399,7 @@ export function reRoundOpenSets(S: GymDoc | null | undefined): number {
     if ((mode !== 'reps' && mode !== 'time') || exConverted(S, entry.id)) return entry
     const loads = loadChoices(state, cfg)
     const e = clone(entry)
-    refreshAdp(state, e)
+    refreshAdp(state, e, loads)
     for (const [i, row] of e.sets.entries()) {
       if (row.w == null || loads.valid(row.w) || row.edited || hasCompletedWork(row) || row.weightOrigin === 'manual') continue
       if (row.side && weightLocked(e, i)) continue

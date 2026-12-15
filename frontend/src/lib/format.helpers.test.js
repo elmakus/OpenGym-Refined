@@ -1,7 +1,7 @@
 // The small formatting helpers most screens lean on and no other test pins down: a span of days,
 // a duration that may be unknown, names cased for a toast, volume and plain numbers.
 import { afterEach, describe, expect, it } from 'vitest'
-import { fmtDateRange, durPart, capWords, fmtVol, fmtNum, setWeightDecimals } from './format.ts'
+import { fmtDateRange, durPart, capWords, fmtVol, fmtNum, fmtPlate, setWeightDecimals } from './format.ts'
 
 const NOW = new Date('2026-10-19T12:00:00')
 
@@ -55,6 +55,8 @@ describe('fmtNum / fmtVol', () => {
   afterEach(() => setWeightDecimals(1))
 
   it('rounds to the profile\'s decimals and groups thousands', () => {
+    expect(fmtPlate(1.25)).toBe('1.25')
+    expect(fmtPlate(45 * 0.45359237)).toBe('20.41')
     expect(fmtVol(7535.5, 'kg')).toBe('7,535.5 kg')
     expect(fmtNum(62.5)).toBe('62.5')
     expect(fmtNum(80)).toBe('80')

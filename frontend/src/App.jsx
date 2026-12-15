@@ -383,7 +383,7 @@ function Shell() {
   const tour = useTour()
   const setupDone = authed && ready && !needsMobileOnboarding && !permSteps
   // A restored workout can be on any route. Own its question until Save or Skip commits.
-  const pending = authed && !needsMobileOnboarding && !permSteps && S.active?.massPrompt === 'pending' &&
+  const pending = setupDone && S.active?.massPrompt === 'pending' &&
     !S.active.editingWorkoutId && !S.active.backfill && S.active.id
   const owner = pending && useStore.getState().ownerSession()
   useLayoutEffect(() => {
@@ -397,8 +397,10 @@ function Shell() {
   useRoutineLinks(setupDone)
   useTourOffer(setupDone, loadTour)
   // The boot screen in index.html covers the start; it goes once there is something to show.
-  useEffect(() => { if (ready || authed) hideBoot() }, [ready, authed])
-  if (!ready && !authed) return (
+  // The phone can still replace a cached workout with a newer mirror during boot.
+  const booting = !ready && (MOBILE || !authed)
+  useEffect(() => { if (!booting) hideBoot() }, [booting])
+  if (booting) return (
     <div id="app">
       <div style={{ paddingTop: '44vh', display: 'flex', justifyContent: 'center' }}>
         <BrandMark height={28} />

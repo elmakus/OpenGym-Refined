@@ -110,8 +110,9 @@ function planEntry(stored, cfg, routine, { noProg = false, first = routine?.ex?.
   // 20, not at 40 a hand. Only a switch between the two explicit meanings converts anything.
   const meaning = dbLoadFor(stored, cfg)
   const st = historyAs(stored, cfg.id, meaning)
+  const loads = loadChoices(st, cfg)
   // `plan` is kept on the entry purely so the workout can explain the number it chose.
-  let plan = noProg ? { policy: 'off', kind: 'off' } : nextPrescription(st, cfg, routine, first)
+  let plan = noProg ? { policy: 'off', kind: 'off' } : nextPrescription(st, cfg, routine, first, loads)
   // The warm-up ramp and the prescription snap to the exercise's own increment (1.25 kg
   // plates exist), not the unit default; a timed exercise's `inc` is seconds, so it keeps the
   // default for its optional load.
@@ -153,7 +154,6 @@ function planEntry(stored, cfg, routine, { noProg = false, first = routine?.ex?.
   const fromLast = !noProg && policyKind === 'off' && !slot && startsFromLast(st)
   // Warm-ups ramp over the dumbbells you own when the profile lists them (issue #376): a rung
   // lands on the heaviest bell under it, never on a weight in between that no rack holds.
-  const loads = loadChoices(st, cfg)
   const ramp = loads.ramp
   const owned = loads.list
   if (plan.weight != null && !loads.valid(plan.weight)) plan = { ...plan, weight: loads.suggested(plan.weight) }

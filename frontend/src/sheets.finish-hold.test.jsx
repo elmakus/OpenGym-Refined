@@ -335,15 +335,15 @@ describe('the Finish sheet', () => {
     const r = { id: 'r', ex: [{ id: '2330', sets: 1, reps: 10, repsMin: 6, prog: 'adp' }] }
     useStore.getState().update(s => {
       s.routines = [r]
-      s.stackWeights = withStack(s, '2330', [12.125, 13.25])
+      s.stackWeights = withStack(s, '2330', [12.25, 13.25])
       s.active.routineIds = [r.id]
       s.active.exposureStart = s.active.start
       s.active.entries = buildSessionEntries(s, r)
-      s.active.entries[0].sets = [{ w: 12.125, r: 10, done: true }]
+      s.active.entries[0].sets = [{ w: 12.25, r: 10, done: true }]
     })
     act(() => finishWorkoutNow())
     const summary = (await topSheet()).textContent
-    expect(summary).toContain('Today: 12.125 kg × 10')
+    expect(summary).toContain('Today: 12.25 kg × 10')
     expect(summary).toContain('Next time: 13.25 kg × 10')
   })
 

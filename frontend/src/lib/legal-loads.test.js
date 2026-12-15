@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { cleanWeights, withStack, stackOf, parseWeightList, stackFromStep, stackCountTo, rowsOnOwned } from './dumbbells.ts'
 import { loadChoices, rowLoad, inventoryFor } from './plates.ts'
+import { buildCompletedWorkout } from './finish-workout.ts'
+import { changeSet, toggleLogged } from './live-logging.ts'
 
 const a = { id: '0017' }
 const cfg = { id: '2330', inc: 2.5 }
@@ -29,6 +31,10 @@ it('accepts explicit help zero only, preserves physical list and filters by froz
 })
 
 it('enforces irregular loads independently of prescription direction', () => {
+  const regular = loadChoices(stack(stackFromStep(5, 5, 20, true)), a)
+  expect(regular.list.at(-1)).toBe(100)
+  expect([regular.step(15, -1), regular.step(15, 1)]).toEqual([10, 20])
+  expect(regular.valid(12.5) || regular.valid(0)).toBe(false)
   const c = loadChoices(stack([5, 10, 15, 20, 30, 80]), a, 80)
   expect(c.step(15, -1)).toBe(10)
   expect(c.step(15, 1)).toBe(20)
@@ -79,6 +85,32 @@ import { buildSessionEntries } from './session-start.js'
 import { liveReramp } from './history/warmups.ts'
 import { weightLadder } from './live-adjust.js'
 
+it.each([
+  ['2330', stack([25, 30], '2330'), 25],
+  ['0025', { plates: { kg: { 5: 1, 3: 1 } } }, 26],
+  ['0289', { dumbbells: { kg: { weights: [25, 30] } } }, 25],
+  ['0739', stack([25, 30], '0739'), 25],
+])('applies the first inventory to a new opening for %s without changing completed history', (id, stock, expected) => {
+  const r = { id: 'r', ex: [{ id, sets: 2, repsMin: 8, reps: 12, prog: 'adp', ...(id === '0289' ? { dbLoad: 'each' } : {}) }] }
+  const start = Date.UTC(2026, 9, 10, 12)
+  const S = { unit: 'kg', workouts: [], active: { start, exposureStart: start, id: 'before', routineId: r.id } }
+  S.active.entries = buildSessionEntries(S, r)
+  const [e] = S.active.entries
+  expect(e.sets[0].w).toBeNull()
+  expect(changeSet(S, e, 0, 'w', 27)).toBe(true)
+  changeSet(S, e, 0, 'r', 10)
+  expect(toggleLogged(S, e, 0)).toBe(true)
+  S.workouts.push(buildCompletedWorkout(S.active, { end: start + 60000 }))
+  const saved = JSON.stringify(S.workouts)
+  const next = { ...S, ...stock, active: { id: 'after', start: start + 86400000, routineId: r.id } }
+  const [current] = buildSessionEntries(next, r)
+  expect(current.sets.map(s => s.w)).toEqual([expected, expected])
+  expect(current.sets[0].sides).toBeUndefined()
+  expect(changeSet(next, current, 0, 'w', 27)).toBe(false)
+  expect(S.workouts[0].entries[0].sets[0]).toMatchObject({ w: 27, r: 10 })
+  expect(JSON.stringify(S.workouts)).toBe(saved)
+})
+
 it('keeps the native prescription and opening rows on the same legal plate load', () => {
   const S = { unit: 'kg', workouts: [], plates: { kg: { 10: 2, 5: 2, 2.5: 2 } } }
   const cfg = { id: '0025', sets: 3, reps: 5, weight: 77.5 }
@@ -126,12 +158,16 @@ it('preserves logged warmup limbs and handles native assistance steps below body
 it('matches sparse physical sums, fractional bases, pin precision and native off-grid stepping', () => {
   const S = { unit: 'kg', plates: { kg: { 5: 1, 3: 1 } } }
   expect(loadChoices(S, { id: '0025' }).list).toEqual([20, 26, 30, 36])
+  for (const w of [19, 35.99]) {
+    expect(rowLoad('pairs', w, 20, inventoryFor(S)).missing).toBe(0)
+    expect(loadChoices(S, { id: '0025' }).valid(w)).toBe(false)
+  }
   expect(loadChoices(S, { id: '0841' }).list).toEqual([0, 3, 5, 6, 8, 10, 11, 13, 16])
-  const pins = loadChoices(stack([5, 6, 10, 12.125], cfg.id), cfg)
+  const pins = loadChoices(stack([5, 6, 10, 12.25], cfg.id), cfg)
   expect(pins.step(5, 1)).toBe(6)
-  expect(pins.step(10, 1)).toBe(12.125)
+  expect(pins.step(10, 1)).toBe(12.25)
   expect(loadChoices({}, { ...cfg, inc: 5 }).step(27, 1)).toBe(32)
-  S.barWeights = { '0025': 29.125 }
-  for (const w of loadChoices(S, { id: '0025' }).list) expect(rowLoad('pairs', w, 29.125, inventoryFor(S)).missing).toBe(0)
-  expect(loadChoices(S, { id: '0025' }).valid(45.125)).toBe(true)
+  S.barWeights = { '0025': 29.25 }
+  for (const w of loadChoices(S, { id: '0025' }).list) expect(rowLoad('pairs', w, 29.25, inventoryFor(S)).missing).toBe(0)
+  expect(loadChoices(S, { id: '0025' }).valid(45.25)).toBe(true)
 })

@@ -12,6 +12,7 @@ import { useUI } from '../store/useUI.js'
 import { buildCompletedWorkout, savedIntervals } from '../lib/finish-workout.ts'
 import { buildSessionEntries } from '../lib/session-start.js'
 import { _setLangState, _setDetails } from '../lib/i18n-core.ts'
+import pl from '../locales/pl.js'
 import { EXIDX, registerCustom } from '../lib/exercises.ts'
 
 vi.mock('../lib/sound.js', () => ({ prepareAudio: vi.fn(), beep: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn(), unlock: vi.fn(), restOver: vi.fn() }))
@@ -231,26 +232,25 @@ describe('live Cards', () => {
     tick(0)
     expect(menu(1).disabled).toBe(true)
   })
-  it('displays the exact selected pin even between hundredths', () => {
-    mount([entry('0017', [work(6.125)])], { workoutView: 'cards', stackWeights: { '0017': { weights: [0, 6.125] } } })
-    expect(weight(0).value).toBe('6.125')
+  it('displays the exact selected pin including hundredths', () => {
+    mount([entry('0017', [work(6.25)])], { workoutView: 'cards', stackWeights: { '0017': { weights: [0, 6.25] } } })
+    expect(weight(0).value).toBe('6.25')
   })
-  it('shows the actual ADP hold when the rack is removed between sessions', () => {
+  it('shows the actual off-grid ADP hold before the rack has been configured', () => {
     const routine = { id: 'r', ex: [{ id: BENCH, sets: 2, repsMin: 6, reps: 10, prog: 'adp', inc: 2.5 }] }
-    const S = { ...clone(DEF), unit: 'kg', dumbbells: { kg: { weights: [10, 12.045, 15] } } }
+    const S = { ...clone(DEF), unit: 'kg' }
     const [last] = buildSessionEntries(S, routine)
-    last.sets[0] = { w: 12.045, r: 8, done: true }
+    last.sets[0] = { w: 12.25, r: 8, done: true }
     const d = '2026-10-08', start = Date.parse(d)
     S.workouts = [buildCompletedWorkout({ id: 'y', d, start, exposureStart: start, entries: [last] }, { end: start + 60000 })]
-    delete S.dumbbells
     mount(buildSessionEntries(S, routine), { workoutView: 'cards', workouts: S.workouts })
-    expect(sets()[0].w).toBe(12.045)
-    expect(weight(0).value).toBe('12.045')
+    expect(sets()[0].w).toBe(12.25)
+    expect(weight(0).value).toBe('12.25')
     tick(0)
-    expect(sets()[0]).toMatchObject({ w: 12.045, done: true })
-    expect(weight(1).value).toBe('12.045')
+    expect(sets()[0]).toMatchObject({ w: 12.25, done: true })
+    expect(weight(1).value).toBe('12.25')
     act(() => rows()[1].querySelectorAll('.w button')[1].click())
-    expect(sets()[1].w).toBe(14.5)
+    expect(sets()[1].w).toBe(14.8)
   })
   it('rejects a malformed paste without committing a positive prefix or consuming a later tap', () => {
     mount([entry('0025', [work(70), work(70)])], { workoutView: 'cards', plates: { kg: { 10: 1, 25: 1 } } })
@@ -275,6 +275,55 @@ describe('live Cards', () => {
     tick(0)
     expect(sets()[0]).toMatchObject({ done: false, w: 20 })
     expect(useUI.getState().toastMsg).toMatch(/less than.*body weight/i)
+  })
+
+  it('explains missing weight, off-list paste and excessive assistance in Polish', () => {
+    try {
+      _setLangState('pl', pl)
+      mount([entry('0017', [work(null)])], { workoutView: 'cards', stackWeights: { '0017': { weights: [5, 15, 80] } } })
+      act(() => useStore.getState().update(s => { s.active.mass = 80 }))
+      tick(0)
+      expect(useUI.getState().toastMsg).toBe('Podaj prawidłową wagę')
+      for (const text of ['−5', '-5', '1e5', '6', '80']) {
+        enter(weight(0), text)
+        tick(0)
+        expect(sets()[0]).toMatchObject({ done: false, w: null })
+        expect(useUI.getState().toastMsg).toBe(text === '80' ? 'Wspomaganie musi być mniejsze niż masa ciała.' : 'Wpisz dostępny ciężar.')
+      }
+    } finally { _setLangState('en', {}) }
+  })
+
+  it('steps through the timed per-hand rack and commits the decimal comma', () => {
+    const S = { ...clone(DEF), workoutView: 'cards', dumbbells: { kg: { weights: [10, 12.25, 14] } } }
+    const r = { id: 'r', ex: [{ id: BENCH, dbLoad: 'each', mode: 'time', sec: 30, inc: 5, sets: 1, prog: 'time' }] }
+    try {
+      _setLangState('pl', pl)
+      mount(buildSessionEntries(S, r), S)
+      const load = container.querySelector('.r.dec input')
+      type(load, '14')
+      const step = dir => act(() => container.querySelectorAll('.r.dec button')[dir].click())
+      step(0)
+      expect(load.value).toBe('12,25')
+      step(0)
+      expect(load.value).toBe('10')
+      step(1)
+      expect(load.value).toBe('12,25')
+      step(1)
+      expect(load.value).toBe('14')
+      type(load, '12,25')
+      tick(0)
+      expect(sets()[0]).toMatchObject({ w: 12.25, sec: 30, done: true })
+    } finally { _setLangState('en', {}) }
+  })
+
+  it('does not stamp a refused correction to completed work', () => {
+    mount([entry(BENCH, [{ ...work(20), done: true }])], { workoutView: 'cards' })
+    const before = useStore.getState().S
+    type(reps(0), '0')
+    expect(sets()[0].r).toBe(8)
+    expect(useStore.getState().S).toBe(before)
+    type(reps(0), '9')
+    expect(sets()[0].r).toBe(9)
   })
 
   it('uses native increments when correcting history even with a different rack', () => {
@@ -352,6 +401,52 @@ describe('live Cards', () => {
     expect(sets().map(s => s.w)).toEqual([25, 50, 50])
     expect(input).toBe(weight(1))
     expect(sets().map(s => s.done)).toEqual([false, true, false])
+  })
+  describe.each([[true, true], [true, false], [false, true], [false, false]])('first load (5 available %s, blur first %s)', (legal, blur) => {
+    it.each([
+      ['.w button:last-child', 55, 10, false],
+      ['.r button:last-child', 50, 11, false],
+      ['[role=checkbox]', 50, 10, true],
+    ])('keeps %s on work one as warmups appear', (action, w, reps, done) => {
+      const S = { ...clone(DEF), workoutView: 'cards',
+        stackWeights: { 2330: { weights: legal ? [5, 25, 50, 55] : [25, 50, 55] } } }
+      const r = { id: 'r', ex: [{ id: '2330', sets: 2, reps: 10, prog: 'adp',
+        warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] }] }
+      mount(buildSessionEntries(S, r), S)
+      const input = weight(0)
+      const button = rows()[0].querySelector(action)
+      enter(input, '5')
+      expect(sets().map(s => s.w)).toEqual([null, null])
+      enter(input, '50')
+      if (blur) {
+        act(() => input.blur())
+        expect(sets().map(s => [s.w, s.r, s.done])).toEqual([[25, 5, false], [50, 10, false], [50, 10, false]])
+        expect(rows()[1].querySelector(action)).toBe(button)
+      }
+      act(() => button.click())
+      expect(weight(1)).toBe(input)
+      expect(sets().map(s => [s.w, s.r, s.done])).toEqual([[25, 5, false], [w, reps, done], [w, 10, false]])
+      if (!done) expect(useUI.getState().timer).toBeNull()
+    })
+  })
+  it.each([false, true])('keeps the completed side of a warmup when the work load changes (blur first %s)', blur => {
+    const S = { ...clone(DEF), workoutView: 'cards', stackWeights: { '0017': { weights: [0, 5, 20, 25, 30, 40, 45, 80] } } }
+    const r = { id: 'r', ex: [{ id: '0017', side: true, sets: 2, repsMin: 16, reps: 24, prog: 'adp',
+      warmup: 'own', warmupRows: [{ wp: 50, r: 7 }, { wp: 75, r: 4 }] }] }
+    mount(buildSessionEntries(S, r), S)
+    act(() => useStore.getState().update(s => { s.active.mass = 80 }))
+    const input = weight(1)
+    const done = rows()[1].querySelector('[role=checkbox]')
+    enter(input, '30')
+    if (blur) act(() => input.blur())
+    act(() => done.click())
+    expect(sets().map(s => s.w)).toEqual([45, 40, 30, 30])
+    expect(sets()[2].sides).toMatchObject({ R: { done: true }, L: { done: false } })
+    tick(5)
+    tick(1)
+    type(weight(4), '20')
+    expect(sets()[0].sides).toMatchObject({ R: { done: true, w: 45, r: 7 }, L: { done: false, w: 45, r: 7 } })
+    expect(sets()[1].sides).toMatchObject({ R: { w: 25, r: 4 }, L: { w: 25, r: 4 } })
   })
   it('locks future work, reveals on minus, copies actual reps at a different load and relocks on Undo', () => {
     mount([entry('0294', [work(9), work(9), work(9)])], { workoutView: 'cards', hideSuggestedReps: true })

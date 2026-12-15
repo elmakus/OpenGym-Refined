@@ -9,6 +9,12 @@ import { useUI } from './store/useUI.js'
 import { finishWorkoutNow, holdsLine, workoutDetailSheet } from './sheets.jsx'
 import { EXDB } from './lib/exercises-data.js'
 import { isHold } from './lib/exercises.ts'
+import { buildSessionEntries } from './lib/session-start.js'
+import { buildCompletedWorkout } from './lib/finish-workout.ts'
+import { finishCompare } from './lib/finish-compare.js'
+import { setWeightDecimals, weightDecimals } from './lib/format.ts'
+import { _setLangState } from './lib/i18n-core.ts'
+import pl from './locales/pl.js'
 
 const clone = v => JSON.parse(JSON.stringify(v))
 const HOLD = EXDB.find(e => isHold(e.id) && e.bp !== 'cardio').id
@@ -55,16 +61,44 @@ describe('timed holds in the finish summary', () => {
       .toBe('L 0:30, 0:30  ·  R 0:30, 0:25')
   })
 
-  it('keeps the actual and next hold at the available fractional dumbbell', async () => {
-    const lift = { ...cfg, id: '0334', bodyweight: false, weight: 12.125 }
+  it.each([['en', 1], ['en', 2], ['pl', 1], ['pl', 2]])('keeps the per-hand timed pin from Last through the next Start (%s, %i decimals)', async (lang, decimals) => {
+    const original = weightDecimals()
+    const polish = lang === 'pl'
+    const pin = polish ? '12,25' : '12.25'
+    const lift = { id: '0289', sets: 1, dbLoad: 'each', mode: 'time', sec: 30, prog: 'time', inc: 5 }
     const routine = { id: 'r1', name: 'Timed', ex: [lift] }
-    install([{ id: lift.id, rid: 'r1', target: lift, sets: [hold(30, { w: 12.125 })] }], { routines: [routine] })
-    useStore.getState().update(s => { s.dumbbells = { kg: { weights: [10, 12.125] } } })
-    act(() => finishWorkoutNow())
-    const text = block(await topSheet()).textContent
-    expect(text).toContain('Today: 12.125 kg × 0:30')
-    expect(text).toContain('Next time: 12.125 kg')
-    expect(holdsLine([{ sec: 30, w: 10 }, { sec: 15, w: 12.125 }], 'kg')).toContain('12.125×0:15')
+    const dumbbells = { kg: { weights: [10, 12.25, 14] } }
+    const start = Date.now() - 86400000
+    const entries = buildSessionEntries({ ...clone(DEF), dumbbells }, routine)
+    entries[0].sets[0] = hold(25, { w: 12.25 })
+    const last = buildCompletedWorkout({ id: 'last', d: '2026-11-09', start, routineId: routine.id, entries }, { end: start + 25000 })
+    install([], { routines: [routine], workouts: [last] })
+    useStore.getState().update(s => {
+      s.dumbbells = dumbbells
+      s.active.entries = buildSessionEntries(s, routine)
+      s.active.entries[0].sets[0].done = true
+    })
+    try {
+      setWeightDecimals(decimals)
+      _setLangState(lang, polish ? pl : {})
+      act(() => finishWorkoutNow())
+      const { S } = useStore.getState()
+      const saved = S.workouts.at(-1)
+      expect(finishCompare(S, saved)[0]).toMatchObject({
+        lastHolds: [{ w: 12.25, sec: 25 }], holds: [{ w: 12.25, sec: 30 }], nextHold: { w: 12.25, sec: 35, kind: 'up' },
+      })
+      expect(buildSessionEntries(S, routine)[0].sets[0]).toMatchObject({ w: 12.25, sec: 35, done: false })
+      const text = (await topSheet()).textContent
+      expect(text).toContain((polish ? 'Dziś' : 'Today') + ': ' + pin + ' kg × 0:30')
+      expect(text).toContain((polish ? 'Ostatnio' : 'Last time') + ': ' + pin + ' kg × 0:25')
+      expect(text).toContain((polish ? 'Następnym razem' : 'Next time') + ': ' + pin + ' kg × 0:35')
+      expect(holdsLine([{ sec: 30, w: 14 }, { sec: 15, w: 12.25 }], 'kg')).toBe('14×0:30 · ' + pin + '×0:15')
+      act(() => { workoutDetailSheet(saved) })
+      expect((await topSheet()).querySelector('.wd-set').textContent).toContain('0:30 · ' + pin)
+    } finally {
+      _setLangState('en', {})
+      setWeightDecimals(original)
+    }
   })
 
   it('a session of planks shows them, with last time and what the next session opens at', async () => {

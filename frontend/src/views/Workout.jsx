@@ -459,7 +459,7 @@ function ExerciseBlock({ entryIdx, showTechnique, compact, listed, dense, editin
   const bandsHere = mode === 'reps' && usesBands(S, entry.id, entry.target)
   const loads = loadChoices(S, cfg)
   const loadStep = loads.inc
-  // An ADP hold can still carry a three-place pin after removing the rack.
+  // A selected pin or an actual load held by ADP can fall between native steps.
   const exactLoad = loads.list != null || entry.planned?.policy === 'adp'
   const stepLoad = (v, step, dir) => pastLog(S.active) ? stepWeight(v, step, dir)
     : loads.step(v == null || exactLoad ? v : cleanNum(v, step), dir)
@@ -1637,7 +1637,7 @@ function ActiveWorkout() {
 
   // An exercise with a unit of its own (#657) is changed in that unit, as it is shown and typed:
   // a weight from its row, a cascade, an added set or warm-up, the watch's numbers.
-  const mutEntry = (idx, fn) => update(s => { inEntryUnit(s, idx, fn) }, true)
+  const mutEntry = (idx, fn) => update(s => inEntryUnit(s, idx, fn), true, (_s, _prev, result) => result !== false)
   const rejected = useRef(null)
   const currentEntry = idx => {
     const { S: now, ownerSession } = useStore.getState()
@@ -1653,17 +1653,17 @@ function ActiveWorkout() {
     if (!e?.sets[i]) return
     const st = exView(useStore.getState().S, e.id)
     rejected.current = null
-    if (field === 'w' && v != null) {
-      const error = editable ? !Number.isFinite(v) && 'load' : loadChoices(st, { ...e.target, id: e.id }).error(v)
-      if (error) {
-        rejected.current = { idx, i: setSpanAt(e.sets, i)[0] }
-        return warn(error)
-      }
-    }
-    mutEntry(idx, en => {
-      if (!changeSet(st, en, i, field, v, side, origin)) return
+    let loads
+    const accepted = mutEntry(idx, en => {
+      if (field === 'w') loads = loadChoices(st, { ...en.target, id: en.id })
+      if (!changeSet(st, en, i, field, v, side, origin, loads)) return false
       if (field === 'km' || (field === 'min' && Number(en.sets[i].km) > 0)) settleSpeed(en.sets[i])
     })
+    if (!accepted && loads) {
+      rejected.current = { idx, i: setSpanAt(e.sets, i)[0] }
+      const error = editable ? !Number.isFinite(v) && 'load' : loads.error(v)
+      if (error) warn(error)
+    }
   }
   const modeAt = idx => modeOf({ ...(A.entries[idx].target || {}), id: A.entries[idx].id })
   const addSet = idx => pastLog(useStore.getState().S.active) && mutEntry(idx, e => {

@@ -17,8 +17,8 @@
 // So a session that fell apart can never advance the load as though it had succeeded.
 
 import { modeOf, repStep, rerampWarmups, isBw, isPerSide, entryExcluded, entryRoutineId, lastAcrossRoutines, restPauseGoal } from './history.ts'
-import { isAssisted, isLoadedEq, defaultIncrement, weightIncrement } from './exercises.ts'
-import { resistanceOf, unweighted, validLoad } from './work-evidence.ts'
+import { betterWeight, isAssisted, isLoadedEq, defaultIncrement, weightIncrement } from './exercises.ts'
+import { massAt, resistanceOf, unweighted, workFact } from './work-evidence.ts'
 import { isWarmupRow, isSideSet, syncSideAggregate, makeSideSet, isRestPauseSet } from './workout-model.ts'
 import { snapWeight, addStep, loadChoices } from './plates.ts'
 import { adpPrescription } from './adp.ts'
@@ -427,10 +427,21 @@ function sessionsIn(S: State, exId: string | undefined, fallback: ExerciseCfg | 
     // only its own. `noProg` is frozen onto the entry at build time, so later routine edits
     // never rewrite it. This is the only progression-exclusion path in the file.
     if (entryExcluded(w, entry)) return
-    // A weekly deload holds a measured weight. Native grading otherwise reads an empty load as zero.
-    if (!entry.sets.some(s => s.done && !isWarmupRow(s) && (!requireLoad || validLoad(s.w)))) return
+    if (!entry.sets.some(s => s.done && !isWarmupRow(s))) return
+    const session = readSession(entry, fallback)
+    if (requireLoad) {
+      // A weekly deload can hold zero assistance only when it was actually logged.
+      const mass = massAt(S, w)
+      let weight: number | undefined
+      for (const row of entry.sets.filter(s => !isWarmupRow(s)).slice(0, session.count)) {
+        const fact = workFact(entry, row, mass)
+        if (fact) weight = weight == null ? fact.w : betterWeight(entry.id, weight, fact.w)
+      }
+      if (weight == null) return
+      session.weight = weight
+    }
     const slot = entryRoutineId(w, entry)
-    out.push({ d: w.d, ...(slot ? { rid: slot } : {}), ...(entry.planned ? { planned: entry.planned } : {}), ...readSession(entry, fallback) })
+    out.push({ d: w.d, ...(slot ? { rid: slot } : {}), ...(entry.planned ? { planned: entry.planned } : {}), ...session })
   })
   return out
 }
@@ -572,10 +583,10 @@ export function densityRestOf(S: State | null | undefined, cfg: ExerciseCfg | nu
  * planned sessions from the last session, in which case the rows keep last time's (see
  * startsFromLast in session-start.js).
  */
-export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine | null, first = routine?.ex?.[0]?.id === cfg.id): Prescription {
+export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine | null, first = routine?.ex?.[0]?.id === cfg.id, supplied?: ReturnType<typeof loadChoices>): Prescription {
   const mode = modeOf(cfg)
   const policy = policyFor(cfg, routine, mode, profileRule(S))
-  if (policy === 'adp') return adpPrescription(S, cfg, first, MAX_BW_SETS)
+  if (policy === 'adp') return adpPrescription(S, cfg, first, MAX_BW_SETS, supplied)
   // An exercise kept per gym (#988, lib/gym-split.js) progresses from this gym's (or brand's)
   // sessions only: 15 kg on one cable stack says nothing about the next weight on another.
   S = gymSplitView(S, cfg?.id)
@@ -593,7 +604,7 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
   // to the owned bell nearest the deload target, and at the heaviest bell the weight holds.
   // Without a list, null, and the increment's grid decides as it always did. A machine with its
   // own stack listed (#688) walks that list the same way.
-  const loads = loadChoices(S, cfg)
+  const loads = supplied ?? loadChoices(S, cfg)
   const owned = mode === 'reps' && !assisted ? loads.list : null
   const harder = (weight: number, step: number): number => (assisted ? loads.nearest(Math.max(0, addStep(weight, -step, inc)), weight, -1) ?? weight
     : owned ? ownedUp(owned, weight, step > inc ? 2 : 1) ?? weight

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { capacityAt, fractionAt, forecast, initialLoad } from './nuzzo.ts'
 import { priorWork } from './work-evidence.ts'
+import { repStepValue } from './live-logging.ts'
 
 const curves = [
   ['2330', [87.79, 72.75, 60.48, 50.50, 42.37, 35.75, 30.37, 25.99, 22.43, 19.53, 17.11, 14.80, 12.37, 9.75, 7.15, 4.94, 3.28, 1]],
@@ -35,10 +36,19 @@ it('forecasts from up to three actual capacities, subtracts two once and ignores
   expect(forecast(state(12, 12), entry, 0, 60)).toBe(12)
   expect(forecast(state(15), entry, 0, 65)).toBe(12)
   expect(forecast(state(13, 14, 15, 8), entry, 0, 65)).toBe(11)
+  expect(forecast(state(11, 12), entry, 0, 65)).toBe(8)
   expect(forecast(state(0), entry, 0, 60)).toBeNull()
   expect(forecast(state(99, 100, 115, 12), entry, 0, 65)).toBeNull()
   expect(forecast(state(100), entry, 0, 60)).toBe(100)
   expect(forecast(state(3), entry, 0, 100)).toBeNull()
+})
+
+it('uses the seed without reaching past three unconvertible observations', () => {
+  const S = { ...state(2, 2, 2, 15), hideSuggestedReps: true }
+  const e = { ...entry, sets: [{ r: 8, w: 65 }] }
+  expect(repStepValue(S, e, 0, -1)).toEqual([8, 'revealed'])
+  e.sets[0].w = 60
+  expect(repStepValue(S, e, 0, 1)).toEqual([2, 'revealed'])
 })
 
 it('pools routines but keeps original times, work ordinals, exclusions and corresponding side', () => {
@@ -66,7 +76,10 @@ it('uses only known comparable effective resistance and unweighted actual reps',
 it('inverts a fractional midpoint with one observation, with no extrapolation', () => {
   const S = state(15)
   const prior = priorWork(S, entry, start)
-  expect(initialLoad(S, entry, prior, 9.5)).toBeCloseTo(60 * fractionAt(entry.id, 11.5) / fractionAt(entry.id, 17), 10)
+  const load = initialLoad(S, entry, prior, 9.5)
+  expect(load).toBeGreaterThan(70.50)
+  expect(load).toBeLessThan(70.51)
+  expect(load).toBeCloseTo(60 * (0.75 + 0.05 * 0.87 / 2.62) / (0.65 + 0.05 * 0.11 / 2.31), 10)
   expect(initialLoad(S, entry, prior, 100)).toBeNull()
 })
 
@@ -92,37 +105,37 @@ it('rounds an exact half only at final reveal and preserves a lower value', () =
   const leg = { id: '0739' }
   const S = { active, workouts: [1, 2].map(ms => workout([row(5, 82)], leg, ms)) }
   expect(forecast(S, leg, 0, 84.5)).toBe(2)
-  expect(forecast(S, leg, 0, 84.501)).toBe(1)
+  expect(forecast(S, leg, 0, 84.51)).toBe(1)
   S.workouts = [workout([row(3, 116.8)], leg)]
   expect(forecast(S, leg, 0, 118.3)).toBe(2)
-  expect(forecast(S, leg, 0, 118.301)).toBe(1)
+  expect(forecast(S, leg, 0, 118.31)).toBe(1)
 })
 
 it('includes conversions exactly at the 15% and 100% endpoints but never extrapolates', () => {
   const bench = { id: '0025' }
   const S = { active, workouts: [workout([row(5, 103)], bench)] }
   expect(forecast(S, bench, 0, 18.5)).toBe(125)
-  expect(forecast(S, bench, 0, 18.499)).toBeNull()
+  expect(forecast(S, bench, 0, 18.49)).toBeNull()
   // At 21 the first observation supplies capacity 1. With capacity 13 the estimate is 5.
   S.workouts = [workout([row(15, 13.7)]), workout([row(11, 21)], entry, 2)]
   expect(forecast(S, entry, 0, 21)).toBe(5)
-  expect(forecast(S, entry, 0, 21.001)).toBe(11)
+  expect(forecast(S, entry, 0, 21.01)).toBe(11)
 })
 
 it('keeps decimal assistance on the same effective load and on the curve boundary', () => {
   const e = { id: '0017' }
   const S = { active: { start, mass: 78.6 }, workouts: [{ ...workout([row(86, 18.5)], e), mass: 78.5 }] }
   expect(forecast(S, e, 0, 18.6)).toBe(86)
-  expect(forecast(S, e, 0, 18.601)).toBeNull()
+  expect(forecast(S, e, 0, 18.61)).toBeNull()
   S.active.mass = 80
   S.workouts = [{ ...workout([row(1, 69.1)], e), mass: 80 }]
   expect(forecast(S, e, 0, 78.29)).toBe(86)
-  expect(forecast(S, e, 0, 78.291)).toBeNull()
-  // 0.436 to 0.441 effective resistance yields exactly half a rep.
+  expect(forecast(S, e, 0, 78.30)).toBeNull()
+  // 4.36 to 4.41 effective resistance yields exactly half a rep.
   S.active.mass = 129.2
-  S.workouts = [{ ...workout([row(1, 128.764)], e), mass: 129.2 }]
-  expect(forecast(S, e, 0, 128.759)).toBe(1)
-  expect(forecast(S, e, 0, 128.7589)).toBeNull()
+  S.workouts = [{ ...workout([row(1, 124.84)], e), mass: 129.2 }]
+  expect(forecast(S, e, 0, 124.79)).toBe(1)
+  expect(forecast(S, e, 0, 124.78)).toBeNull()
 })
 
 it('uses canonical aliases and comparable bell meanings across routines', () => {
