@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "Nhập thời lượng.",
   "Enter a positive rep count.": "Nhập số lần lặp lớn hơn 0.",
   "Enter an available weight.": "Nhập mức tạ có sẵn.",
+  "Assistance must be less than body weight.": "Mức trợ lực phải nhỏ hơn trọng lượng cơ thể.",
   "Exercise group": "Nhóm bài tập",
   "Exercise technique": "Kỹ thuật thực hiện",
   "Falling": "Giảm",

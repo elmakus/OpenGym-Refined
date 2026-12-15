@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "Введите длительность.",
   "Enter a positive rep count.": "Введите число повторений больше нуля.",
   "Enter an available weight.": "Введите доступный вес.",
+  "Assistance must be less than body weight.": "Вес противовеса должен быть меньше массы тела.",
   "Exercise group": "Группа упражнений",
   "Exercise technique": "Техника выполнения",
   "Falling": "Снижение",

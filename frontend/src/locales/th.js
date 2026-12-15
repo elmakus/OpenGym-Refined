@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "ระบุระยะเวลา",
   "Enter a positive rep count.": "ระบุจำนวนครั้งที่มากกว่าศูนย์",
   "Enter an available weight.": "ระบุน้ำหนักที่มีให้ใช้",
+  "Assistance must be less than body weight.": "น้ำหนักช่วยต้องน้อยกว่าน้ำหนักตัว",
   "Exercise group": "กลุ่มท่าฝึก",
   "Exercise technique": "เทคนิคการฝึก",
   "Falling": "ลดลง",

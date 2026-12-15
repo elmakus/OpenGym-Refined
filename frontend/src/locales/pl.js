@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "Wpisz czas trwania.",
   "Enter a positive rep count.": "Wpisz liczbę powtórzeń większą od zera.",
   "Enter an available weight.": "Wpisz dostępny ciężar.",
+  "Assistance must be less than body weight.": "Wspomaganie musi być mniejsze niż masa ciała.",
   "Exercise group": "Grupa ćwiczeń",
   "Exercise technique": "Technika wykonania",
   "Falling": "Spadek",

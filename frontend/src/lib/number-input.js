@@ -63,10 +63,15 @@ const latinDigits = s => s.replace(/[٠-٩۰-۹०-९০-৯๐-๙０-９]/g, 
  * Anything else with one separator is a decimal ("72,5" pasted into the English app is 72.5).
  * Spaces, apostrophes and the Arabic thousands sign only ever group and are dropped.
  */
-export function canonicalNumber(raw, { bulk = false, locale } = {}) {
-  let s = latinDigits(String(raw ?? ''))
-    .replace(/٫/g, '.')                    // Arabic decimal separator
-    .replace(/[^0-9.,]/g, '')
+export function canonicalNumber(raw, { bulk = false, locale, strict = false } = {}) {
+  let s = latinDigits(String(raw ?? '')).replace(/٫/g, '.')
+  // A measurement must be a complete number before stripping any grouping signs.
+  if (strict && s !== '') {
+    s = s.trim()
+    const grouped = bulk && /^\d{1,3}([.,'’ ٬\u00a0\u202f])\d{3}(?:\1\d{3})*(?:(?!\1)[.,]\d+)?$/.test(s)
+    if (!grouped && !/^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(s)) return null
+  }
+  s = s.replace(/[^0-9.,]/g, '')
   if (bulk) {
     const dots = s.split('.').length - 1
     const commas = s.split(',').length - 1
@@ -84,5 +89,5 @@ export function canonicalNumber(raw, { bulk = false, locale } = {}) {
   s = s.replace(/,/g, '.')
   const i = s.indexOf('.')
   if (i !== -1) s = s.slice(0, i + 1) + s.slice(i + 1).replace(/\./g, '')
-  return s
+  return strict && !Number.isFinite(Number(s)) ? null : s
 }

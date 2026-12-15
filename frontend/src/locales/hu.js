@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "Adj meg egy időtartamot.",
   "Enter a positive rep count.": "Adj meg nullánál nagyobb ismétlésszámot.",
   "Enter an available weight.": "Adj meg egy elérhető súlyt.",
+  "Assistance must be less than body weight.": "A rásegítésnek kisebbnek kell lennie a testsúlyodnál.",
   "Exercise group": "Gyakorlatcsoport",
   "Exercise technique": "Végrehajtási technika",
   "Falling": "Csökkenő",

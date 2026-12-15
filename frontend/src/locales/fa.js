@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "مدت را وارد کنید.",
   "Enter a positive rep count.": "تعداد تکرار بیشتر از صفر وارد کنید.",
   "Enter an available weight.": "وزنه‌ای موجود وارد کنید.",
+  "Assistance must be less than body weight.": "وزن کمکی باید کمتر از وزن بدن باشد.",
   "Exercise group": "گروه حرکات",
   "Exercise technique": "روش اجرای حرکت",
   "Falling": "نزولی",

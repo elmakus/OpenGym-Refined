@@ -15,7 +15,7 @@ import { EXIDX, exOr, betterWeight, isAssisted } from '../lib/exercises.ts'
 import { bestsFor, lastRowFor, oddValues } from '../lib/typo-check.js'
 import { usesBar } from '../lib/bar.ts'
 import { changeSet, completion, hiddenReps, mayLog, repStepValue, toggleLogged, weightLocked } from '../lib/live-logging.ts'
-import { loadChoices, loadKindFor, baseWeightFor, inventoryFor, rowLoad, sameLoad, plateDelta, dropGrid } from '../lib/plates.ts'
+import { loadChoices, stepWeight, loadKindFor, baseWeightFor, inventoryFor, rowLoad, sameLoad, plateDelta, dropGrid } from '../lib/plates.ts'
 import { plateText } from '../lib/plate-text.js'
 import { effectiveRoutines, effectiveRoutineIds, dayOverridden, lastEntryFor, bestWeightFor, bestWeightForEntry, freestyleConfig, pickedExerciseConfig, setsDoneActive, setUnitsTotal, supersetUnits, unitOf, setLabel, modeOf, isBw, isPerSide, repStep, EFFORT, effortOf, warmupEffortOn, stepEffort, capEffort, insertWarmupRow, barFloor, makeWarmupAt, canBeWarmup, makeWorkAt, removeRowAt, removeLastSet, setSpanAt, copyRowAt, copySpanAt, insertRowAt, pairAdjacent, unpairSuperset, cleanupSg, pinnedNoteFor, exNoteFor, setsRepsOf, entryPlan, sessionVolume } from '../lib/history.ts'
 import { cleanNum, fmtNum, fmtPlate, fmtVol, fmtWeight, exerciseNameText, fmtDate, fmtDaysAgo, todayISO, exCount, DAYN, capFirst } from '../lib/format.ts'
@@ -47,7 +47,7 @@ import { durationSheet } from '../components/DurationWheel.jsx'
 import { REST_MAX, fmtRest, restWheelValue } from '../lib/duration.js'
 import { youtubeSearchUrl } from '../lib/youtube.js'
 import { openExternal } from '../components/CustomMedia.jsx'
-import { bwSheet, startFlow, exercisePicker, exConfigSheet, exerciseDetailSheet, finishWorkout, exitWorkoutEdit, workoutCompleteSheet, confirmSheet, exerciseNoteSheet, sessionNoteSheet, renameWorkoutSheet, swapActiveWorkoutExercise, barWeightSheet, menuSheet, effortPickerSheet, exerciseHistorySheet, addRoutineToSessionSheet, finishWorkoutSheet, finishWorkoutNow, discardWorkoutNow, swapActiveWorkoutToBackup, setNoteSheet } from '../sheets.jsx'
+import { startFlow, exercisePicker, exConfigSheet, exerciseDetailSheet, finishWorkout, exitWorkoutEdit, workoutCompleteSheet, confirmSheet, exerciseNoteSheet, sessionNoteSheet, renameWorkoutSheet, swapActiveWorkoutExercise, barWeightSheet, menuSheet, effortPickerSheet, exerciseHistorySheet, addRoutineToSessionSheet, finishWorkoutSheet, finishWorkoutNow, discardWorkoutNow, swapActiveWorkoutToBackup, setNoteSheet } from '../sheets.jsx'
 import { afterScrollRestore, scrollRestorePending } from '../components/Modals.jsx'
 import { effortColor } from '../lib/effort.ts'
 import Elapsed from '../components/Elapsed.jsx'
@@ -460,7 +460,8 @@ function ExerciseBlock({ entryIdx, showTechnique, compact, listed, dense, editin
   const bandsHere = mode === 'reps' && usesBands(S, entry.id, entry.target)
   const loads = loadChoices(S, cfg)
   const loadStep = loads.inc
-  const stepLoad = (v, step, dir) => loads.step(v == null || loads.list ? v : cleanNum(v, step), dir)
+  const stepLoad = (v, step, dir) => pastLog(S.active) ? stepWeight(v, step, dir)
+    : loads.step(v == null || loads.list ? v : cleanNum(v, step), dir)
   const locked = (i, side, field) => !pastLog(S.active) &&
     (!mayLog(entry, i, side) || (field === 'w' && weightLocked(entry, i)))
   // The weight column says what a dumbbell weight means when the exercise has said (#474): one
@@ -534,8 +535,7 @@ function ExerciseBlock({ entryIdx, showTechnique, compact, listed, dense, editin
     return <div className={'stp ' + cls + (wc.steppers ? '' : ' plain')} role="group" aria-label={inSet(s, i, col.hd, side)}>
       {wc.steppers && <button disabled={disabled} aria-label={inSet(s, i, nameIn(col.hd, t('Decrease')), side)} onClick={() => bump(i, col, -1, side)}><Icon name="minus" /></button>}
       <span className="val"><NumberField decimal={col.dec} nullable={col.opt || weight} disabled={disabled}
-        rejectNegative={weight && !pastLog(S.active)}
-        commitOnBlur={weight && !pastLog(S.active) && (part.w == null || loads.list != null || isAssisted(cfg))}
+        strict={weight} commitOnBlur={weight}
         value={hide ? '' : value ?? ''} aria-label={inSet(s, i, col.hd, side)}
         onChange={v => onField(i, col.f, col.store ? col.store(v) : v, side)} /></span>
       {wc.steppers && <button disabled={disabled} aria-label={inSet(s, i, nameIn(col.hd, t('Increase')), side)} onClick={() => bump(i, col, 1, side)}><Icon name="plus" /></button>}
@@ -1306,12 +1306,6 @@ function ActiveWorkout() {
   const editing = !!A.editingWorkoutId
   const editable = pastLog(A)
   const userId = useStore(s => s.user?.id)
-  const hasSheet = useUI(s => !!s.sheets?.length)
-  useEffect(() => {
-    if (A.massPrompt === 'pending' && !hasSheet && !useUI.getState().sheets.length) {
-      bwSheet({ approxFor: { id: A.id, userId } })
-    }
-  }, [A.id, A.massPrompt, userId, hasSheet])
   const paused = isPaused(A)
   // Paused here, by a reload of a paused workout or on another device (#976): the timers hold too.
   useEffect(() => { if (paused) useUI.getState().pauseAuto() }, [paused])
@@ -1645,17 +1639,20 @@ function ActiveWorkout() {
     return user?.id === userId && now.active?.id === A.id && e?.id === A.entries[idx]?.id ? e : null
   }
   const warn = reason => useUI.getState().toast(reason === 'reps' ? t('Enter a positive rep count.')
+    : reason === 'missing' ? t('Enter a valid weight')
+    : reason === 'assistance' ? t('Assistance must be less than body weight.')
     : reason === 'load' ? t('Enter an available weight.')
     : reason === 'duration' ? t('Enter a duration.') : t('Complete the previous set first.'))
   const setField = (idx, i, field, v, side, origin) => {
     const e = currentEntry(idx)
     if (!e?.sets[i]) return
     const st = exView(useStore.getState().S, e.id)
-    if (field === 'w') {
-      rejected.current = null
-      if (!editable && v != null && !loadChoices(st, { ...e.target, id: e.id }).valid(v)) {
+    rejected.current = null
+    if (field === 'w' && v != null) {
+      const error = editable ? !Number.isFinite(v) && 'load' : loadChoices(st, { ...e.target, id: e.id }).error(v)
+      if (error) {
         rejected.current = { idx, i }
-        return warn('load')
+        return warn(error)
       }
     }
     mutEntry(idx, en => {
@@ -2307,10 +2304,9 @@ function ActiveWorkout() {
     // button tap, and a focused input with its keyboard gone is what leaves the tab bar
     // mid-screen on iOS (lib/viewport-guard.js).
     if (typeof document !== 'undefined') { const a = document.activeElement; if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) a.blur?.() }
-    if (rejected.current?.idx === idx && rejected.current.i === i) {
-      rejected.current = null
-      return warn('load')
-    }
+    const blocked = rejected.current
+    rejected.current = null
+    if (blocked?.idx === idx && blocked.i === i) return
     const e = currentEntry(idx)
     if (!e) return
     // Committing the first work load on blur can prepend its automatic warmups.
@@ -2623,12 +2619,14 @@ function ActiveWorkout() {
     // keydown is enough for Chrome; Firefox presses a button on the keyup, so that goes too.
     let spaceTaken = false
     const down = event => {
+      rejected.current = null
       if (event.key === 'Tab') { tabbed.current = true; return }
       const taken = onKey.current?.(event) === true
       if (event.key === ' ') spaceTaken = taken
     }
     const up = event => { if (event.key === ' ' && spaceTaken) { spaceTaken = false; event.preventDefault() } }
-    const pointer = () => { tabbed.current = false }
+    // Only the tap which blurred an invalid measurement must be refused.
+    const pointer = () => { tabbed.current = false; rejected.current = null }
     document.addEventListener('keydown', down)
     document.addEventListener('keyup', up)
     document.addEventListener('pointerdown', pointer, true)

@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "יש להזין משך זמן.",
   "Enter a positive rep count.": "יש להזין מספר חזרות גדול מאפס.",
   "Enter an available weight.": "יש להזין משקל זמין.",
+  "Assistance must be less than body weight.": "משקל הסיוע חייב להיות נמוך ממשקל הגוף.",
   "Exercise group": "קבוצת תרגילים",
   "Exercise technique": "טכניקת ביצוע",
   "Falling": "בירידה",

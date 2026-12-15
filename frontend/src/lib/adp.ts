@@ -24,7 +24,7 @@ export function adpResults(S: State, e: Entry, workout: Workout, loads = loadCho
     const a = workFact(e, row, mass)
     if (!a || (i && a.r < min)) continue
     const { w, r } = a
-    const hold = loads.valid(w) ? w : loads.nearest(w)
+    const hold = loads.suggested(w)
     const correction = (deviation: number) => {
       const direction = sign * Math.sign(deviation)
       const load = effectiveLoad(kind, w, mass)
@@ -70,8 +70,8 @@ export function refreshAdp(S: State, e: Entry) {
 type Prior = ReturnType<typeof priorWork>
 export function adpHistory(S: State, e: Entry) {
   const before = S.active?.exposureStart ?? S.active?.start ?? Date.now()
-  return priorWork(S, e, before).filter(({ entry, workout }) =>
-    canProgress(workout, entry) && workFact(entry, indexedWork(entry.sets)[0], massAt(S, workout)))
+  return priorWork(S, e, before).filter(({ entry, workout, mass }) =>
+    canProgress(workout, entry) && workFact(entry, indexedWork(entry.sets)[0], mass))
 }
 
 // Replay only exposures since entry into this floor. An earned extra set is
@@ -80,7 +80,7 @@ function floorPlan(prior: Prior, floor: number, bounds: [number, number], cfg: E
   const [min, max] = bounds
   let goal = min, extra = 0, capped = false
   const count = (base: number) => Math.max(base, Math.min(cap, base + extra))
-  for (const { entry } of prior.slice().reverse()) {
+  for (const { entry, mass } of prior.slice().reverse()) {
     const first = indexedWork(entry.sets)[0]
     const a = actual(first)!
     if (a.w !== floor || first?.floor !== floor) {
@@ -88,7 +88,7 @@ function floorPlan(prior: Prior, floor: number, bounds: [number, number], cfg: E
       continue
     }
     const sets = Math.max(count(entry.planned?.sets || 1), Number(entry.target?.sets) || 1)
-    if (!allRequired(entry, sets, goal)) continue
+    if (!allRequired(entry, sets, goal, mass)) continue
     if (goal < max) goal++
     else if (sets < cap) { extra++; goal = min; capped = false }
     else capped = true

@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "Indica uma duração.",
   "Enter a positive rep count.": "Indica um número de repetições superior a zero.",
   "Enter an available weight.": "Indica um peso disponível.",
+  "Assistance must be less than body weight.": "A carga de assistência deve ser inferior ao peso corporal.",
   "Exercise group": "Grupo de exercícios",
   "Exercise technique": "Técnica de execução",
   "Falling": "Em queda",

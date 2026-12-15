@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "時間を入力してください。",
   "Enter a positive rep count.": "回数は1以上で入力してください。",
   "Enter an available weight.": "使用できる重量を入力してください。",
+  "Assistance must be less than body weight.": "補助重量は体重未満にしてください。",
   "Exercise group": "種目グループ",
   "Exercise technique": "種目のフォーム",
   "Falling": "下降",

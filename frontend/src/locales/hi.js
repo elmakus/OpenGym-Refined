@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "अवधि दर्ज करें।",
   "Enter a positive rep count.": "रेप की संख्या शून्य से ज़्यादा दर्ज करें।",
   "Enter an available weight.": "उपलब्ध वज़न दर्ज करें।",
+  "Assistance must be less than body weight.": "सहायक वज़न शरीर के वज़न से कम होना चाहिए।",
   "Exercise group": "एक्सरसाइज़ समूह",
   "Exercise technique": "एक्सरसाइज़ करने का तरीका",
   "Falling": "घट रहा है",

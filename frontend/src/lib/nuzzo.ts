@@ -2,12 +2,17 @@
 import type { Entry, State } from '../types/model.ts'
 import type { Resistance, Side } from '../types/training.ts'
 import { canonicalExId, EXIDX } from './exercises.ts'
-import { massAt, meaningOf, indexedWork, priorWork, unweighted, validLoad, workFact } from './work-evidence.ts'
+import { exerciseKey, massAt, meaningOf, indexedWork, priorWork, unweighted, validLoad, workFact } from './work-evidence.ts'
 
 const general = [87.79, 72.75, 60.48, 50.50, 42.37, 35.75, 30.37, 25.99, 22.43, 19.53, 17.11, 14.80, 12.37, 9.75, 7.15, 4.94, 3.28, 1]
 const bench = [127.49, 100.02, 78.88, 62.62, 50.10, 40.45, 33.01, 27.25, 22.79, 19.34, 16.59, 14.08, 11.51, 8.82, 6.23, 4.11, 2.59, 1]
 const leg = [100.30, 87.62, 76.41, 66.47, 57.67, 49.87, 42.96, 36.86, 31.47, 26.74, 22.59, 18.96, 15.79, 13.05, 10.69, 8.69, 7.04, 1]
-const curve = (id: string) => canonicalExId(id) === '0025' ? bench : EXIDX[id]?.mk === 'leg-press' ? leg : general
+function curve(id: string) {
+  const key = canonicalExId(id)
+  if (key === '0025' || key === '6813') return bench
+  const ex = EXIDX[key]
+  return key === '0760' || (ex?.mk === 'leg-press' && ex.bp === 'upper legs') ? leg : general
+}
 
 export function capacityAt(id: string, p: number) {
   if (!(p >= 0.15 && p <= 1)) return null
@@ -53,9 +58,8 @@ function recent(S: State, e: Entry, prior: Prior, ordinal: number, side?: Side) 
   const after = cutoff(S) - 42 * 86400000
   const kind = meaningOf(e)
   const out = []
-  for (const { entry, workout, at } of prior) {
+  for (const { entry, mass, at } of prior) {
     if (at < after || out.length === 3) break
-    const mass = massAt(S, workout)
     const a = workFact(entry, indexedWork(entry.sets)[ordinal], mass, side)
     if (!a) continue
     out.push({ ...a, load: effectiveLoad(kind, a.w, mass) })
@@ -74,22 +78,25 @@ export function forecast(S: State, e: Entry, ordinal: number, w: number | null, 
   }
   const load = effectiveLoad(kind, w, massAt(S))
   if (!load || load <= 0) return null
+  const id = exerciseKey(S, e.id)
   const capacities = facts.flatMap(a => {
     if (!a.load || a.load <= 0) return []
     if (a.load === load) return [a.r + 2]
-    const old = fractionAt(e.id, a.r + 2)
-    const c = old && capacityAt(e.id, old * load / a.load)
+    const old = fractionAt(id, a.r + 2)
+    const c = old && capacityAt(id, old * load / a.load)
     return c == null ? [] : [c]
   })
-  const estimate = Math.round((median(capacities) ?? 0) - 2)
+  // Inverting and interpolating can put an exact half a few floating-point steps below it.
+  const estimate = Math.round((median(capacities) ?? 0) - 2 + 32 * Number.EPSILON)
   return estimate > 0 ? estimate : null
 }
 
 export function initialLoad(S: State, e: Entry, prior: Prior, midpoint: number) {
-  const p = fractionAt(e.id, midpoint + 2)
+  const id = exerciseKey(S, e.id)
+  const p = fractionAt(id, midpoint + 2)
   if (!p) return null
   const estimate = median(recent(S, e, prior, 0).flatMap(a => {
-    const old = fractionAt(e.id, a.r + 2)
+    const old = fractionAt(id, a.r + 2)
     return old && a.load && a.load > 0 ? [a.load * p / old] : []
   }))
   return estimate == null ? null : enteredLoad(meaningOf(e), estimate, massAt(S))

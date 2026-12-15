@@ -476,7 +476,7 @@ export function applyLiveEvents (events, getState) {
     if (!ev || typeof ev.id !== 'string') continue
     if (applied.includes(ev.id)) { done.push(ev.id); continue }
     const A = getState()?.S?.active
-    const ours = A && Array.isArray(A.entries) && !A.editingWorkoutId && (!ev.wid || ev.wid === String(A.id))
+    const ours = A && Array.isArray(A.entries) && A.massPrompt !== 'pending' && !A.editingWorkoutId && (!ev.wid || ev.wid === String(A.id))
     if (ev.type === 'setDone' && ours) {
       if (!handlers) break
       const idx = entryIndexOf(A, ev)
@@ -627,7 +627,7 @@ const newId = () => `app-${Date.now().toString(36)}-${(seq++).toString(36)}-${Ma
  */
 export function liveActionEvent (k, S, { timer = null, now = Date.now() } = {}) {
   const A = S && S.active
-  if (!A || !Array.isArray(A.entries) || A.editingWorkoutId || !ACTIONS[k]) return null
+  if (!A || !Array.isArray(A.entries) || A.editingWorkoutId || A.massPrompt === 'pending' || !ACTIONS[k]) return null
   const up = upcomingSets(S)
   const cur = up[0] || null
   const base = { id: newId(), wid: String(A.id || ''), at: now }

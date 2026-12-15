@@ -64,6 +64,17 @@ function start (A = workout()) {
 }
 
 describe('forgotten workouts on the phone', () => {
+  it('ignores reminder choices while a mass answer is pending', () => {
+    vi.setSystemTime(last + 50 * MIN)
+    const { calls } = start({ ...workout(), massPrompt: 'pending' })
+    checkForgotten()
+    noteLeftGym(last + MIN, 'finish')
+    keepGoing()
+    expect(calls.prompts).toEqual([])
+    expect(calls.finish).toEqual([])
+    expect(calls.used).toEqual([])
+  })
+
   it('plans the notification for when the question is due, with its buttons', async () => {
     vi.setSystemTime(last + MIN)
     start()

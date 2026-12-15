@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "Masukkan durasi.",
   "Enter a positive rep count.": "Masukkan jumlah repetisi lebih dari nol.",
   "Enter an available weight.": "Masukkan beban yang tersedia.",
+  "Assistance must be less than body weight.": "Beban bantuan harus lebih ringan dari berat badan.",
   "Exercise group": "Grup latihan",
   "Exercise technique": "Teknik latihan",
   "Falling": "Menurun",

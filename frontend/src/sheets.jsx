@@ -430,16 +430,15 @@ function BwSheet({ required, onDone, close, initial, edit, approxFor }) {
   const [timeSet, setTimeSet] = useState(!!editing)
   const pickDate = d => { setDate(d); if (!timeSet) setTime(defaultTimeFor(st, d, todayISO())) }
   const answer = mass => {
-    const { S: { active }, user } = useStore.getState()
-    if (user?.id !== approxFor.userId || active?.id !== approxFor.id || active.massPrompt !== 'pending') return close()
+    const { S: { active }, ownerSession } = useStore.getState()
+    if (ownerSession() !== approxFor.owner || active?.id !== approxFor.id || active.editingWorkoutId ||
+        active.backfill || active.massPrompt !== 'pending') return
     update(s => {
       if (mass != null) addWeighIn(s, { d: todayISO(), at: timeOf(Date.now()), w: mass })
       s.active.mass = mass
       s.active.massPrompt = 'answered'
       for (const e of s.active.entries) refreshAdp(s, e)
     })
-    close()
-    if (S().active?.entries.every(e => e.sets.every(row => row.done))) workoutCompleteSheet()
   }
   const save = () => {
     const n = Math.round((v || 0) * 10) / 10
@@ -476,7 +475,7 @@ function BwSheet({ required, onDone, close, initial, edit, approxFor }) {
   if (approxFor) return <>
     <h3>{t('Log body weight')}</h3>
     <p className="muted small">{t('An approximate body weight is enough to calculate your next load.')}</p>
-    <NumberField className="input" nullable rejectNegative value={v} onChange={n => setV(Number.isFinite(n) ? n : null)} aria-label={t('Weight ({0})', unit)} placeholder={unit} />
+    <NumberField className="input" nullable strict value={v} onChange={n => setV(Number.isFinite(n) ? n : null)} aria-label={t('Weight ({0})', unit)} placeholder={unit} />
     <div style={{ height: 14 }} />
     <Button variant="primary" onClick={save}>{t('Save')}</Button>
     <Button variant="ghost" onClick={() => answer(null)}>{t('Skip')}</Button>
@@ -1281,7 +1280,7 @@ function StackEditor({ ex }) {
     <div className="row" style={{ gap: 8, marginBottom: 8 }}>
       {/* Named with their section for a screen reader (P4): the same sheet has a Weight and a
           Step field for progression and for the 1RM, and they would all be called the same. */}
-      <NumberField className="input" decimal nullable rejectNegative value={draft} onChange={setDraft}
+      <NumberField className="input" decimal nullable strict value={draft} onChange={setDraft}
         aria-label={nameIn(t('Weight stack'), t('Weight ({0})', unit))} placeholder={t('Weight ({0})', unit)} onKeyDown={e => { if (e.key === 'Enter') add() }} />
       <Button icon="plus" aria-label={nameIn(t('Weight stack'), t('Add'))} onClick={add} style={{ flex: '0 0 auto', width: 'auto' }}>{t('Add')}</Button>
     </div>
@@ -1291,11 +1290,11 @@ function StackEditor({ ex }) {
     <div className="small dim" style={{ margin: '6px 0 8px' }}>{list.length > 0 ? t('Add an even run on top:') : t('Or fill in a whole run, lightest to heaviest:')}</div>
     <>
       <div className="row" style={{ gap: 8, marginBottom: 8 }}>
-        <NumberField className="input" decimal nullable rejectNegative value={first} onChange={setFirst} aria-label={nameIn(t('Weight stack'), t('First ({0})', unit))} placeholder={t('First ({0})', unit)} />
-        <NumberField className="input" decimal nullable rejectNegative value={step} onChange={setStep} aria-label={nameIn(t('Weight stack'), t('Step ({0})', unit))} placeholder={t('Step ({0})', unit)} />
+        <NumberField className="input" decimal nullable strict value={first} onChange={setFirst} aria-label={nameIn(t('Weight stack'), t('First ({0})', unit))} placeholder={t('First ({0})', unit)} />
+        <NumberField className="input" decimal nullable strict value={step} onChange={setStep} aria-label={nameIn(t('Weight stack'), t('Step ({0})', unit))} placeholder={t('Step ({0})', unit)} />
       </div>
       <div className="row" style={{ gap: 8, marginBottom: 8 }}>
-        <NumberField className="input" decimal nullable rejectNegative value={top} onChange={setTop} aria-label={nameIn(t('Weight stack'), t('Up to ({0})', unit))} placeholder={t('Up to ({0})', unit)} />
+        <NumberField className="input" decimal nullable strict value={top} onChange={setTop} aria-label={nameIn(t('Weight stack'), t('Up to ({0})', unit))} placeholder={t('Up to ({0})', unit)} />
         <Button onClick={fill} style={{ flex: '0 0 auto', width: 'auto' }}>{list.length ? t('Add these') : t('Fill in')}</Button>
       </div>
     </>
@@ -5185,7 +5184,7 @@ function FinishSummary({ w, prs, awards, e1prs = [], additions = [], offers = []
 }
 export function discardWorkoutNow() {
   const A = S().active
-  if (!A || A.editingWorkoutId) return
+  if (!A || A.editingWorkoutId || A.massPrompt === 'pending') return
   // Name it before the watch sees a missing workout as a Finish (#776).
   markDiscarded(A.id)
   update(s => { s.active = null })
@@ -5194,6 +5193,7 @@ export function discardWorkoutNow() {
   nav('/home')
 }
 export function discardWorkout() {
+  if (S().active?.massPrompt === 'pending') return
   confirmSheet({
     title: t('Discard workout?'), message: t('The sets you logged in this session will be lost.'), confirmText: t('Discard'), danger: true,
     onConfirm: forWorkout(discardWorkoutNow),
@@ -5210,10 +5210,7 @@ export function finishWorkoutSheet() {
   const A = S().active
   if (!A) return
   if (A.editingWorkoutId) return saveWorkoutEdits()
-  if (A.massPrompt === 'pending') {
-    if (!ui().sheets.length) bwSheet({ approxFor: { id: A.id, userId: useStore.getState().user?.id } })
-    return
-  }
+  if (A.massPrompt === 'pending') return
   const done = setsDoneActive(A)
   const total = setUnitsTotal(A.entries)
   menuSheet({

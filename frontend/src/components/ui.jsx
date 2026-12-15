@@ -38,7 +38,7 @@ export const numWidthCh = s => Math.max(1, [...s].reduce((n, c) => n + (c === '.
 // logged 0 is a set taken to failure). Those clear back to null instead of snapping to 0.
 // `fit` sizes the field to the digits on screen instead of filling its cell — for the big
 // weight read-out, where the unit sits right beside the number.
-export function NumberField({ value, onChange, commitOnBlur = false, rejectNegative = false, decimal = true, nullable = false, fit = false, step, className = '', onPaste, onKeyDown, ...rest }) {
+export function NumberField({ value, onChange, commitOnBlur = false, strict = false, decimal = true, nullable = false, fit = false, step, className = '', onPaste, onKeyDown, ...rest }) {
   // Re-render on a language switch even under a memoised parent: the separator shown is the language's.
   useLang()
   const [draft, setDraft] = useState(null)
@@ -86,7 +86,14 @@ export function NumberField({ value, onChange, commitOnBlur = false, rejectNegat
     // (autofill, dictation). Those are read as a written-out number, grouping signs and all.
     const bulk = pasted.current || kind === 'insertFromPaste' || kind === 'insertFromDrop' || raw.length - String(shown).length > 1
     pasted.current = false
-    const s = canonicalNumber(raw, { bulk })
+    const s = canonicalNumber(raw, { bulk, strict })
+    if (s == null) {
+      setDraft(raw)
+      committed.current = commitOnBlur ? value : null
+      if (commitOnBlur) pending.current = NaN
+      else onChange(null)
+      return
+    }
     const i = s.indexOf('.')
     // A whole-number field keeps what was typed after a separator on screen until blur and
     // counts only the part before it: cutting the separator off at each keystroke read 8.5 as 85.
@@ -94,11 +101,10 @@ export function NumberField({ value, onChange, commitOnBlur = false, rejectNegat
     const n = whole === '' || whole === '.' ? (nullable ? null : 0) : Math.max(0, parseFloat(whole))
     const next = localiseNumber(s)
     if (next !== raw && next.length === raw.length && typeof e.target.selectionStart === 'number') caret.current = { el: e.target, at: e.target.selectionStart }
-    const negative = rejectNegative && /[-−]/.test(raw)
-    committed.current = commitOnBlur || negative ? value : n
-    setDraft(negative ? raw : s)
+    committed.current = commitOnBlur ? value : n
+    setDraft(s)
     // A prefix can be a valid but unintended machine weight.
-    pending.current = negative ? NaN : commitOnBlur ? n : undefined
+    pending.current = commitOnBlur ? n : undefined
     if (pending.current === undefined) onChange(n)
   }
   return (

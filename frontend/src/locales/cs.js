@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "Zadej dobu trvání.",
   "Enter a positive rep count.": "Zadej počet opakování větší než nula.",
   "Enter an available weight.": "Zadej dostupnou hmotnost.",
+  "Assistance must be less than body weight.": "Dopomoc musí být nižší než tělesná hmotnost.",
   "Exercise group": "Skupina cviků",
   "Exercise technique": "Technika provedení",
   "Falling": "Pokles",

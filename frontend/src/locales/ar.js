@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "أدخل المدة.",
   "Enter a positive rep count.": "أدخل عدد تكرارات أكبر من صفر.",
   "Enter an available weight.": "أدخل وزنًا متاحًا.",
+  "Assistance must be less than body weight.": "يجب أن يكون وزن المساعدة أقل من وزن الجسم.",
   "Exercise group": "مجموعة تمارين",
   "Exercise technique": "طريقة أداء التمرين",
   "Falling": "انخفاض",

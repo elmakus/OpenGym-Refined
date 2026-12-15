@@ -108,7 +108,7 @@ export function checkForgotten(now = Date.now()) {
   const { useStore, useUI } = deps
   const S = useStore.getState().S
   const A = S?.active
-  if (!A || useStore.getState().tourSandbox) { hide(); if (planned !== '') planNotification(null, 0); return null }
+  if (!A || A.massPrompt === 'pending' || useStore.getState().tourSandbox) { hide(); if (planned !== '') planNotification(null, 0); return null }
   const prefs = readForgottenPrefs()
   const st = readForgottenState(A.id)
   // A long hold pushes the reminder past its end. Overtime still counts as active.
@@ -142,7 +142,7 @@ function hide() {
 /** "Keep going", from the card, the notification or a watch (`at`: when it was tapped). */
 export function keepGoing(at = Date.now(), wid) {
   const A = deps?.useStore.getState().S?.active
-  if (!A || (wid && A.id !== wid)) return
+  if (!A || A.massPrompt === 'pending' || (wid && A.id !== wid)) return
   writeForgottenState(A.id, keepGoingPatch(at))
   hide()
   deps.noteUse?.(A.id, at)
@@ -152,7 +152,7 @@ export function keepGoing(at = Date.now(), wid) {
 // Opening a menu answers the reminder even if the user then continues.
 function answer(wid, action) {
   const A = deps?.useStore.getState().S?.active
-  if (!A || A.editingWorkoutId || A.backfill || (wid && A.id !== wid)) return
+  if (!A || A.massPrompt === 'pending' || A.editingWorkoutId || A.backfill || (wid && A.id !== wid)) return
   hide()
   writeForgottenState(A.id, keepGoingPatch())
   action?.()
@@ -167,7 +167,7 @@ export const discardFromPrompt = wid => answer(wid, deps?.discard)
  */
 export function noteLeftGym(at, answer = '') {
   const A = deps?.useStore.getState().S?.active
-  if (!A || !(at > 0)) return
+  if (!A || A.massPrompt === 'pending' || !(at > 0)) return
   const st = readForgottenState(A.id)
   // A leave from before this workout (or before its last Keep going) is old news.
   if (at <= Math.max(Number(A.start) || 0, st.snoozeAt)) return

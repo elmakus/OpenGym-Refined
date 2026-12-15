@@ -382,6 +382,13 @@ function Shell() {
   // after a tap, and only once the copy is the account's own.
   const tour = useTour()
   const setupDone = authed && ready && !needsMobileOnboarding && !permSteps
+  // A restored workout can be on any route. Own its question until Save or Skip commits.
+  const pending = authed && !needsMobileOnboarding && !permSteps && S.active?.massPrompt === 'pending' &&
+    !S.active.editingWorkoutId && !S.active.backfill && S.active.id
+  const owner = pending && useStore.getState().ownerSession()
+  useLayoutEffect(() => {
+    if (owner) return bwSheet({ approxFor: { id: pending, owner } }).close
+  }, [pending, owner])
   // Google Play: the one-time offer of sharper animations, once set up and not mid-workout.
   useAnimOffer(setupDone && !inWorkout)
   // A tapped NFC sticker (components/Nfc.jsx): one that opened the app waits for the setup.

@@ -78,6 +78,18 @@ describe('a phone with no server', { timeout: 30000 }, () => {
     expect(h.files.has('DATA/opengym-state.next.json')).toBe(false)
   })
 
+  it('persists a mass answer immediately without another tick', async () => {
+    await localPhone()
+    const useStore = await freshStore()
+    await useStore.getState().boot()
+    useStore.getState().update(s => { s.active.massPrompt = 'pending'; s.active.entries[0].sets[0].done = true })
+    await tick()
+    expect(readFile('opengym-state.json').active.massPrompt).toBe('pending')
+    useStore.getState().update(s => { s.active.massPrompt = 'answered'; s.active.mass = 80 })
+    await tick()
+    expect(readFile('opengym-state.json').active).toMatchObject({ massPrompt: 'answered', mass: 80 })
+  })
+
   // #1089: a value typed into a set is not a move. Typing "102.5" used to write the whole
   // profile to the file five times; it waits the usual 800 ms like any other change.
   it('a typed weight waits the usual 800 ms, and goes once', async () => {

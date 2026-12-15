@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "Введіть тривалість.",
   "Enter a positive rep count.": "Введіть кількість повторень більшу за нуль.",
   "Enter an available weight.": "Введіть доступну вагу.",
+  "Assistance must be less than body weight.": "Вага противаги має бути меншою за масу тіла.",
   "Exercise group": "Група вправ",
   "Exercise technique": "Техніка виконання",
   "Falling": "Спад",

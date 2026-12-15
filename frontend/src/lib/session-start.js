@@ -130,7 +130,7 @@ function planEntry(stored, cfg, routine, { noProg = false, first = routine?.ex?.
   const cycle = !noProg && !slot && !tmRule && !!routine && modeOf(cfg) === 'reps' && !(Array.isArray(cfg.pyramid) && cfg.pyramid.length)
     && isDeloadDay(stored, iso, !!programmeStatus(stored, iso)?.current)
   if (cycle) {
-    const lastW = sessionsFor(st, cfg.id, cfg, routine?.id).filter(x => x.mode === 'reps').at(-1)?.weight
+    const lastW = sessionsFor(st, cfg.id, cfg, routine?.id, true).filter(x => x.mode === 'reps').at(-1)?.weight
     const n = deloadSets(cfg.sets)
     plan = {
       policy: plan.policy, kind: 'deloadweek', sets: n,

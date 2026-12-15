@@ -159,6 +159,16 @@ describe('the Done taps', () => {
   beforeEach(() => { localStorage.clear(); L._resetLiveActivity(); state = S(A()); calls = [] })
   afterEach(() => { unbind?.(); unbind = null })
 
+  it('consumes blocked taps without replaying Finish after a mass answer', () => {
+    state.active.massPrompt = 'pending'
+    const taps = [ev('log'), ev('exit', { type: 'finish' })]
+    expect(L.liveActionEvent('finish', state)).toBeNull()
+    expect(L.applyLiveEvents(taps, getState)).toEqual(['log', 'exit'])
+    state.active.massPrompt = 'answered'
+    bind()
+    L.applyLiveEvents(taps, getState)
+    expect(calls).toEqual([])
+  })
   it('ticks through the workout screen once per event, whatever the queue sends twice', () => {
     bind()
     expect(L.applyLiveEvents([ev('e1')], getState)).toEqual(['e1'])

@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "Introdueix una durada.",
   "Enter a positive rep count.": "Introdueix un nombre de repeticions superior a zero.",
   "Enter an available weight.": "Introdueix un pes disponible.",
+  "Assistance must be less than body weight.": "L’assistència ha de ser inferior al pes corporal.",
   "Exercise group": "Grup d’exercicis",
   "Exercise technique": "Tècnica d’execució",
   "Falling": "A la baixa",

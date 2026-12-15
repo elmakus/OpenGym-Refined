@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "시간을 입력하세요.",
   "Enter a positive rep count.": "반복 횟수를 1 이상 입력하세요.",
   "Enter an available weight.": "사용 가능한 무게를 입력하세요.",
+  "Assistance must be less than body weight.": "보조 중량은 체중보다 가벼워야 합니다.",
   "Exercise group": "운동 그룹",
   "Exercise technique": "운동 자세",
   "Falling": "하락",

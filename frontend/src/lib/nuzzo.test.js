@@ -81,3 +81,26 @@ it('uses factual overrides, excludes this workout and never invents a planned or
   delete S.workouts[0].entries[0].sets[0].workIndex
   expect(forecast(S, entry, 0, 60)).toBeNull()
 })
+
+it('uses canonical bench and leg curves only for the supported lifts', () => {
+  for (const id of ['0025', '6813']) expect(capacityAt(id, 0.8)).toBe(8.82)
+  for (const id of ['0739', '0760', '1463']) expect(capacityAt(id, 0.8)).toBe(13.05)
+  for (const id of ['1385', '1391', '1392', '2330']) expect(capacityAt(id, 0.8)).toBe(9.75)
+})
+
+it('rounds an exact half only at final reveal and preserves a lower value', () => {
+  const leg = { id: '0739' }
+  const S = { active, workouts: [1, 2].map(ms => workout([row(5, 82)], leg, ms)) }
+  expect(forecast(S, leg, 0, 84.5)).toBe(2)
+  expect(forecast(S, leg, 0, 84.501)).toBe(1)
+})
+
+it('uses canonical aliases and comparable bell meanings across routines', () => {
+  const bw = { id: '0001', planned: { resistance: 'unweighted' } }
+  const each = { id: '0289', target: { dbLoad: 'each' } }
+  const S = { active, workouts: [workout([row(9, 0)], { ...bw, id: '2476' }),
+    workout([row(10, 30)], { ...each, target: { dbLoad: 'total' } })] }
+  expect(forecast(S, bw, 0, 0)).toBe(9)
+  expect(forecast(S, each, 0, 15)).toBe(10)
+  expect(forecast(S, { id: each.id }, 0, 30)).toBeNull()
+})

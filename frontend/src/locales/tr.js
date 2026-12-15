@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "Bir süre gir.",
   "Enter a positive rep count.": "Sıfırdan büyük bir tekrar sayısı gir.",
   "Enter an available weight.": "Mevcut bir ağırlık gir.",
+  "Assistance must be less than body weight.": "Destek ağırlığı vücut ağırlığından düşük olmalıdır.",
   "Exercise group": "Egzersiz grubu",
   "Exercise technique": "Egzersiz tekniği",
   "Falling": "Düşüşte",

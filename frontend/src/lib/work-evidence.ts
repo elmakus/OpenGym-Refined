@@ -49,11 +49,19 @@ export function massAt(S: Partial<State>, workout: Partial<Workout> = S.active ?
   if ('mass' in workout) return typeof mass === 'number' && Number.isFinite(mass) && mass > 0 ? mass : null
   const at = exposureStart ?? start
   if (at == null) return null
-  for (const r of allReadings(S.bodyweight).reverse()) {
-    const age = at - readingAt(r.d, r.at)
-    if (Number.isFinite(r.w) && r.w > 0 && age >= 0 && age <= 30 * 86400000) return r.w
+  // Display order puts untimed readings first. Their actual measurement time is noon.
+  let latest = -Infinity, stamp = 0, weight = null
+  for (const r of allReadings(S.bodyweight)) {
+    const measured = readingAt(r.d, r.at)
+    const age = at - measured
+    if (!Number.isFinite(r.w) || r.w <= 0 || !(age >= 0 && age <= 30 * 86400000)) continue
+    if (measured > latest || (measured === latest && (r.t ?? 0) >= stamp)) {
+      latest = measured
+      stamp = r.t ?? 0
+      weight = r.w
+    }
   }
-  return null
+  return weight
 }
 
 export const PLAN_MAX_SETS = 50
@@ -138,7 +146,7 @@ export function priorWork(S: Partial<State>, current: Entry, before: number) {
     if ((w.id != null && w.id === S.active?.id) || at == null || !Number.isFinite(at) || !(at < before)) continue
     const e = w.entries.find(x => exerciseKey(S, x.id) === key)
     if (!e || !eligible(w, e) || !comparable(e, current)) continue
-    prior.push({ at, workout: w, entry: entryAs(e, db) })
+    prior.push({ at, workout: w, mass: massAt(S, w), entry: entryAs(e, db) })
   }
   return prior.sort((a, b) => b.at - a.at)
 }

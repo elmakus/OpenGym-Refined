@@ -377,7 +377,9 @@ export function loadChoices(S: PlateState, cfg: ExerciseCfg, mass?: number | nul
   // A timed hold can be performed without the optional weight.
   const list = inventory && timed && !assisted && inventory[0] !== 0 ? [0, ...inventory]
     : inventory && limit !== Infinity ? inventory.filter(w => w < limit) : inventory
-  const valid = (w: unknown): w is number => validLoad(w) && w < limit && (!list || list.includes(w))
+  const error = (w: unknown) => w == null ? 'missing' : !validLoad(w) ? 'load'
+    : w >= limit ? 'assistance' : list && !list.includes(w) ? 'load' : undefined
+  const valid = (w: unknown): w is number => !error(w)
   const step = (w: number | null | undefined, dir: number) => {
     if (!validLoad(w)) return list ? list[0] ?? null : dir > 0 && inc < limit ? inc : 0
     const next = list ? dir > 0 ? ownedUp(list, w) : ownedDown(list, w) : stepWeight(w, inc, dir)
@@ -408,5 +410,5 @@ export function loadChoices(S: PlateState, cfg: ExerciseCfg, mass?: number | nul
   const ramp = list ?? (limit === Infinity ? inc : (x: number) =>
     roundToStep(Math.min(Math.ceil(limit / inc) - 1, Math.max(1, Math.ceil(x / inc - 1e-9))) * inc, inc))
   const floor = assisted ? list ? list[0] : 0 : undefined
-  return { list, inc, ramp, floor, valid, step, nearest, conservative, suggested }
+  return { list, inc, ramp, floor, valid, error, step, nearest, conservative, suggested }
 }

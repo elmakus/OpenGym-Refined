@@ -2,7 +2,11 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import App from './App.jsx'
+import App, { widgetLinkDeps } from './App.jsx'
+import { buildSessionEntries } from './lib/session-start.js'
+import { runWidgetLink } from './lib/widget-links.js'
+import { discardWorkoutNow, finishWorkoutNow, finishWorkoutSheet } from './sheets.jsx'
+import { massAt } from './lib/work-evidence.ts'
 import { DEF, useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 
@@ -61,4 +65,89 @@ it.each([{ editingWorkoutId: 'saved' }, { backfill: true }])('past workouts have
   await act(async () => root.render(<App />))
   expect(host.querySelector('#tabbar')).toBeNull()
   expect(document.body.classList.contains('no-tabbar')).toBe(true)
+})
+
+const dialog = () => host.querySelector('[role=dialog]')
+const click = text => act(() => [...dialog().querySelectorAll('button')].find(b => b.textContent.trim() === text).click())
+const type = (input, text) => act(() => {
+  input.focus()
+  Object.getOwnPropertyDescriptor(input.constructor.prototype, 'value').set.call(input, text)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  input.blur()
+})
+const active = () => useStore.getState().S.active
+
+it.each([['Save', 26], ['Skip', 29]])('waits for a valid full-body anchor and asks for approximate mass once (%s)', async (action, expected) => {
+  const cfg = { id: '0017', sets: 2, reps: 12, repsMin: 8, prog: 'adp', inc: 1, weight: 30 }
+  useStore.getState().update(s => {
+    s.active.entries = buildSessionEntries(s, { id: 'r', ex: [cfg] })
+    s.active.workoutView = 'cards'
+    s.active.mass = null
+  })
+  await act(async () => root.render(<App />))
+  const tick = () => act(() => host.querySelector('.setrow [role=checkbox]').click())
+  type(host.querySelector('.setrow .r input'), '14')
+  expect(useUI.getState().sheets).toHaveLength(0)
+  tick()
+  expect(active().entries[0].sets[1].w).toBe(30)
+  expect(useUI.getState().sheets.at(-1)?.locked).toBe(true)
+  expect(dialog().textContent).toMatch(/approximate/i)
+  expect(dialog().querySelector('input').value).toBe('')
+  for (const bad of ['', '5e0', '-50']) {
+    type(dialog().querySelector('input'), bad)
+    click('Save')
+    expect(active().massPrompt).toBe('pending')
+  }
+  if (action === 'Save') type(dialog().querySelector('input'), '80')
+  click(action)
+  const S = useStore.getState().S
+  expect(active().massPrompt).toBe('answered')
+  expect(S.bodyweight.map(x => x.w)).toEqual(action === 'Save' ? [80] : [])
+  expect(active().mass).toBe(action === 'Save' ? 80 : null)
+  expect(massAt(S, { start: Date.now() + 86400000 })).toBe(active().mass)
+  expect(active().entries[0].sets[1].w).toBe(expected)
+  tick()
+  tick()
+  expect(useUI.getState().sheets).toHaveLength(0)
+})
+
+it.each(['Save', 'Skip'])('restores the locked question on Home, with no Finish continuation after %s on the last set', async action => {
+  window.location.hash = '#/home'
+  useStore.getState().update(s => {
+    for (const row of s.active.entries[0].sets) row.done = true
+    s.active.massPrompt = 'pending'
+  })
+  await act(async () => root.render(<App />))
+  expect(host.querySelector('#tabbar')).toBeTruthy()
+  expect(dialog()?.textContent).toMatch(/approximate/i)
+  act(() => {
+    host.querySelector('.mback').click()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    finishWorkoutNow()
+    finishWorkoutSheet()
+    discardWorkoutNow()
+  })
+  expect(active()?.massPrompt).toBe('pending')
+  expect(runWidgetLink({ action: 'start', finish: true }, widgetLinkDeps())).toBe(false)
+  expect(useUI.getState().sheets).toHaveLength(1)
+  if (action === 'Save') type(dialog().querySelector('input'), '80')
+  click(action)
+  expect(active().massPrompt).toBe('answered')
+  expect(useStore.getState().S.workouts).toHaveLength(0)
+  expect(useUI.getState().sheets).toHaveLength(0)
+})
+
+it('rechecks the stored owner before accepting a large-change confirmation', async () => {
+  useStore.getState().update(s => {
+    s.bodyweight = [{ d: '2025-01-01', w: 50 }]
+    s.active.massPrompt = 'pending'
+  })
+  await act(async () => root.render(<App />))
+  type(dialog().querySelector('input'), '80')
+  click('Save')
+  expect(useUI.getState().sheets).toHaveLength(2)
+  localStorage.setItem('gym_owner', 'other')
+  act(() => [...host.querySelectorAll('.center button')].find(b => b.textContent === 'Save as typed').click())
+  expect(active().massPrompt).toBe('pending')
+  expect(useStore.getState().S.bodyweight.map(r => r.w)).toEqual([50])
 })

@@ -122,3 +122,16 @@ it('preserves logged warmup limbs and handles native assistance steps below body
   expect(liveReramp([{ warmup: true }, { w: 60 }], step, 0, true)[0].w).toBe(75)
   expect(liveReramp([{ warmup: true }, { w: 0 }], step, 0, true)[0].w).toBe(5)
 })
+
+it('matches sparse physical sums, fractional bases, pin precision and native off-grid stepping', () => {
+  const S = { unit: 'kg', plates: { kg: { 5: 1, 3: 1 } } }
+  expect(loadChoices(S, { id: '0025' }).list).toEqual([20, 26, 30, 36])
+  expect(loadChoices(S, { id: '0841' }).list).toEqual([0, 3, 5, 6, 8, 10, 11, 13, 16])
+  const pins = loadChoices(stack([5, 6, 10, 12.125], cfg.id), cfg)
+  expect(pins.step(5, 1)).toBe(6)
+  expect(pins.step(10, 1)).toBe(12.125)
+  expect(loadChoices({}, { ...cfg, inc: 5 }).step(27, 1)).toBe(32)
+  S.barWeights = { '0025': 29.125 }
+  for (const w of loadChoices(S, { id: '0025' }).list) expect(rowLoad('pairs', w, 29.125, inventoryFor(S)).missing).toBe(0)
+  expect(loadChoices(S, { id: '0025' }).valid(45.125)).toBe(true)
+})

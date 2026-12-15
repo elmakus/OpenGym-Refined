@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "Įvesk trukmę.",
   "Enter a positive rep count.": "Įvesk už nulį didesnį pakartojimų skaičių.",
   "Enter an available weight.": "Įvesk turimą svorį.",
+  "Assistance must be less than body weight.": "Pagalbinis svoris turi būti mažesnis už kūno svorį.",
   "Exercise group": "Pratimų grupė",
   "Exercise technique": "Atlikimo technika",
   "Falling": "Mažėja",

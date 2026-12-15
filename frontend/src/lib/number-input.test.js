@@ -112,3 +112,14 @@ describe('what a number field reads back', () => {
     expect(canonicalNumber('1e5')).toBe('15')
   })
 })
+
+it('validates whole measurement tokens without changing general number entry', () => {
+  const strict = s => canonicalNumber(s, { locale: 'en-GB', strict: true, bulk: true })
+  for (const value of ['−5', '- 5', '+5', '5x', '1e5', '3.4.5', '4,2.5', '5 7', '.', '9'.repeat(400)]) {
+    expect(strict(value)).toBeNull()
+  }
+  for (const value of ['1.234,5', '1,234.5', "1'234.5", '1 234,5', '١٬٢٣٤٫٥']) expect(strict(value)).toBe('1234.5')
+  expect(strict('12.125')).toBe('12.125')
+  expect(strict('12,5')).toBe('12.5')
+  expect(strict('')).toBe('')
+})

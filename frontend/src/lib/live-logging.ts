@@ -10,7 +10,7 @@ import { liveReramp } from './history/warmups.ts'
 import { forecast } from './nuzzo.ts'
 import { loadChoices } from './plates.ts'
 import { withWarmupBlock } from './warmup-ramp.js'
-import { actual, canProgress, helps, massAt, meaningOf, ordinary, shapeOf, unweighted } from './work-evidence.ts'
+import { actual, canProgress, helps, massAt, meaningOf, ordinary, shapeOf, unweighted, validLoad } from './work-evidence.ts'
 import { hasCompletedWork, isSideSet, isWarmupRow, markWarmupEdited, setSideField, syncSideAggregate, toggleSide, WEIGHT_ORIGIN_MANUAL } from './workout-model.ts'
 
 export function mayLog(e: Entry, i: number, side?: Side) {
@@ -42,20 +42,20 @@ export function repStepValue(S: State, e: Entry, i: number, direction: number, s
   return [Math.max(0, (part.r || 0) + direction * (side ? 1 : repStep(e.target))), 'manual']
 }
 
-type CheckResult = { error?: 'order' | 'reps' | 'load' | 'duration'; copy?: number }
+type CheckResult = { error?: 'order' | 'reps' | 'load' | 'missing' | 'assistance' | 'duration'; copy?: number }
 
 export function completion(S: State, e: Entry, i: number, side?: Side): CheckResult {
   const row = e?.sets?.[i]
   const part = side ? row?.sides?.[side] : row
-  if (!row || !part || isSideSet(row) !== !!side) return { error: 'order' }
+  if (S.active?.massPrompt === 'pending' || !row || !part || isSideSet(row) !== !!side) return { error: 'order' }
   if (part.done) return {}
   const past = S.active?.editingWorkoutId || S.active?.backfill
   if (!past && !mayLog(e, i, side)) return { error: 'order' }
   const cfg = shapeOf(e), mode = modeOf(cfg)
   if (mode === 'time' && !(row.sec! > 0)) return { error: 'duration' }
   if (!past && (mode === 'reps' || (mode === 'time' && part.w != null))) {
-    const loads = loadChoices(S, cfg)
-    if (!loads.valid(part.w)) return { error: 'load' }
+    const error = loadChoices(S, cfg).error(part.w)
+    if (error) return { error }
   }
   if (mode !== 'reps') return {}
   if (hiddenReps(S, e, row, part)) {
@@ -87,11 +87,11 @@ export function toggleLogged(S: State, e: Entry, i: number, side?: Side) {
   if (active.editingWorkoutId) return true
   const logged = e.sets[i]!, kind = meaningOf(e)
   if (ordinary(logged) && helps(kind)) {
-    if (logged.done) logged.floor = loadChoices(S, shapeOf(e)).floor
+    if (hasCompletedWork(logged)) logged.floor ??= loadChoices(S, shapeOf(e)).floor
     else delete logged.floor
   }
-  if ((kind === 'assisted' || kind === 'weighted') && e.planned?.policy === 'adp' && !active.massPrompt &&
-      canProgress(active, e) && !massAt(S, active) && actual(e.sets.find(ordinary))) active.massPrompt = 'pending'
+  if ((kind === 'assisted' || kind === 'weighted') && e.planned?.policy === 'adp' && !active.massPrompt && !active.backfill &&
+      canProgress(active, e) && i === e.sets.findIndex(ordinary) && actual(logged) && !massAt(S, active)) active.massPrompt = 'pending'
   refreshAdp(S, e)
   return true
 }
@@ -101,9 +101,10 @@ export function changeSet(S: State, e: Entry, i: number, field: string, v: numbe
   const past = S.active?.editingWorkoutId || S.active?.backfill
   const row = e?.sets?.[i]
   const part = side ? row?.sides?.[side] : row
-  if (!row || !part || (!past && !mayLog(e, i, side))) return false
+  if (S.active?.massPrompt === 'pending' || !row || !part || (!past && !mayLog(e, i, side))) return false
   if ((field === 'r' || field === 'sec') && part.done && !(v! > 0)) return false
   if (field === 'w') {
+    if (v != null && !validLoad(v)) return false
     const cfg = shapeOf(e)
     const loads = loadChoices(S, cfg)
     if (v == null && (unweighted(meaningOf(e)) || (modeOf(cfg) === 'time' && loads.valid(0)))) v = 0
@@ -126,9 +127,9 @@ export function changeSet(S: State, e: Entry, i: number, field: string, v: numbe
       }
     }
     e.sets = cascadeWeight(e.sets, past ? i : start + count - 1, v, past ? side : null, Number(e.target?.backoffStep) || 0, { prev })
-    if (!isWarmupRow(row) && i === e.sets.findIndex(x => !isWarmupRow(x)) && modeOf(cfg) === 'reps') {
+    if (!past && !isWarmupRow(row) && i === e.sets.findIndex(x => !isWarmupRow(x)) && modeOf(cfg) === 'reps') {
       const floor = barFloor(S, e.id)
-      if (!past && i === 0 && prev == null && v != null) {
+      if (i === 0 && prev == null && v != null) {
         e.sets = withWarmupBlock(S, cfg, e.sets, { grid: loads.ramp, floor, unit: S.unit })
       } else e.sets = liveReramp(e.sets, loads.ramp, floor, helps(meaningOf(e)))
     }

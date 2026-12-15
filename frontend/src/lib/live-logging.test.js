@@ -188,7 +188,7 @@ it('does not turn a blank first load into zero or an inventory minimum, initiali
   const [e] = buildSessionEntries(s, { id: 'r', ex: [{ id: '2330', sets: 2, reps: 8, weight: 0, warmup: 'own', warmupRows: [{ wp: 50, r: 6 }] }] })
   s.active.entries = [e]
   expect(e.sets[0].w).toBeNull()
-  expect(completion(s, e, 0).error).toBe('load')
+  expect(completion(s, e, 0).error).toBe('missing')
   expect(changeSet(s, e, 0, 'w', 35)).toBe(true)
   expect(e.sets.map(r => r.w)).toEqual([10, 35, 35])
 })
@@ -215,4 +215,44 @@ it.each([null, 0, 5, 6, 10])('checks manual timed load %s against stock and requ
   expect(toggleLogged(s, e, 0)).toBe(false)
   e.sets[0].sec = 32
   expect(toggleLogged(s, e, 0)).toBe(w !== 6)
+})
+
+it('preserves the performed assistance floor until both limbs are undone', () => {
+  const e = { id: '0017', target: { side: true }, sets: [makeSideSet(row(5, 20))] }
+  const s = { ...state(e), hideSuggestedReps: false, stackWeights: withStack({}, e.id, [5, 10]) }
+  for (const [side, expected] of [['R', 5], ['L', 5], ['R', 5], ['L', undefined]]) {
+    expect(toggleLogged(s, e, 0, side)).toBe(true)
+    expect(e.sets[0].floor).toBe(expected)
+  }
+})
+
+it('corrects a past measured load without applying current pins or reramping warmups', () => {
+  const e = entry([{ ...row(15), warmup: true, wp: 50 }, { ...row(27), done: true, workIndex: 0 }])
+  const s = { ...state(e), stackWeights: withStack({}, e.id, [5, 30, 45]) }
+  s.active.editingWorkoutId = 'a'
+  expect(changeSet(s, e, 1, 'w', 32)).toBe(true)
+  expect(e.sets.map(set => set.w)).toEqual([15, 32])
+  for (const w of [-2, NaN, Infinity]) expect(changeSet(s, e, 1, 'w', w)).toBe(false)
+  expect(e.sets[1].w).toBe(32)
+})
+
+it('waits for both equal-load limbs before asking, then blocks further logging and edits', () => {
+  const e = { id: '0017', target: { side: true, weight: 20, reps: 16 }, planned: { reps: 16, policy: 'adp', resistance: 'assisted' },
+    sets: [{ ...makeSideSet(row()), warmup: true }, makeSideSet(row()), makeSideSet(row())] }
+  const s = { ...state(e), hideSuggestedReps: false }
+  for (const [i, side] of [[0, 'L'], [0, 'R'], [1, 'R']]) {
+    expect(toggleLogged(s, e, i, side)).toBe(true)
+    expect(s.active.massPrompt).toBeUndefined()
+  }
+  expect(toggleLogged(s, e, 1, 'L')).toBe(true)
+  expect(s.active.massPrompt).toBe('pending')
+  expect(toggleLogged(s, e, 2, 'L')).toBe(false)
+  expect(changeSet(s, e, 1, 'r', 11, 'L')).toBe(false)
+})
+
+it.each([{ deload: true }, { override: true }, { planned: { policy: 'adp', resistance: 'unknownHelp' } }])('does not ask for excluded evidence %j', patch => {
+  const e = { id: '0017', planned: { policy: 'adp', resistance: 'assisted' }, target: {}, sets: [row()], ...patch }
+  const s = { ...state(e), hideSuggestedReps: false }
+  expect(toggleLogged(s, e, 0)).toBe(true)
+  expect(s.active.massPrompt).toBeUndefined()
 })

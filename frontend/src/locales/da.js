@@ -13,6 +13,7 @@ export default {
   "Enter a duration.": "Angiv en varighed.",
   "Enter a positive rep count.": "Angiv et antal gentagelser over nul.",
   "Enter an available weight.": "Angiv en tilgængelig vægt.",
+  "Assistance must be less than body weight.": "Hjælpevægten skal være lavere end din kropsvægt.",
   "Exercise group": "Øvelsesgruppe",
   "Exercise technique": "Øvelsesteknik",
   "Falling": "Faldende",

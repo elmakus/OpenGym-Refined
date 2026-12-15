@@ -57,6 +57,7 @@ export function parseWidgetLink (url) {
 export function runWidgetLink (target, { getS, nav, navToWorkout, start, bwSheet, todayIds, finishSheet }) {
   if (!target) return false
   const S = getS() || {}
+  if (S.active?.massPrompt === 'pending') return false
   if (target.to) { nav(target.to); return true }
   if (target.action === 'weigh-in') {
     nav('/')

@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "সময়কাল লিখুন।",
   "Enter a positive rep count.": "শূন্যের বেশি রেপ সংখ্যা লিখুন।",
   "Enter an available weight.": "যে ওজনটি পাওয়া যায় তা লিখুন।",
+  "Assistance must be less than body weight.": "সহায়ক ওজন শরীরের ওজনের চেয়ে কম হতে হবে।",
   "Exercise group": "ব্যায়ামের গ্রুপ",
   "Exercise technique": "ব্যায়ামের কৌশল",
   "Falling": "কমছে",

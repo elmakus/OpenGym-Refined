@@ -172,41 +172,38 @@ describe('live Cards', () => {
     mount([entry('0017', [work(6.125)])], { workoutView: 'cards', stackWeights: { '0017': { weights: [0, 6.125] } } })
     expect(weight(0).value).toBe('6.125')
   })
-  it.each([['Save', 26], ['Skip', 29]])('waits for a valid full-body anchor and asks for approximate mass once (%s)', (action, expected) => {
-    const cfg = { id: '0017', sets: 2, reps: 12, repsMin: 8, prog: 'adp', inc: 1, weight: 30 }
-    const [e] = buildSessionEntries(clone(DEF), { id: 'r', ex: [cfg] })
-    mount([e], { workoutView: 'cards' })
-    type(reps(0), '14')
-    expect(useUI.getState().sheets).toHaveLength(0)
+  it('rejects a malformed paste without committing a positive prefix or consuming a later tap', () => {
+    mount([entry('0025', [work(70), work(70)])], { workoutView: 'cards', plates: { kg: { 10: 1, 25: 1 } } })
+    for (const text of ['9x0', '−90', '90.0.0', '75']) {
+      enter(weight(0), text)
+      tick(0)
+      expect(sets()[0]).toMatchObject({ done: false, w: 70 })
+    }
+    type(weight(0), '75')
+    const checkbox = rows()[0].querySelector('[role=checkbox]')
+    act(() => checkbox.dispatchEvent(new Event('pointerdown', { bubbles: true })))
     tick(0)
-    expect(sets()[1].w).toBe(30)
-    const sheet = useUI.getState().sheets.at(-1)
-    expect(sheet?.locked).toBe(true)
-    const host = document.createElement('div')
-    document.body.appendChild(host)
-    const dialog = createRoot(host)
-    act(() => dialog.render(sheet.render(() => useUI.getState().closeSheet(sheet.id))))
-    try {
-      expect(host.textContent).toMatch(/approximate/i)
-      expect(host.querySelector('input').value).toBe('')
-      const click = text => act(() => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === text).click())
-      click('Save')
-      expect(useStore.getState().S.active.massPrompt).toBe('pending')
-      type(host.querySelector('input'), '-50')
-      click('Save')
-      expect(useStore.getState().S.active.massPrompt).toBe('pending')
-      if (action === 'Save') type(host.querySelector('input'), '80')
-      click(action)
-      const { active, bodyweight } = useStore.getState().S
-      expect(active.massPrompt).toBe('answered')
-      expect(bodyweight.map(x => x.w)).toEqual(action === 'Save' ? [80] : [])
-      expect(active.mass).toBe(action === 'Save' ? 80 : null)
-      expect(sets()[1].w).toBe(expected)
-      tick(0)
-      tick(0)
-      expect(useUI.getState().sheets).toHaveLength(0)
-    } finally { act(() => dialog.unmount()); host.remove() }
+    expect(sets()[0]).toMatchObject({ done: true, w: 70 })
+    act(() => rows()[1].querySelectorAll('.w button')[1].click())
+    expect(sets()[1].w).toBe(90)
   })
+
+  it('rejects assistance at body weight and explains the constraint', () => {
+    mount([entry('0017', [work(20), work(20)])], { workoutView: 'cards', stackWeights: { '0017': { weights: [20, 80] } } })
+    act(() => useStore.getState().update(s => { s.active.mass = 80 }))
+    enter(weight(0), '80')
+    tick(0)
+    expect(sets()[0]).toMatchObject({ done: false, w: 20 })
+    expect(useUI.getState().toastMsg).toMatch(/less than.*body weight/i)
+  })
+
+  it('uses native increments when correcting history even with a different rack', () => {
+    mount([entry(BENCH, [{ ...work(27), done: true }], { inc: 5 })], { workoutView: 'cards', dumbbells: { kg: { weights: [5, 30, 45] } } })
+    act(() => useStore.getState().update(s => { s.active.editingWorkoutId = s.active.id }))
+    act(() => rows()[0].querySelectorAll('.w button')[1].click())
+    expect(sets()[0].w).toBe(32)
+  })
+
   it('keeps the last valid load, explains rejection and does not log a bad input on blur', () => {
     mount([entry('0294', [work(9), work(9)])], { workoutView: 'cards', dumbbells: { kg: { weights: [9, 13, 19], _ts: 1 } } })
     type(weight(0), '14')

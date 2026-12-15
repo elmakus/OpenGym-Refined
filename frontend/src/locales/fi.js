@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "Anna kesto.",
   "Enter a positive rep count.": "Anna nollaa suurempi toistomäärä.",
   "Enter an available weight.": "Anna käytettävissä oleva paino.",
+  "Assistance must be less than body weight.": "Avustuksen on oltava kehonpainoa pienempi.",
   "Exercise group": "Liikeryhmä",
   "Exercise technique": "Suoritustekniikka",
   "Falling": "Laskeva",

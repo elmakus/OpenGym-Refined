@@ -11,6 +11,7 @@ export default {
   "Enter a duration.": "請輸入持續時間。",
   "Enter a positive rep count.": "請輸入大於零的次數。",
   "Enter an available weight.": "請輸入可用的重量。",
+  "Assistance must be less than body weight.": "輔助重量必須低於體重。",
   "Exercise group": "動作群組",
   "Exercise technique": "動作技巧",
   "Falling": "下降",

@@ -405,7 +405,7 @@ export function restoredStateFor(local, remote, dirty = false) {
 
 // What moves a running workout (persist): it starts or ends, an exercise or a set comes or goes, a
 // set or one side of it is ticked. Weights, reps and the rest of what is typed are left out.
-const workoutShape = a => a ? JSON.stringify([a.id, a.start, (a.entries || []).map(e => [e.id,
+const workoutShape = a => a ? JSON.stringify([a.id, a.start, a.massPrompt, (a.entries || []).map(e => [e.id,
   (e.sets || []).map(x => [!!x.done, !!x.sides?.L?.done, !!x.sides?.R?.done])])]) : null
 
 export const useStore = create((set, get) => {
@@ -1569,6 +1569,8 @@ export const useStore = create((set, get) => {
   return {
     S: S0,
     user: user0,
+    // Delayed UI decisions belong to the same account and server as sync requests.
+    ownerSession: () => !handedOver && savedIsMine() ? currentSession() : null,
     ready: false,
     // The connection as the screens show it — see statusOf above for every field.
     sync: sync0,

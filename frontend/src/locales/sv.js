@@ -12,6 +12,7 @@ export default {
   "Enter a duration.": "Ange en tid.",
   "Enter a positive rep count.": "Ange fler än noll repetitioner.",
   "Enter an available weight.": "Ange en tillgänglig vikt.",
+  "Assistance must be less than body weight.": "Hjälpvikten måste vara lägre än din kroppsvikt.",
   "Exercise group": "Övningsgrupp",
   "Exercise technique": "Övningsteknik",
   "Falling": "Sjunkande",

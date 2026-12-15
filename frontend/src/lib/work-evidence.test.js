@@ -176,3 +176,15 @@ it('recomputes evidence after a limb correction without revoking an earned stage
   expect(trend.points[0].index).toBeCloseTo(20 / fractionAt(cfg.id, 14) + 20 / fractionAt(cfg.id, 11))
   expect(buildSessionEntries(S, routine)[0].id).toBe('0652')
 })
+
+it('uses measurement time including untimed noon and breaks ties by edit stamp', () => {
+  const ins = [{ id: 'm', at: '09:00', w: 79, t: 8 }, { id: 'n', w: 80, t: 5 }]
+  const S = { bodyweight: [{ d: '2026-05-31', ins }] }
+  const measured = hour => massAt(S, { start: new Date(2026, 4, 31, hour).getTime() })
+  expect(measured(11)).toBe(79)
+  expect(measured(13)).toBe(80)
+  ins.push({ id: 't', at: '12:00', w: 81, t: 4 })
+  expect(measured(13)).toBe(80)
+  ins[2].t = 6
+  expect(measured(13)).toBe(81)
+})

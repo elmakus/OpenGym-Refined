@@ -18,7 +18,7 @@
 
 import { modeOf, repStep, rerampWarmups, isBw, isPerSide, entryExcluded, entryRoutineId, lastAcrossRoutines, restPauseGoal } from './history.ts'
 import { isAssisted, isLoadedEq, defaultIncrement, weightIncrement } from './exercises.ts'
-import { resistanceOf, unweighted } from './work-evidence.ts'
+import { resistanceOf, unweighted, validLoad } from './work-evidence.ts'
 import { isWarmupRow, isSideSet, syncSideAggregate, makeSideSet, isRestPauseSet } from './workout-model.ts'
 import { snapWeight, addStep, loadChoices } from './plates.ts'
 import { adpPrescription } from './adp.ts'
@@ -408,15 +408,15 @@ export function readSession(entry: Entry | null | undefined, fallback?: Exercise
  * plan it was built from (`planned`), so the caller can tell a borrowed or outdated baseline.
  * "Last time means → Any workout" (#770) reads the whole history as one line, routine or not.
  */
-export function sessionsFor(S: State, exId: string | undefined, fallback?: ExerciseCfg | null, rid?: string | null): Session[] {
+export function sessionsFor(S: State, exId: string | undefined, fallback?: ExerciseCfg | null, rid?: string | null, requireLoad = false): Session[] {
   if (rid && !lastAcrossRoutines(S)) {
-    const own = sessionsIn(S, exId, fallback, rid)
+    const own = sessionsIn(S, exId, fallback, rid, requireLoad)
     if (own.length) return own
   }
-  return sessionsIn(S, exId, fallback, null)
+  return sessionsIn(S, exId, fallback, null, requireLoad)
 }
 
-function sessionsIn(S: State, exId: string | undefined, fallback: ExerciseCfg | null | undefined, rid: string | null | undefined): Session[] {
+function sessionsIn(S: State, exId: string | undefined, fallback: ExerciseCfg | null | undefined, rid: string | null | undefined, requireLoad: boolean): Session[] {
   const out: Session[] = []
   ;(S.workouts || []).forEach(w => {
     const entry = (w.entries || []).find(e => e && e.id === exId && (!rid || entryRoutineId(w, e) === rid))
@@ -427,7 +427,8 @@ function sessionsIn(S: State, exId: string | undefined, fallback: ExerciseCfg | 
     // only its own. `noProg` is frozen onto the entry at build time, so later routine edits
     // never rewrite it. This is the only progression-exclusion path in the file.
     if (entryExcluded(w, entry)) return
-    if (!entry.sets.some(s => s.done && !isWarmupRow(s))) return
+    // A weekly deload holds a measured weight. Native grading otherwise reads an empty load as zero.
+    if (!entry.sets.some(s => s.done && !isWarmupRow(s) && (!requireLoad || validLoad(s.w)))) return
     const slot = entryRoutineId(w, entry)
     out.push({ d: w.d, ...(slot ? { rid: slot } : {}), ...(entry.planned ? { planned: entry.planned } : {}), ...readSession(entry, fallback) })
   })

@@ -301,3 +301,31 @@ it('cannot earn, initialize or seed from an override or a row without a planned 
   expect(open(state([saved])).target.weight).toBeNull()
   expect(finishCompare(state([saved]), saved)[0]).toMatchObject({ today: [{ w: 50, r: 12 }], last: null })
 })
+
+it('does not earn a harder pin on a hold after equipment changes', () => {
+  const next = (c, rows, weights) => open(state([prior(work(rows, c))], { stackWeights: withStack({}, c.id, weights) }), c).sets[0].w
+  expect(next(cfg, [row(27, 10)], [20, 30])).toBe(20)
+  expect(next(cfg, [row(40, 10), row(50, 10)], [40, 52.5])).toBe(40)
+  expect(next(help, [row(26, 8)], [25, 35])).toBe(35)
+  expect(next(cfg, [row(27, 12)], [20, 30])).toBe(30)
+  expect(next(cfg, [row(60, 15)], [20, 70])).toBe(70)
+})
+
+it('starts from the fractional midpoint across ranges without earning a compatible increase', () => {
+  const S = state([prior(work([row(60, 15)], { ...cfg, reps: 15 }))])
+  expect(open(S).target.weight).toBe(70)
+  expect(open(S, { ...cfg, reps: 11 }).target.weight).toBe(70)
+})
+
+it('keeps a missing historical load distinct from confirmed zero on an accepted deload', () => {
+  const c = { ...cfg, id: '0841', weight: 20 }
+  const S = state([prior(work([row(null, 12)], c))], { weekStart: 1, deloadCycle: { extra: ['2026-11-16'] } })
+  S.active.d = '2026-11-18'
+  expect(open(S, c).sets.map(r => r.w)).toEqual([20, 20])
+})
+
+it('does not retroactively earn growth when the old pin becomes the floor', () => {
+  const S = state([], pins)
+  train(S, atFloor(4, 10).map(s => ({ ...s, floor: 0 })))
+  expect(open(S, help).target).toMatchObject({ sets: 4, reps: 6, weight: 5 })
+})
