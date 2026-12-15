@@ -205,7 +205,7 @@ function Technique({ ex, inEx }) {
   </div>
 }
 
-function ExerciseBlock({ entryIdx, showTechnique, compact, listed, dense, editing, onToggle, onToggleSide, onField, onAddSet, onRemoveSet, onAddWarmup, onAskCoach, onRemoveSetAt, onCopySetAt, onStartTimed, onPairPrev, onPairNext, onSetRowRef, onProgressionSettings, onRest, onNoProg, onSwap, onSwapBackup, onMoveUp, onMoveDown, canMoveUp, canMoveDown, onRemoveExercise, busy }) {
+function ExerciseBlock({ entryIdx, showTechnique, compact, listed, dense, editing, onToggle, onToggleSide, commitRow, onField, onAddSet, onRemoveSet, onAddWarmup, onAskCoach, onRemoveSetAt, onCopySetAt, onStartTimed, onPairPrev, onPairNext, onSetRowRef, onProgressionSettings, onRest, onNoProg, onSwap, onSwapBackup, onMoveUp, onMoveDown, canMoveUp, canMoveDown, onRemoveExercise, busy }) {
   // The block reads the state as its exercise sees it (lib/ex-unit.js): in the exercise's own
   // weight unit when it has one (#657), so its rows, steppers, plates, owned weights, "last time"
   // and records all speak that unit. Every change goes through inEntryUnit or the parent's
@@ -511,6 +511,8 @@ function ExerciseBlock({ entryIdx, showTechnique, compact, listed, dense, editin
   // with no ceiling, as they always did.
   const bump = (i, col, dir, side) => {
     if (locked(i, side, col.f)) return
+    i = commitRow(i)?.i
+    if (i == null) return
     const st = exView(useStore.getState().S, entry.id)
     const current = st.active?.entries?.[entryIdx]
     if (current?.id !== entry.id || !current.sets[i]) return
@@ -1020,7 +1022,11 @@ function ExerciseBlock({ entryIdx, showTechnique, compact, listed, dense, editin
     </Guidance>}
     {plan?.kind === 'ladder' && plan.next && EXIDX[plan.next] && <LadderNext next={plan.next} />}
     </>}
-    <div className="card" style={{ marginTop: 12, marginBottom: 0 }}>
+    <div className="card" style={{ marginTop: 12, marginBottom: 0 }} onMouseDown={event => {
+      // A blur before mouseup can insert warmups and move the button away from the tap.
+      if (document.activeElement?.matches('.setrow .w input') &&
+          event.target.closest('[role=checkbox], .setrow .stp button')) event.preventDefault()
+    }}>
       {/* the header carries the same eff3/timed sizing as the rows, or the labels drift off their
           columns; over L/R rows it also has to skip the side badge that sits in front of the weight cell */}
       <div className={'sethead' + (col3 ? ' eff3' : '') + (timed ? ' timed' : '') + (perSide ? ' per-side' : '') + (wc.steppers ? '' : ' plain')}><span className="n-sp" /><span className="w-sp">{col1.hd}</span>{col2 && <span className={col2.dec ? 'r-sp dec' : 'r-sp'}>{cardio && !editing
@@ -1835,6 +1841,7 @@ function ActiveWorkout() {
     busy: working,
     onToggle: (i, onFocusProgress) => toggle(idx, i, undefined, { onFocusProgress, checkTypo: true }),
     onToggleSide: (i, side, onFocusProgress) => toggle(idx, i, side, { onFocusProgress, checkTypo: true }),
+    commitRow: i => commitRow(idx, i),
     onField: (i, f, v, side, origin) => setField(idx, i, f, v, side, origin),
     onMutateSet: (i, fn) => mutEntry(idx, entry => { entry.sets[i] = fn(entry.sets[i]) }),
     // Only with the Coach set up and agreed to, live (not a past workout), and something left to do.
@@ -2295,7 +2302,7 @@ function ActiveWorkout() {
     // Spoken cues (Settings → Timer alerts → Voice): the style's line for a record, or a clip.
     cues.record()
   }
-  const toggle = (idx, i, side, { quiet = false, onFocusProgress, at, checkTypo = false } = {}) => {
+  const commitRow = (idx, i) => {
     const before = currentEntry(idx)?.sets.length
     if (before == null) return
     // Ticking a set ends the typing in that row: drop the keyboard before the rest timer, the
@@ -2306,10 +2313,16 @@ function ActiveWorkout() {
     const blocked = rejected.current
     rejected.current = null
     if (blocked?.idx === idx && blocked.i === i) return
+    // Committing the first work load on blur can prepend its automatic warmups.
     const e = currentEntry(idx)
     if (!e) return
-    // Committing the first work load on blur can prepend its automatic warmups.
     if (!editable && e.sets.length > before) i += e.sets.length - before
+    return { e, i }
+  }
+  const toggle = (idx, index, side, { quiet = false, onFocusProgress, at, checkTypo = false } = {}) => {
+    const row = commitRow(idx, index)
+    if (!row) return
+    const { e, i } = row
     const ui = useUI.getState()
     if (ui.work?.owner?.idx === idx && ui.work.owner.i === i) return ui.finishWorkEarly(at || Date.now())
     const { error, copy } = completion(useStore.getState().S, e, i, side)

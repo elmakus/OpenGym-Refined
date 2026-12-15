@@ -301,6 +301,26 @@ describe('live Cards', () => {
     tick(0)
     expect(sets()[0]).toMatchObject({ w: 12.5, done: false })
   })
+  it.each([
+    ['[role=checkbox]', { w: 40, done: true }],
+    ['.w button:last-child', { w: 42.5, done: false }],
+    ['.r button:last-child', { w: 40, r: 11, done: false }],
+  ])('keeps %s under the pointer until the first weight and its ramp commit', (selector, expected) => {
+    const [e] = buildSessionEntries(clone(DEF), { id: 'r', ex: [{ id: '2330', sets: 2, reps: 10, weight: 0,
+      inc: 2.5, warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] }] })
+    mount([e], { workoutView: 'cards', wstep: 2.5 })
+    const input = weight(0)
+    const button = rows()[0].querySelector(selector)
+    enter(input, '40')
+    // Android delivers the click to the background if focus moves the button before mouseup.
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    act(() => { if (button.dispatchEvent(press)) input.blur() })
+    expect(sets()).toHaveLength(2)
+    act(() => button.click())
+    expect(sets()[0]).toMatchObject({ warmup: true, done: false })
+    expect(sets()[1]).toMatchObject(expected)
+    expect(document.activeElement).not.toBe(input)
+  })
   it.each(['blur', 'Done'])('keeps the intended work row when %s commits its first load and adds warmups', commit => {
     const [e] = buildSessionEntries(clone(DEF), { id: 'r', ex: [{ id: '2330', sets: 2, reps: 10, weight: 0, prog: 'adp',
       warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] }] })
