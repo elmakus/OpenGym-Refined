@@ -73,9 +73,20 @@ it('keeps explicitly selected hold guidance on Cards under Hide', () => {
   mount([{ r: 8, w: 0, done: false }], { mode: 'reps', sets: 1, reps: 8, bodyweight: true, repHold: 5 })
   act(() => useStore.getState().update(s => {
     s.hideSuggestedReps = true
+    s.workoutView = 'cards'
     s.active.workoutView = 'cards'
   }))
   expect(container.querySelector('.r input').value).toBe('')
   act(() => tag().click())
-  expect(renderTop().textContent).toContain('40 s under tension')
+  const guide = renderTop()
+  expect(guide.textContent).toContain('40 s under tension')
+  act(() => [...guide.querySelectorAll('button')].find(b => b.textContent.trim() === 'Start').click())
+  act(() => vi.advanceTimersByTime(4000))
+  expect(guide.querySelector('.tempo-stage').textContent).toContain('Rep 1 of 8')
+  act(() => vi.advanceTimersByTime(5000))
+  expect(guide.querySelector('.tempo-stage').textContent).toContain('Get set')
+  act(() => useUI.getState().closeSheet(useUI.getState().sheets.at(-1).id))
+  act(() => container.querySelector('[role=checkbox]').click())
+  expect(useStore.getState().S.active.entries[0].sets[0].done).toBe(false)
+  expect(useUI.getState().toastMsg).toBe('Enter a positive rep count.')
 })

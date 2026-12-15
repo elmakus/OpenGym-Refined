@@ -5,6 +5,8 @@ import { swapActiveExercise } from './active-exercise-swap.js'
 import { buildCompletedWorkout, savedIntervals, sessionEnd } from './finish-workout.ts'
 import { editCompletedSession, saveWorkoutEdit } from './session-edit.js'
 import { copyRowAt } from './history/row-edit.ts'
+import { changeSet } from './live-logging.ts'
+import { mergeStates } from './sync-merge.ts'
 
 const row = extra => ({ w: 40, r: 8, done: false, ...extra })
 const entry = (id, sets, target = {}, sg) => ({ id, sets, target, sg })
@@ -50,6 +52,27 @@ it('uses row, ramp, final warmup and transition decisions before timer changes',
   for (let i = 0; i < 4; i++) tick(S, 0, i, 10000 + i * 100000)
   tick(S, 1, 0, 410000)
   expect(intervals(finish(S))).toEqual([['a', 100, 75], ['a', 100, 10], ['a', 100, 100], ['b', 100, 25]])
+})
+
+it('preserves original links and rest through live corrections, recreation and sync', () => {
+  const S = state(entry('2330', [row(), row(), row()], { restSec: 30 }),
+    entry('10565', ['L', 'R', 'L', 'R'].map(side => ({ side, sec: 30 })), { mode: 'time', side: true, restSec: 60 }))
+  tick(S, 0, 0, 10000)
+  tick(S, 1, 1, 30000)
+  tick(S, 1, 0, 70000)
+  tick(S, 0, 1, 155000)
+  tick(S, 0, 2, 200000)
+  const expected = [['10565', 60, 30], ['2330', 85, 25], ['2330', 45, 15]]
+  expect(intervals(finish(S))).toEqual(expected)
+  const [lift, hold] = S.active.entries
+  expect(changeSet(S, lift, 1, 'r', 11)).toBe(true)
+  expect(changeSet(S, hold, 1, 'sec', 12)).toBe(true)
+  const w = finish(JSON.parse(JSON.stringify(S)))
+  const other = { workouts: [], unit: 'kg', restSec: 90 }
+  const [saved] = mergeStates(other, { ...other, workouts: [w] }).workouts
+  expect(saved.entries[1].sets[1]).toMatchObject({ sec: 12, at: 30000 })
+  expect(saved.entries[0].sets[1]).toMatchObject({ r: 11, at: 155000 })
+  expect(intervals(saved)).toEqual(expected)
 })
 
 it.each([0, 15])('uses the %i second gap inside a superset and the round break only after the last member', gap => {

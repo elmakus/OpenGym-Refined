@@ -205,6 +205,11 @@ test('speaks weight but only visible reps for the next open side, including afte
   expect(setCueText(st, e, 1)).toBe('Set 1, 20 kilos')
   e.sets[0].done = e.sets[1].done = true
   expect(restStartText(st, 0)).toBe('Set 2, 20 kilos')
+  pair.sides.R.r = 8
+  pair.r = 23
+  expect(restStartText(st, 0)).toBe('Set 2, 20 kilos')
+  pair.sides.R.r = 13
+  pair.r = 28
   pair.sides.R.repOrigin = 'manual'
   expect(restStartText(st, 0)).toBe('Set 2, 20 kilos, 13 reps per side')
 })

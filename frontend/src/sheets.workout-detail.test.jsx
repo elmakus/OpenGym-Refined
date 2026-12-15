@@ -58,6 +58,18 @@ describe('workout detail', () => {
     expect(rows[1].textContent).not.toContain('Actual interval')
   })
 
+  it('labels a timed pair once and distinguishes unknown rest from zero', () => {
+    workoutDetailSheet(workout([
+      { id: 'first', sets: [done(20, 7, { at: 10000, nextAt: 70000 }), done(20, 8, { at: 155000 })] },
+      { id: 'hold', target: { mode: 'time', side: true }, sets: [
+        { side: 'L', done: true, sec: 30, at: 70000, nextAt: 155000, plannedRest: 0 },
+        { side: 'R', done: true, sec: 12, at: 30000 },
+      ] },
+    ]))
+    const labels = [...mountTopSheet().querySelectorAll('.wd-ex .small')].map(el => el.textContent).filter(s => s.includes('Actual interval'))
+    expect(labels).toEqual(['Set 1 → hold · Set 1 · Actual interval 60 s', 'Set 1 → first · Set 2 · Actual interval 85 s (+85 s)'])
+  })
+
   it('lists a drop-set\'s drops and a rest-pause set\'s bursts', () => {
     workoutDetailSheet(workout([
       { id: lifts[0], target: { mode: 'reps' }, sets: [done(100, 8, { type: 'dropset', drops: [{ w: 80, r: 6 }, { w: 60, r: 5 }] })] },

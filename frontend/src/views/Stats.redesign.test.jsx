@@ -96,10 +96,46 @@ it('shows independent Strength trends with all calendar periods, retained prefer
   expect(S).toEqual({ ...before, trendMonths: 1 })
   mount({ ...S })
   expect(trends().textContent).toContain('No data')
+  pickFrom(trends(), 'Period', '24 months')
+  mount({ ...mocks.S })
+  expect(trends().textContent).toContain('24 months')
   pickFrom(trends(), 'Period', 'All time')
   expect(mocks.S.trendMonths).toBe(0)
   mount({ ...mocks.S })
   expect(trends().textContent).toContain('4 of 5')
+})
+
+it('classifies before rounding and selects the disjoint windows from valid leap-month observations', () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2024, 2, 31, 15))
+  const days = ['02-28', '02-29', '03-01', '03-02', '03-03', '03-04', '03-31', '04-01']
+  const show = entries => {
+    const workouts = entries.map((e, i) => {
+      const d = '2024-' + days[i]
+      return { id: d, d, start: Date.parse(d + 'T12:00:00'), entries: [e] }
+    })
+    mount(small({ workouts, trendMonths: 1 }))
+    return card('[data-strength-trends] details button').textContent
+  }
+  const lift = (w, r = 10) => ({ id: '2330', sets: [{ w, r, done: true }] })
+  const six = [99, 50, 50, 55, 52, 51, 50.99, 99].map(w => lift(w))
+  const initial = show(six)
+  expect(initial).toContain('6 of 6 workouts valid')
+  expect(initial).toMatch(/29 Feb – 31 Mar|Feb 29 – Mar 31/)
+  expect(initial).toContain('Rising +2.0%')
+  six[3] = lift(55, 86)
+  const five = show(six)
+  expect(five).toContain('5 of 6 workouts valid')
+  expect(five).toContain('Stable +2.0%')
+  expect(five).toContain('Reps outside the model range')
+  const four = [99, 50, 50, 49, 49].map(w => lift(w))
+  expect(show(four)).toContain('Falling -2.0%')
+  four[4] = lift(49.01)
+  expect(show(four)).toContain('Stable -2.0%')
+  expect(show(four.slice(0, 4))).toContain('Not enough data')
+  const pairs = [10, 10, 10, 5, 5].map(l => ({ id: '2330', target: { side: true },
+    sets: [{ done: true, w: 30, r: 20, sides: { L: { w: 30, r: l, done: true }, R: { w: 30, r: 20 - l, done: true } } }] }))
+  expect(show(pairs)).toContain('Rising +2.4%')
 })
 
 it('a deferred period choice belongs to the profile that opened it', () => {

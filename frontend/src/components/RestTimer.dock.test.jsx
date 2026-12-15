@@ -55,6 +55,10 @@ describe('the docked rest bar', () => {
     // What is drawn stays the short "15s" on both: only the spoken name tells them apart.
     expect([...bar.querySelectorAll('.acts > button.adj')].map(b => b.textContent.trim())).toEqual(['15s', '15s'])
     expect(bar.querySelector('.tclock').getAttribute('aria-label')).toBe('1:30. Change the time left')
+    act(() => bar.querySelectorAll('button.adj')[1].click())
+    expect(useUI.getState().timer).toMatchObject({ forIdx: 0, total: 105, left: 105 })
+    act(() => bar.querySelector('.skip').click())
+    expect(useUI.getState().timer).toBeNull()
   })
 
   // QA 10-05: Ready used to drop the pause button and reflow the row, so the spot +15 had been

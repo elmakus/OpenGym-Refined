@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Workout from './Workout.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI, WORK_KEY, REST_KEY } from '../store/useUI.js'
+import { buildCompletedWorkout, savedIntervals } from '../lib/finish-workout.ts'
 import { EXIDX } from '../lib/exercises.ts'
 import { buildSessionEntries } from '../lib/session-start.js'
 import { beep, vibrate } from '../lib/sound.js'
@@ -136,6 +137,61 @@ describe('completion feedback follows publication', () => {
 })
 
 describe('holds that start by themselves', () => {
+  it.each([[1, false], [0, false], [1, true]])('keeps the other hold’s expiry through late delivery (first row %i, Undo %s)', async (first, undo) => {
+    const routine = { id: 'r', ex: [
+      { id: '0662', sets: 3, reps: 8, bodyweight: true, restSec: 30 },
+      { id: '10565', mode: 'time', sets: 2, side: true, sec: 30, restSec: 60 },
+    ] }
+    const start = Date.now(), ready = useStore.getState().ready
+    await renderCards(buildSessionEntries(DEF, routine), { routines: [routine], autoHolds: false, timedSetOvertime: false })
+    const go = cur => act(() => useStore.getState().update(s => { s.active.cur = cur }))
+    const tick = i => act(() => container.querySelectorAll('.setrow [role=checkbox]')[i].click())
+    act(() => useStore.getState().update(s => { s.active.exposureStart = start; s.active.routineId = routine.id }))
+    wait(10000)
+    tick(0)
+    expect(useUI.getState().timer.total).toBe(30)
+    act(() => useUI.getState().skipRest())
+    go(1)
+    wait(8000)
+    act(() => container.querySelectorAll('.setgo')[first].click())
+    wait(12000)
+    tick(first)
+    expect(entriesNow()[1].sets[first]).toMatchObject({ sec: 12, at: start + 30000 })
+    expect(useUI.getState().timer).toMatchObject({ kind: 'switch', total: 10 })
+    wait(10000)
+    const saved = localStorage.getItem(WORK_KEY)
+    expect(JSON.parse(saved)).toMatchObject({ owner: { idx: 1, i: 1 - first }, endsAt: start + 70000 })
+    act(() => root.render(null))
+    useUI.getState().stopWork()
+    useStore.setState({ ready: false })
+    localStorage.setItem(WORK_KEY, saved)
+    vi.setSystemTime(start + 90000)
+    try {
+      useStore.setState({ ready: true, S: clone(useStore.getState().S) })
+      expect(localStorage.getItem(WORK_KEY)).toBeNull()
+    } finally { useStore.setState({ ready }) }
+    expect(entriesNow()[1].sets[1 - first]).toMatchObject({ sec: 30, at: start + 70000, plannedRest: 60 })
+    expect(doneOf(1)).toEqual([true, true, false, false])
+    expect(useUI.getState()).toMatchObject({ work: null, timer: null, countIn: null })
+    returnToWorkout()
+    go(0)
+    wait(65000)
+    tick(1)
+    wait(15000)
+    if (undo) {
+      go(1)
+      tick(1 - first)
+      go(0)
+      act(() => useStore.setState({ S: clone(useStore.getState().S) }))
+    }
+    wait(30000)
+    tick(2)
+    const w = buildCompletedWorkout(useStore.getState().S.active, { end: Date.now() })
+    expect(w.entries[1].sets.find(s => s.at === start + 30000)).toMatchObject({ sec: 12, done: true })
+    const intervals = [...savedIntervals(w).values()].map(x => [x.seconds, x.diff])
+    expect(intervals).toEqual(undo ? [[45, 15]] : [[60, 30], [85, 25], [45, 15]])
+  })
+
   it('tapping the running row once logs 32 actual seconds, even with rest off', () => {
     const e = plank(1)
     e.sets[0].sec = 45

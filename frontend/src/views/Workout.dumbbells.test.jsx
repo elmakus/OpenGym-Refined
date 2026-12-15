@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Workout from './Workout.jsx'
+import RestTimer from '../components/RestTimer.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { buildCompletedWorkout, savedIntervals } from '../lib/finish-workout.ts'
@@ -29,25 +30,26 @@ const entry = (id, sets, target = {}) => ({ id, target: { sets: sets.length, rep
 
 let root, container
 beforeEach(() => { useUI.setState({ sheets: [], toastMsg: '', timer: null, work: null }) })
-afterEach(() => {
-  if (root) act(() => root.unmount())
+afterEach(async () => {
+  if (root) await act(async () => root.unmount())
   useUI.getState().stopRest()
   useUI.getState().stopWork()
   if (container) container.remove()
   root = container = null
 })
 
-function mount(entries, patch = {}) {
+function mount(entries, patch = {}, routineId = null) {
   const S = clone(DEF)
   S.unit = 'kg'
   S.workoutView = 'list'
   Object.assign(S, patch)
-  S.active = { id: 'db-test', d: '2026-10-09', start: Date.now(), routineId: null, name: 'Dumbbells', bw: null, cur: 0, entries, workoutView: S.workoutView }
+  const start = Date.now()
+  S.active = { id: 'db-test', d: '2026-10-09', start, exposureStart: start, routineId, name: 'Dumbbells', bw: null, cur: 0, entries, workoutView: S.workoutView }
   useStore.setState({ S, user: null })
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
-  act(() => root.render(<MemoryRouter><Workout /></MemoryRouter>))
+  act(() => root.render(<MemoryRouter><Workout /><RestTimer /></MemoryRouter>))
 }
 const heads = () => [...container.querySelectorAll('.sethead .w-sp')].map(el => el.textContent)
 
@@ -108,7 +110,11 @@ describe('exercise technique on Cards', () => {
     expect(content.getAttribute('role')).toBe('region')
     expect(content.textContent).toContain('Sample cue.')
     expect(useUI.getState().sheets).toHaveLength(0)
+    type(reps(0), '11')
     tick(0)
+    act(() => useUI.getState().addRest(15))
+    expect(sets()[0]).toMatchObject({ r: 11, done: true })
+    expect(control().getAttribute('aria-expanded')).toBe('true')
     tick(0)
     expect(control().getAttribute('aria-expanded')).toBe('true')
     open()
@@ -119,8 +125,45 @@ describe('exercise technique on Cards', () => {
     change(a => { a.cur = 0 })
     expect(control().getAttribute('aria-expanded')).toBe('false')
     open()
+    change(a => { a.id = 'new-session' })
+    expect(control().getAttribute('aria-expanded')).toBe('false')
+    open()
     change(a => { a.entries[0].id = two.id })
     expect(control()).toBeUndefined()
+  })
+  it('keeps one cue between media and notes, with the original details route and a collapsed replacement', () => {
+    _setDetails({ [BENCH]: ['First cue.'], [ROW]: ['Second cue.'] }, {}, null)
+    const routine = { id: 'r', ex: [{ id: BENCH, sets: 2, reps: 8, note: 'Plan cue.' }] }
+    const entries = buildSessionEntries(DEF, routine)
+    entries[0].note = 'Today only.'
+    mount(entries, { workoutView: 'cards', gifSize: 'full', routines: [routine] }, routine.id)
+    expect(control().parentElement.previousElementSibling.classList.contains('exmedia')).toBe(true)
+    expect(control().parentElement.nextElementSibling.classList.contains('exhd')).toBe(true)
+    open()
+    act(() => container.querySelector('.giftoggle').click())
+    expect(container.querySelector('.wthumb')).toBeTruthy()
+    expect(control().getAttribute('aria-expanded')).toBe('true')
+    expect(container.textContent.match(/First cue\./g)).toHaveLength(1)
+    expect([...container.querySelectorAll('.exnote')].map(el => el.textContent)).toEqual(['Plan cue.', 'Today only.'])
+    const top = () => useUI.getState().sheets.at(-1)
+    const menu = () => {
+      act(() => container.querySelector('.exhd [title=More]').click())
+      const { sections } = top().render(() => {}).props
+      act(() => useUI.getState().closeSheet(top().id))
+      return sections
+    }
+    const detail = menu()[1].more[0].items.find(x => x?.label === 'How to do it')
+    act(() => detail.onClick())
+    expect(top().render(() => {}).props.ex.id).toBe(BENCH)
+    act(() => useUI.getState().closeSheet(top().id))
+    const swap = menu()[0].items.find(x => x?.label === 'Swap exercise')
+    act(() => swap.onClick())
+    act(() => top().render(() => {}).props.onPick(EXIDX[ROW], true))
+    expect(useStore.getState().S.active.entries[0].id).toBe(ROW)
+    expect(control().getAttribute('aria-expanded')).toBe('false')
+    open()
+    expect(container.textContent).toContain('Second cue.')
+    expect(container.textContent).not.toContain('First cue.')
   })
   it('prefers localized steps, deduplicates and resets on superset navigation with minimized media', () => {
     _setLangState('pl', { 'Exercise technique': 'Technika wykonania' }, { [one.id]: ['  Cue A. ', 'Cue A.', 'cue   a!', '...', '  ', 'Cue B.'] }, null, true, false)
@@ -172,6 +215,62 @@ describe('exercise technique on Cards', () => {
 })
 
 describe('live Cards', () => {
+  it.each([[2, 3, 'adp'], [3, 2, 'linear']])('logs side row %i first, then %i, without confusing copy, Forecast and direct entry (%s)', (first, second, prog) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-10-09T12:00:00Z'))
+      const routine = { id: 'pull', ex: [{ id: '2330', side: true, sets: 2, repsMin: 16, reps: 24, prog,
+        warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] }] }
+      const S = { ...clone(DEF), routines: [routine], workoutView: 'cards', hideSuggestedReps: true }
+      const d = '2026-10-08', start = Date.parse(d)
+      const entries = buildSessionEntries(S, routine)
+      entries[0].sets = [14, 9].map(r => ({ w: 30, r: 10 + r, done: true, sides: {
+        L: { w: 30, r: 10, done: true }, R: { w: 30, r, done: true },
+      } }))
+      S.workouts = [buildCompletedWorkout({ id: 'previous', d, start, exposureStart: start, routineId: routine.id, entries }, { end: start + 60000 })]
+      mount(buildSessionEntries(S, routine), S, routine.id)
+      type(weight(first), '25')
+      expect(reps(1).value).toBe('5')
+      type(reps(0), '0')
+      tick(0)
+      expect(sets()[0].sides.L.done).toBe(false)
+      tick(1)
+      expect(sets()[0].sides.R.done).toBe(true)
+      useUI.setState({ toastMsg: '' })
+      tick(first)
+      expect(useUI.getState().toastMsg).toBe('Enter a positive rep count.')
+      expect(sets()[1].sides).toMatchObject({ L: { w: 25, done: false }, R: { w: 25, done: false } })
+      const counts = { 2: '11', 3: '17' }
+      type(reps(first), counts[first])
+      tick(first)
+      expect(weight(second).disabled && reps(5).disabled).toBe(true)
+      type(reps(second), counts[second])
+      tick(second)
+      type(weight(4), '30')
+      tick(5)
+      expect(sets()[2].sides.R).toMatchObject({ w: 30, r: 17, repOrigin: 'copied', done: true })
+      expect(reps(4).value).toBe('')
+      type(reps(3), '13')
+      expect(sets()[1].sides.R.r).toBe(13)
+      expect(reps(5).value).toBe('17')
+      tick(5)
+      expect(reps(5).value).toBe('')
+      const minus = () => act(() => rows()[5].querySelector('.r button').click())
+      minus()
+      expect(reps(5).value).toBe('9')
+      minus()
+      expect(reps(5).value).toBe('8')
+      type(reps(4), '0')
+      tick(4)
+      expect(sets()[2].sides.L.done).toBe(false)
+      type(reps(4), '7')
+      tick(4)
+      expect(sets()[2].sides.L).toMatchObject({ r: 7, done: true, repOrigin: 'manual' })
+      tick(4)
+      type(weight(5), '25')
+      expect([reps(4).value, reps(5).value]).toEqual(['7', '8'])
+    } finally { vi.useRealTimers() }
+  })
   it('keeps suggested counts out of the set menu and live progression cues until revealed', () => {
     const e = entry('0652', [{ ...work(0), r: 9 }], { reps: 9, bodyweight: true })
     e.planned = { sets: 1, reps: 8 }
@@ -192,29 +291,47 @@ describe('live Cards', () => {
     expect(menu()).toContain('9')
     expect(container.textContent).toContain('go for 9')
   })
-  it('keeps a revealed limb in the set menu without disclosing the other suggestion', () => {
-    const pair = { ...work(20), r: 28, sides: { L: { ...work(20), r: 13 }, R: { ...work(20), r: 15 } } }
-    mount([entry(ROW, [pair], { side: true })], { workoutView: 'cards', hideSuggestedReps: true })
-    const inputs = container.querySelectorAll('.setrow-side .r input')
-    expect([...inputs].map(el => el.value)).toEqual(['', ''])
-    act(() => inputs[1].closest('.r').querySelector('button').click())
-    expect(inputs[1].value).toBe('15')
-    act(() => container.querySelector('.setrow-side button.n').click())
-    const top = useUI.getState().sheets.at(-1)
-    expect(top.render(() => {}).props.subtitle).toMatch(/L – · R .*20×15/)
-    expect(sets()[0].sides.L.r).toBe(13)
+  it.each(['en', 'pl'])('keeps a revealed limb in the set menu without disclosing the other suggestion (%s)', lang => {
+    _setLangState(lang, lang === 'pl' ? pl : {})
+    try {
+      const pair = { ...work(20), r: 28, sides: { L: { ...work(20), r: 13 }, R: { ...work(20), r: 15 } } }
+      mount([entry(ROW, [pair], { side: true })], { workoutView: 'cards', hideSuggestedReps: true })
+      const inputs = container.querySelectorAll('.setrow-side .r input')
+      expect([...inputs].map(el => el.value)).toEqual(['', ''])
+      act(() => inputs[1].closest('.r').querySelector('button').click())
+      expect(inputs[1].value).toBe('15')
+      const read = () => {
+        act(() => container.querySelector('.setrow-side button.n').click())
+        const top = useUI.getState().sheets.at(-1)
+        const { subtitle } = top.render(() => {}).props
+        act(() => useUI.getState().closeSheet(top.id))
+        return { subtitle, text: container.textContent, labels: [...container.querySelectorAll('[aria-label]')].map(el => el.getAttribute('aria-label')),
+          values: [...inputs].map(el => el.value) }
+      }
+      const before = read()
+      expect(before.subtitle).toMatch(lang === 'pl' ? /L – · P .*20×15/ : /L – · R .*20×15/)
+      expect(sets()[0].sides.L.r).toBe(13)
+      act(() => useStore.getState().update(s => {
+        const row = s.active.entries[0].sets[0]
+        row.sides.L.r = 8
+        row.r = 23
+      }))
+      expect(read()).toEqual(before)
+    } finally { _setLangState('en', {}) }
   })
 
   it('saves the original 120 s rest through +15 and Skip, then shows 155 s and +35 s', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
       mount([entry(BENCH, [work(10), work(10)])], { workoutView: 'cards', restSec: 120 })
-      act(() => useStore.getState().update(s => { s.active.exposureStart = s.active.start }))
       tick(0)
       expect(useUI.getState().timer.total).toBe(120)
-      act(() => useUI.getState().addRest(15))
+      act(() => container.querySelector('#timer [aria-label="More time, 15 seconds"]').click())
       expect(useUI.getState().timer.total).toBe(135)
-      act(() => useUI.getState().skipRest())
+      expect(container.querySelector('#timer .t').textContent).toBe('2:15')
+      act(() => container.querySelector('#timer .skip').click())
+      expect(useUI.getState().timer).toBeNull()
+      expect(sets()[0].plannedRest).toBe(120)
       vi.setSystemTime(Date.now() + 155000)
       tick(1)
       const saved = buildCompletedWorkout(useStore.getState().S.active)

@@ -286,4 +286,10 @@ it.each(['manual', 'revealed', 'actual'])('shows one %s side in the Android glan
   expect(state.ahead[0].target).toBe('60 kg')
   expect(G.glanceView(attributes, state, 'android').big).toBe(tiles.target)
   expect(row).toEqual(before)
+  row.sides.L.r = 8
+  row.r = 23
+  expect(T.setValues(st, A, 0, 0, ['target', 'reps', 'weight', 'pr'])).toEqual(tiles)
+  expect(LA.buildLiveActivity(st).state).toEqual(state)
+  A.entries[0].sets.unshift(set())
+  expect(LA.buildLiveActivity(st).state.ahead[0].target).toBe(tiles.target)
 })

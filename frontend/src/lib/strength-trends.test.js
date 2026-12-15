@@ -78,6 +78,24 @@ it('uses the latest comparable shape, and averages the indices of two completed 
   expect(t.change).toBeNull()
 })
 
+it('records a rise when the average reps stay at ten but the limb indices diverge', () => {
+  const ws = days([30, 30, 30, 30])
+  ws.forEach(({ entries: [e] }, i) => {
+    e.target = { side: true }
+    e.sets = [{ ...row(30, 20), sides: { L: row(30, i < 2 ? 10 : 5), R: row(30, i < 2 ? 10 : 15) } }]
+  })
+  expect(trend(ws).change).toBeCloseTo(2.37883959, 7)
+})
+
+it.each([[73.8, 73.79, 2, 'rising'], [73.79, 73.78, 100 / 51, 'stable']])(
+  'uses the frozen mass of 74.3 with help %s to %s at the inclusive threshold', (from, to, percent, direction) => {
+    const workouts = [from, from, to, to].map((w, i) => workout('2026-03-0' + (i + 1), [lift(w, '0017')], { mass: 74.3 }))
+    const { change } = strengthTrends({ workouts, bodyweight: [{ d: '2026-03-01', w: 90 }] }, 3, today)[0].exercises[0]
+    expect(change).toBeCloseTo(percent, 10)
+    expect(trendDirection(change)).toBe(direction)
+  },
+)
+
 it('keeps excluded, timed, unsupported, invalid mass and true deload days out of the indices', () => {
   const e = lift(30, '0017')
   const ws = [workout('2026-03-01', [e], { mass: 90 }), workout('2026-03-02', [e], { mass: null }),

@@ -6,6 +6,7 @@ describe('policy-labelled progression guidance', () => {
     const key = '{0} sets of {1}. Time to add weight or try a harder variation.'
     const plan = { policy: 'adp', kind: 'hold', reps: 10, harderVariation: true, why: [key, 6, 10] }
     expect(progressionGuidance(plan, true).why).toEqual([key, 6, '–'])
+    expect(progressionGuidance({ ...plan, reps: 8, why: [key, 6, 8] }, true)).toEqual(progressionGuidance(plan, true))
     expect(progressionGuidance(plan).why).toEqual([key, 6, 10])
   })
 

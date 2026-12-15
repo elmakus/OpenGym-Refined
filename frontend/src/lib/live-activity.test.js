@@ -462,8 +462,8 @@ describe('startLiveActivitySync', () => {
     stop()
   })
 
-  const startOnSecond = () => {
-    state.active.entries = [entry('0025', [set()]), entry('0043', [set()])]
+  const startOnSecond = (firstSets = [set()]) => {
+    state.active.entries = [entry('0025', firstSets), entry('0043', [set()])]
     state.active.cur = 1
   }
   it('the answer to a tap only the page can draw goes out with no timer at all (a hidden page\'s timers are late)', async () => {
@@ -489,7 +489,8 @@ describe('startLiveActivitySync', () => {
     // Promises only: not one millisecond of timer time passes.
     for (let i = 0; i < 20; i++) await Promise.resolve()
     expect(calls.map(c => c[0])).toEqual(['update', 'ack', 'update'])
-    expect(calls[2][2].total).toBe(2)
+    expect(calls[0][2].cur).toMatchObject({ exId: '0043', entryIdx: 1 })
+    expect(calls[2][2]).toMatchObject({ total: 2, cur: { exId: '0025', entryIdx: 0 } })
     expect(state.active.cur).toBe(0)
     // And the timer the change had set is gone: nothing goes out a second time.
     await vi.runAllTimersAsync()
@@ -522,7 +523,8 @@ describe('startLiveActivitySync', () => {
     await vi.advanceTimersByTimeAsync(300)
     for (let i = 0; i < 20; i++) await Promise.resolve()
     expect(calls).toHaveLength(2)
-    expect(calls[1][2]).toMatchObject({ name: 'Pull', total: 2 })
+    expect(calls[0][2].cur).toMatchObject({ exId: '0043', entryIdx: 1 })
+    expect(calls[1][2]).toMatchObject({ name: 'Pull', total: 2, cur: { exId: '0025', entryIdx: 0 } })
     expect(state.active.cur).toBe(0)
     expect(seens[1]).toEqual(['prev-2'])
     await vi.runAllTimersAsync()
@@ -535,7 +537,7 @@ describe('startLiveActivitySync', () => {
     return { setDone: (_idx, setIdx) => change(sets => sets.map((s, i) => (i === setIdx ? { ...s, done: true } : s))), next: cur => { state.active.cur = cur; change(sets => sets) } }
   }
   it('a tap announced while a drain is still running gets a drain of its own right after, with no timer', async () => {
-    startOnSecond()
+    startOnSecond([set(), set()])
     let queue = [], hear = null, letGo = null
     L._setLivePluginForTest({
       ...plugin(),
@@ -564,14 +566,15 @@ describe('startLiveActivitySync', () => {
     for (let i = 0; i < 40; i++) await Promise.resolve()
     expect(queue).toEqual([])
     expect(calls).toHaveLength(2)
-    expect(calls[1][2]).toMatchObject({ done: 1, total: 2 })
+    expect(calls[0][2].cur).toMatchObject({ exId: '0043', entryIdx: 1 })
+    expect(calls[1][2]).toMatchObject({ done: 1, total: 3, cur: { exId: '0025', entryIdx: 0, setIdx: 1 } })
     expect(state.active.cur).toBe(0)
     await vi.runAllTimersAsync()
     expect(calls).toHaveLength(2)
     unbind(); stop()
   })
   it('that answer, turned down for a tap that came in behind it, goes again at once and not from a timer', async () => {
-    startOnSecond()
+    startOnSecond([set(), set()])
     let queue = [], hear = null
     const seens = []
     L._setLivePluginForTest({
@@ -598,7 +601,9 @@ describe('startLiveActivitySync', () => {
     hear()
     for (let i = 0; i < 40; i++) await Promise.resolve()
     expect(calls.map(c => c[0])).toEqual(['update', 'stale', 'update'])
-    expect(calls[2][2]).toMatchObject({ done: 1, total: 2 })
+    expect(calls[0][2].cur).toMatchObject({ exId: '0043', entryIdx: 1 })
+    expect(calls[1][2].cur).toMatchObject({ exId: '0025', entryIdx: 0, setIdx: 0 })
+    expect(calls[2][2]).toMatchObject({ done: 1, total: 3, cur: { exId: '0025', entryIdx: 0, setIdx: 1 } })
     expect(state.active.cur).toBe(0)
     expect(seens[2]).toEqual(['log-2'])
     await vi.runAllTimersAsync()
