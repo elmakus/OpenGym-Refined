@@ -8,6 +8,7 @@ import { modeOf, repStep } from './history/modes.ts'
 import { cascadeWeight, setSpanAt } from './history/row-edit.ts'
 import { liveReramp } from './history/warmups.ts'
 import { forecast } from './nuzzo.ts'
+import { exView, shownWeight, viewTarget } from './ex-unit.js'
 import { loadChoices } from './plates.ts'
 import { withWarmupBlock } from './warmup-ramp.js'
 import { actual, canProgress, helps, massAt, meaningOf, ordinary, shapeOf, unweighted, validLoad } from './work-evidence.ts'
@@ -44,7 +45,13 @@ export function repStepValue(S: State, e: Entry, i: number, direction: number, s
 
 type CheckResult = { error?: 'order' | 'reps' | 'load' | 'missing' | 'assistance' | 'duration'; copy?: number }
 
-export function completion(S: State, e: Entry, i: number, side?: Side): CheckResult {
+export function keepHeld(row: SetRow, seconds: number, plan: number) {
+  row.sec = seconds
+  row.held = true
+  if (!row.done) row.planSec ??= plan
+}
+
+export function completion(S: State, e: Entry, i: number, side?: Side, playing = false): CheckResult {
   const row = e?.sets?.[i]
   const part = side ? row?.sides?.[side] : row
   if (S.active?.massPrompt === 'pending' || !row || !part || isSideSet(row) !== !!side) return { error: 'order' }
@@ -52,9 +59,9 @@ export function completion(S: State, e: Entry, i: number, side?: Side): CheckRes
   const past = S.active?.editingWorkoutId || S.active?.backfill
   if (!past && !mayLog(e, i, side)) return { error: 'order' }
   const cfg = shapeOf(e), mode = modeOf(cfg)
-  if (mode === 'time' && !(row.sec! > 0)) return { error: 'duration' }
+  if (mode === 'time' && !playing && !(Number.isFinite(row.sec) && row.sec! > 0)) return { error: 'duration' }
   if (!past && (mode === 'reps' || (mode === 'time' && part.w != null))) {
-    const error = loadChoices(S, cfg).error(part.w)
+    const error = loadChoices(exView(S, e.id), viewTarget(S, e.id, cfg)).error(shownWeight(S, e.id, part.w))
     if (error) return { error }
   }
   if (mode !== 'reps') return {}
@@ -102,7 +109,7 @@ export function changeSet(S: State, e: Entry, i: number, field: string, v: numbe
   const row = e?.sets?.[i]
   const part = side ? row?.sides?.[side] : row
   if (S.active?.massPrompt === 'pending' || !row || !part || (!past && !mayLog(e, i, side))) return false
-  if ((field === 'r' || field === 'sec') && part.done && !(v! > 0)) return false
+  if ((field === 'r' || field === 'sec') && part.done && !(Number.isFinite(v) && v! > 0)) return false
   if (field === 'w') {
     if (v != null && !validLoad(v)) return false
     const cfg = shapeOf(e)

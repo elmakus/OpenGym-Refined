@@ -10,11 +10,22 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 vi.setConfig({ testTimeout: 20000 })
 
 const ui = vi.hoisted(() => ({ toast: null, sheets: [] }))
-vi.mock('../store/useUI.js', () => ({ useUI: { getState: () => ({ toast: ui.toast, openSheet: r => { ui.sheets.push(r); return {} } }) } }))
+vi.mock('../store/useUI.js', async () => {
+  const { activeIssue } = await import('../lib/exercise-groups.ts')
+  return { validateSession: s => !activeIssue(s, s.active.entries),
+    useUI: { getState: () => ({ toast: ui.toast, openSheet: r => { ui.sheets.push(r); return {} } }) } }
+})
 const store = vi.hoisted(() => ({ S: null, listeners: new Set() }))
 vi.mock('../store/useStore.js', async () => {
   const React = await import('react')
-  const update = fn => { const s = JSON.parse(JSON.stringify(store.S)); fn(s); store.S = s; store.listeners.forEach(l => l()) }
+  const update = (fn, _push, validate) => {
+    const s = JSON.parse(JSON.stringify(store.S))
+    const result = fn(s)
+    if (validate && !validate(s, store.S, result)) return false
+    store.S = s
+    store.listeners.forEach(l => l())
+    return true
+  }
   const useStore = sel => {
     const [, bump] = React.useReducer(x => x + 1, 0)
     React.useEffect(() => { store.listeners.add(bump); return () => { store.listeners.delete(bump) } }, [])
@@ -424,6 +435,16 @@ describe('the calendar', () => {
     expect(store.S.active.id).toBe('a')
     expect(store.S.active.entries.map(e => e.id)).toEqual(['0043', '0549'])
     expect(ui.toast).toHaveBeenCalledWith('Added to this workout. Finish strong!')
+  })
+
+  it('refuses a duplicate finisher without adding either exercise or completing the door', async () => {
+    store.S.active = { id: 'a', cur: 0, entries: [{ id: '3948', sets: [] }] }
+    vi.setSystemTime(new Date(2026, 11, 1, 9))
+    await openDay(1)
+    const before = store.S
+    act(() => button('Add to this workout').click())
+    expect(store.S).toBe(before)
+    expect(ui.toast).not.toHaveBeenCalledWith('Added to this workout. Finish strong!')
   })
 
   it('the stretch door adds its routine once', async () => {

@@ -27,6 +27,9 @@ describe('a free swap keeps the slot\'s plan (Discord)', () => {
     expect(cfg?.repsMin).toBeUndefined()
     expect(cfg?.restSec).toBeUndefined()
   })
+  it.each([0, NaN, Infinity, -1])('declines a hold of %s seconds', sec => {
+    expect(freeSwapConfig({ id: HOLD, mode: 'time', sets: 2, sec }, HOLD2, S)).toBeNull()
+  })
   it('a hold to a hold keeps the seconds', () => {
     expect(freeSwapConfig({ id: HOLD, mode: 'time', sets: 2, sec: 60, restSec: 45 }, HOLD2, S)).toMatchObject({ mode: 'time', sets: 2, sec: 60, restSec: 45 })
   })

@@ -6,9 +6,25 @@ function hasLoggedSet(entry) {
   return Array.isArray(entry?.sets) && entry.sets.some(hasCompletedWork)
 }
 
-export function canSwap(entry, index, work) {
-  return !!entry && !entry.group && work?.owner?.idx !== index && !hasLoggedSet(entry) &&
-    !entry.sets.some(row => row.planSec != null)
+// Delayed pickers still belong to the same slot and its original neighbours.
+export function sameOccurrence(active, expected, index) {
+  if (!active || active.id !== expected.id || active.editingWorkoutId !== expected.editingWorkoutId ||
+      !!active.backfill !== !!expected.backfill) return false
+  const unit = a => unitOf(supersetUnits(a.entries), index).map(i => {
+    const e = a.entries[i]
+    return [i, e?.id, e?.rid, e?.sg, e?.swapFrom, e?.addedInSession]
+  })
+  return JSON.stringify(unit(active)) === JSON.stringify(unit(expected))
+}
+
+const measured = row => row.held || row.planSec != null
+
+export const pastLog = active => !!(active?.editingWorkoutId || active?.backfill)
+
+export function canSwap(active, index, work) {
+  const entry = active?.entries?.[index]
+  return !!entry && !entry.group && work?.owner?.idx !== index && (pastLog(active) || !hasLoggedSet(entry)) &&
+    !entry.sets.some(measured)
 }
 
 // Preserve a set's own rest by ordinal within its phase, including timed L/R spans.
@@ -42,7 +58,7 @@ export function swapActiveExercise(active, index, replacement, {
   if (!active || !Array.isArray(active.entries) || !replacement || index < 0 || index >= active.entries.length) return null
 
   const current = active.entries[index]
-  if (current.group || current.sets?.some(row => row.planSec != null)) return null
+  if (current.group || current.sets?.some(measured)) return null
   if (!hasLoggedSet(current)) {
     if (replacement.sessionOnly) keepSetRest(current.sets, replacement.sets)
     const metadata = Object.fromEntries(Object.entries(current).filter(([key]) => (

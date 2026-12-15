@@ -8,13 +8,14 @@ import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { askLayout, shouldAskLayout } from '../components/LayoutPick.jsx'
 import { workoutControls } from '../lib/workout-controls.js'
-import { canSwap } from '../lib/active-exercise-swap.js'
+import { canSwap, pastLog, sameOccurrence } from '../lib/active-exercise-swap.js'
+import { PLAN_MAX_SETS, repBounds } from '../lib/work-evidence.ts'
 import { useUI, validateSession } from '../store/useUI.js'
-import { autoHoldsFor, forecastHolds, nextAutoHold } from '../lib/auto-holds.js'
+import { autoHoldsFor, forecastHolds, holdPlanSec, nextAutoHold, ownerSet, ownsTimer } from '../lib/auto-holds.js'
 import { EXIDX, exOr, betterWeight, isAssisted } from '../lib/exercises.ts'
 import { bestsFor, lastRowFor, oddValues } from '../lib/typo-check.js'
 import { usesBar } from '../lib/bar.ts'
-import { changeSet, completion, hiddenReps, mayLog, repStepValue, toggleLogged, weightLocked } from '../lib/live-logging.ts'
+import { changeSet, completion, hiddenReps, keepHeld, mayLog, repStepValue, toggleLogged, weightLocked } from '../lib/live-logging.ts'
 import { loadChoices, stepWeight, loadKindFor, baseWeightFor, inventoryFor, rowLoad, sameLoad, plateDelta, dropGrid } from '../lib/plates.ts'
 import { plateText } from '../lib/plate-text.js'
 import { effectiveRoutines, effectiveRoutineIds, dayOverridden, lastEntryFor, bestWeightFor, bestWeightForEntry, freestyleConfig, pickedExerciseConfig, setsDoneActive, setUnitsTotal, supersetUnits, unitOf, setLabel, modeOf, isBw, isPerSide, repStep, EFFORT, effortOf, warmupEffortOn, stepEffort, capEffort, insertWarmupRow, barFloor, makeWarmupAt, canBeWarmup, makeWorkAt, removeRowAt, removeLastSet, setSpanAt, copyRowAt, copySpanAt, insertRowAt, pairAdjacent, unpairSuperset, cleanupSg, pinnedNoteFor, exNoteFor, setsRepsOf, entryPlan, sessionVolume } from '../lib/history.ts'
@@ -85,7 +86,7 @@ import { SeasonDeco } from '../components/Seasonal.jsx'
 import { entryDbLoad, bellsIn, ownedWeightsFor } from '../lib/dumbbells.ts'
 import { sessionGymView, gymsOf, activeGym, gymLabel, switchGym, reRoundOpenSets } from '../lib/gym-inventory.ts'
 import { gymNoteFor } from '../lib/journal.js'
-import { exView, viewEntry, inEntryUnit } from '../lib/ex-unit.js'
+import { exView, viewEntry, inEntryUnit, viewTarget } from '../lib/ex-unit.js'
 import { setTrendOn, setTrendsFor, trendGlyph, trendLabel } from '../lib/set-trend.js'
 import { formulaOf } from '../lib/onerm.ts'
 import { cues } from '../lib/spoken-cues.js'
@@ -176,8 +177,6 @@ const valueOf = (col, s) => (col.get ? col.get(s) : s?.[col.f])
 // "last time" recap and the progression line — leaving the name, the ⋯ menu, the one-line plan
 // the rows are measured against, and the sets.
 // Nothing dropped is lost: it is all still on the ⋯ menu, or one ⋮ switch back to list/cards.
-// Past logs retain their editor. A live session only changes shape through Start, add or swap.
-const pastLog = active => !!(active?.editingWorkoutId || active?.backfill)
 
 function LadderNext ({ next }) {
   return <div className="ladder-next" data-ladder-next={next}>
@@ -1305,7 +1304,7 @@ function ActiveWorkout() {
   const A = S.active
   const editing = !!A.editingWorkoutId
   const editable = pastLog(A)
-  const userId = useStore(s => s.user?.id)
+  const owner = useStore(s => s.ownerSession())
   const paused = isPaused(A)
   // Paused here, by a reload of a paused workout or on another device (#976): the timers hold too.
   useEffect(() => { if (paused) useUI.getState().pauseAuto() }, [paused])
@@ -1432,11 +1431,9 @@ function ActiveWorkout() {
     }
   }
   const progressHighWater = useRef(A.entries.map(e => e.sets.filter(s => s.done).length))
-  // The marks are index-keyed, and removing an exercise shifts every index above it down
-  // (removeActiveExercise splices). Re-baseline whenever the list length changes, otherwise a
-  // shifted exercise inherits its predecessor's mark and its real progress reads as a re-check.
+  // Add shifts the marks with its insert. A removal needs fresh positions.
   useEffect(() => {
-    progressHighWater.current = A.entries.map(e => e.sets.filter(s => s.done).length)
+    if (progressHighWater.current.length !== A.entries.length) progressHighWater.current = A.entries.map(e => e.sets.filter(s => s.done).length)
   }, [A.entries.length])
   // A removed set takes its tick with it (deleteActiveSet): the exercise's mark comes down to what
   // is ticked now, or ticking the next set would read as a re-check and start no rest. Only on the
@@ -1634,9 +1631,8 @@ function ActiveWorkout() {
   const mutEntry = (idx, fn) => update(s => { inEntryUnit(s, idx, fn) }, true)
   const rejected = useRef(null)
   const currentEntry = idx => {
-    const { S: now, user } = useStore.getState()
-    const e = now.active?.entries?.[idx]
-    return user?.id === userId && now.active?.id === A.id && e?.id === A.entries[idx]?.id ? e : null
+    const { S: now, ownerSession } = useStore.getState()
+    return owner && owner === ownerSession() && sameOccurrence(now.active, A, idx) ? now.active.entries[idx] : null
   }
   const warn = reason => useUI.getState().toast(reason === 'reps' ? t('Enter a positive rep count.')
     : reason === 'missing' ? t('Enter a valid weight')
@@ -1806,10 +1802,9 @@ function ActiveWorkout() {
   // One prop object per entry so the card and list layouts share the exact same wiring. The
   // exercise-level actions (swap, move, remove) address the entry itself, so the "more" menu of
   // a superset member acts on that member, not on whatever the marker happens to point at.
-  const swappable = idx => canSwap(A.entries[idx], idx, useUI.getState().work)
+  const swappable = idx => canSwap(A, idx, useUI.getState().work)
   const swapExercise = idx => {
-    const current = useStore.getState().S.active
-    if (current?.id !== A.id || current.entries[idx]?.id !== A.entries[idx]?.id) return
+    if (!currentEntry(idx)) return
     if (focusMode) focusPointerEpoch.current++
     // The Coach, for a machine that's taken (#1003): the same door as the ⋯ menu's Ask the Coach.
     const coachOk = coachGate.ok && hasConsent(S) && !editing && (A.entries[idx]?.sets || []).some(x => !isWarmupRow(x) && !x.done)
@@ -1822,7 +1817,7 @@ function ActiveWorkout() {
     onSwap: swappable(idx) && (() => swapExercise(idx)),
     onSwapBackup: swappable(idx) && (id => {
       if (focusMode) focusPointerEpoch.current++
-      swapActiveWorkoutToBackup(idx, id, A)
+      swapActiveWorkoutToBackup(idx, id, A, owner)
     }),
     ...(editable && {
       onMoveUp: () => moveUnitAt(idx, -1, true),
@@ -1929,30 +1924,41 @@ function ActiveWorkout() {
     const curRid = curEntry?.rid
     const routine = curRid ? S.routines.find(r => r.id === curRid) : null
     const freestyle = !routine
-    const noProg = !freestyle && builtOutOfProgression(curEntry, routine)
     // Freestyle has no routine prescription to apply: show the last target in the config
     // sheet and carry its completed rows forward. A planned session uses its configured
     // target when progression is off, while progression-enabled sessions keep their path.
     const seed = freestyle ? freestyleConfig(sessionHistory(S), { id: ex.id, ...pickedExerciseConfig(ex.id, undefined, S) }) : null
     const commit = cfg => {
-      const { S: now, user } = useStore.getState()
+      const { S: now, ownerSession } = useStore.getState()
       const current = now.active
-      if (user?.id !== userId || current?.id !== A.id || current.entries[A.cur]?.id !== curEntry?.id) return false
+      if (!owner || owner !== ownerSession() || !sameOccurrence(current, A, A.cur) || current.cur !== A.cur) return false
+      const source = curRid ? now.routines.find(r => r.id === curRid) : null
+      if (routine && !source) return false
+      if (!editable) {
+        const target = { ...viewTarget(now, ex.id, cfg), id: ex.id }
+        const mode = modeOf(target)
+        if (!Number.isInteger(cfg.sets) || cfg.sets < 1 || cfg.sets > PLAN_MAX_SETS ||
+            (mode === 'reps' && !repBounds(target)) ||
+            (mode === 'time' && !(Number.isInteger(cfg.sec) && cfg.sec > 0))) return false
+        // Zero is also the picker's default when no load has been entered.
+        if (target.weight != null && target.weight !== 0) {
+          const error = loadChoices(exView(sessionGymView(now), ex.id), target).error(target.weight)
+          if (error) { warn(error); return false }
+        }
+      }
+      const slot = current.entries[A.cur]
+      const noProg = builtOutOfProgression(slot, source)
       const insertAt = insertionIndexAfterCurrentUnit(supersetUnits(current.entries), A.cur, current.entries.length)
-      const built = buildSessionEntry(now, ex.id, cfg, routine, curEntry, insertAt === 0)
+      const built = buildSessionEntry(now, ex.id, cfg, source, slot, insertAt === 0)
       if (!update(s => {
-        const entry = { id: ex.id, ...built, sessionOnly: true, ...(curRid ? { rid: curRid } : {}), ...(noProg ? { noProg: true } : {}) }
+        const entry = { id: ex.id, ...built, ...(!editable && { sessionOnly: true, addedInSession: true }), ...(curRid ? { rid: curRid } : {}), ...(noProg ? { noProg: true } : {}) }
         s.active.entries.splice(insertAt, 0, joinSessionNoProg(s.active, entry))
         s.active.cur = insertAt
       }, true, validateSession)) return false
       if (focusMode) focusPointerEpoch.current++
+      progressHighWater.current.splice(insertAt, 0, 0)
+      if (holdAt?.idx >= insertAt) holdAt.idx++
       useUI.getState().shiftRestOwner(insertAt, 1)
-      const work = useUI.getState().work
-      if (work?.owner?.idx >= insertAt) {
-        const idx = work.owner.idx + 1
-        if (holdAt) holdAt.idx = idx
-        setUI({ work: { ...work, owner: { ...work.owner, idx } } })
-      }
       return true
     }
     // The "+" on a picker row reads as "add this now" — routed through the same detail
@@ -1962,7 +1968,7 @@ function ActiveWorkout() {
     // who wants to set sets/reps first.
     if (quick) { if (commit(seed || pickedExerciseConfig(ex.id, undefined, S))) useUI.getState().toast(t('“{0}” added to {1}', exerciseNameText(ex), routine ? routine.name : t('Freestyle'))) }
     // The confirm names what it changes: this workout, never the routine behind it.
-    else exConfigSheet(ex, null, commit, null, routine, seed, null, t('Add to this workout'), { freestyle: freestyle ? 'add' : false })
+    else exConfigSheet(ex, null, commit, null, routine, seed, null, t('Add to this workout'), { liveAdd: !editable, freestyle: freestyle ? 'add' : false })
   })
   // Which gym this session is at (#808): small in the header, one tap to switch, only with two gyms
   // or more. A saved workout being edited shows where it was done and does not switch. Switching
@@ -2166,7 +2172,9 @@ function ActiveWorkout() {
   const startTimed = (idx, i, onFocusProgress, { startedAt = null } = {}) => {
     if (editing) return
     const e = currentEntry(idx)
-    if (!e?.sets[i] || e.sets[i].done || (!editable && !mayLog(e, i))) return
+    if (!e?.sets[i] || e.sets[i].done || !timedAt(idx)) return
+    const { error } = completion(useStore.getState().S, e, i, undefined, true)
+    if (error) return warn(error)
     // This tap may be the only one before the hold's countdown beeps (a timed first exercise):
     // get the audio context running while it still counts as a gesture (iOS, #152).
     unlock(S.sound)
@@ -2176,14 +2184,14 @@ function ActiveWorkout() {
     // 30 second plank, and every hold after it is 3 seconds. planSec keeps the plan aside until
     // the row is held to the end, ticked, or given a duration you typed yourself, and it never
     // reaches S.workouts (lib/finish-workout.js).
-    const plan = (!e.sets[i].done && e.sets[i].planSec) || e.sets[i].sec || 45
-    const owner = { idx, i, id: e.id }
+    const plan = holdPlanSec(e.sets[i])
+    const hold = { idx, i, id: e.id, side: e.sets[i].side, workout: A.id, session: owner }
     // A hold of an exercise whose holds run themselves gets the chain's controls on its bar, also
     // when it was started by hand: after it the chain carries on by itself.
     const auto = autoHoldsFor(useStore.getState().S, e.target)
-    useUI.getState().startWork(plan, exerciseNameText(exOr(e.id)), holdDone(owner, plan, onFocusProgress), { idx, i, id: e.id }, { startedAt, auto })
-    // After startWork: a hold it displaced has already written its seconds to its own row.
-    holdAt = { owner, idx, i }
+    useUI.getState().startWork(plan, exerciseNameText(exOr(e.id)), holdDone(hold, plan, onFocusProgress), hold, { startedAt, auto })
+    // A displaced or already expired hold has handed its seconds back synchronously.
+    if (useUI.getState().work?.owner === hold) holdAt = { owner: hold, idx, i }
   }
   // What a hold hands back to its row: on its end, its Done, or a rest displacing it. Also bound
   // again to a hold restored after a reload (useUI.bindWork, below).
@@ -2194,24 +2202,11 @@ function ActiveWorkout() {
     const idx = mine ? holdAt.idx : owner.idx
     const i = mine ? holdAt.i : owner.i
     if (mine) holdAt = null
-    const live = useStore.getState().S.active
-    const e = live?.entries?.[idx]
-    if (!e?.sets[i] || live.id !== A.id || (owner.id && e.id !== owner.id) || (!editable && !mayLog(e, i))) return
-    // A hold a rest displaced (useUI.abandonWork: a set ticked on another row, or another
-    // exercise) keeps its seconds and nothing else. It is not a finish: the row stays unticked
-    // and starts no rest, because the rest that displaced the hold is already counting down —
-    // and the plan it was held against is put aside so the row still knows what it is asking for.
-    if (abandoned) {
-      // A row ticked by hand while its hold ran comes through here too — toggle starts the rest
-      // that displaces the hold, so the hand-back lands on a row that is already ticked. It
-      // still wants the seconds (that is what was held, not the target), but a finished row has
-      // no use for a plan set aside.
-      mutEntry(idx, en => { if (en.sets[i].planSec == null && !en.sets[i].done) en.sets[i].planSec = plan; en.sets[i].sec = elapsed })
-      return
-    }
-    mutEntry(idx, en => { en.sets[i].sec = elapsed; delete en.sets[i].planSec })
+    if (!ownerSet(useStore.getState(), { ...owner, idx, i })) return
+    // Keep the actual seconds even when order or load no longer permits a tick.
+    mutEntry(idx, en => keepHeld(en.sets[i], elapsed, plan))
     const restBefore = useUI.getState().timer
-    if (!useStore.getState().S.active.entries[idx].sets[i].done) toggleRef.current(idx, i, undefined, { quiet: chimed, onFocusProgress, at: endedAt })
+    if (abandoned || !toggleRef.current(idx, i, undefined, { quiet: chimed, onFocusProgress, at: endedAt })) return
     // Holds that run themselves (lib/auto-holds.js). A hold that ran out while the phone was locked
     // is heard of late: its set is logged at the time it ended and its rest started then, so the
     // rest is as far along as it would have been. With no rest after it, the next hold counts in.
@@ -2229,10 +2224,7 @@ function ActiveWorkout() {
   }
   const autoStartRef = useRef(null)
   autoStartRef.current = (owner, startedAt) => {
-    const live = useStore.getState().S.active
-    const en = live?.entries?.[owner.idx]
-    // Only the set it counted in for, while it is still that one and still open.
-    if (!en || en.id !== owner.id || !en.sets?.[owner.i] || en.sets[owner.i].done || useUI.getState().work) return
+    if (!ownerSet(useStore.getState(), owner) || useUI.getState().work) return
     startTimed(owner.idx, owner.i, undefined, { startedAt })
   }
   // The switch pause of a per-side hold ran out with nothing counting in (holds that start by
@@ -2243,12 +2235,12 @@ function ActiveWorkout() {
   const otherSideRef = useRef(null)
   otherSideRef.current = (tm, startedAt) => {
     const ui = useUI.getState()
-    if (ui.work || ui.countIn || ui.timer) return
+    if (ui.work || ui.countIn || ui.timer || !ownsTimer(useStore.getState(), tm.owner)) return
     const live = useStore.getState().S.active
     if (!live || live.autoHoldsOff === true || live.editingWorkoutId || live.backfill) return
     const en = live.entries?.[tm.forIdx]
     const row = en?.sets?.[tm.forSet]
-    if (!row || isWarmupRow(row) || !timedAt(tm.forIdx)) return
+    if (!row?.done || en.id !== tm.owner.id || row.side !== tm.owner.side || isWarmupRow(row) || !timedAt(tm.forIdx)) return
     const j = row.side === 'L' ? tm.forSet + 1 : row.side === 'R' ? tm.forSet - 1 : -1
     const other = en.sets[j]
     if (!other || other.done || isWarmupRow(other) || other.side !== (row.side === 'L' ? 'R' : 'L')) return
@@ -2277,7 +2269,7 @@ function ActiveWorkout() {
       holdAt = { owner, idx: owner.idx, i: owner.i }
       return (...a) => holdDoneRef.current(owner, wk.total)(...a)
     })
-  }, [])
+  }, [working])
 
   // `quiet`: the hold that ticks this set has just ended with the chime and its buzz pattern
   // (store/useUI.js). The tick's own beep would sound over the chime's first note and clip it,
@@ -2311,8 +2303,10 @@ function ActiveWorkout() {
     if (!e) return
     // Committing the first work load on blur can prepend its automatic warmups.
     if (!editable && e.sets.length > before) i += e.sets.length - before
+    const ui = useUI.getState()
+    if (ui.work?.owner?.idx === idx && ui.work.owner.i === i) return ui.finishWorkEarly(at || Date.now())
     const { error, copy } = completion(useStore.getState().S, e, i, side)
-    if (error) return warn(error)
+    if (error) { warn(error); return false }
     const m = modeAt(idx)
     if (checkTypo && !editing && m === 'reps' && copy == null && confirmTypo(idx, i, side, onFocusProgress)) return
     const cardioEntry = m === 'cardio'
@@ -2350,7 +2344,7 @@ function ActiveWorkout() {
     if (flow.switching) {
       if (seconds > 0) startRest(seconds, idx, { kind: 'switch', forSet: i })
       else if (flow.stop) stopRest()
-      return
+      return true
     }
     const progress = setProgressHighWater(fresh.entries[idx], progressHighWater.current[idx] || 0)
     progressHighWater.current[idx] = progress.highWater
@@ -2358,7 +2352,7 @@ function ActiveWorkout() {
     if (!progress.isNew) {
       const timer = useUI.getState().timer
       if (restOnRecheck({ timerRunning: !!(timer && !timer.ready), unitDone, lastUnit: workoutDone, roundDone: !step || step.roundDone })) rest()
-      return
+      return true
     }
     if (collapseOn && unitDone && nextUnit && unit.includes(fresh.cur)) {
       revealCur.current = true
@@ -2371,6 +2365,7 @@ function ActiveWorkout() {
       else rest()
     }
     onFocusProgress?.({ unitDone })
+    return true
   }
   // A tap that ticks a set whose weight or reps look mistyped (300 for 30, 8 for 80; see
   // lib/typo-check.js) asks first: what you tick becomes last time, the next target and maybe a

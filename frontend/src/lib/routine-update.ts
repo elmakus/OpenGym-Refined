@@ -79,7 +79,7 @@ export const routineBase = (routine: Routine | null | undefined): string => JSON
 /** The exercise a session entry stands for in its routine: the one it was swapped in for, first. */
 const slotIdOf = (e: Entry): string => {
   const from = Array.isArray(e.swapFrom) ? e.swapFrom : []
-  return from.length ? String(from[0]) : e.id
+  return e.group?.context[0][0][0] ?? (from.length ? String(from[0]) : e.id)
 }
 
 const repsPlanOf = (p: Record<string, unknown> | null | undefined, mode: string): RepsPlan => {
@@ -186,8 +186,7 @@ export function routineOffers(active: { entries?: Entry[]; routineIds?: string[]
     const exEdited = Number((routine as { _f?: Record<string, unknown> })._f?.ex) || 0
     if (typeof active?.start === 'number' && exEdited > active.start) continue
     const mine = entries.map((e, p) => ({ e, p })).filter(x => x.e && x.e.rid === rid && x.e.id != null)
-    // No indirect remove/order offer for a slot temporarily replaced in this workout.
-    if (mine.some(x => x.e.sessionOnly || x.e.group) || !mine.some(x => done(x.e))) continue
+    if (!mine.some(x => done(x.e))) continue
     const slotPos: (number | null)[] = routine.ex.map(() => null)
     const extra: { e: Entry; p: number }[] = []
     // The n-th entry standing for an exercise is the routine's n-th slot of it, the way
@@ -211,7 +210,8 @@ export function routineOffers(active: { entries?: Entry[]; routineIds?: string[]
       const p = slotPos[j]
       if (p == null) { changes.push({ key: `remove:${j}`, kind: 'remove', at: j, id: slot.id }); return }
       const e = entries[p]!
-      if (!done(e)) return
+      // Temporary replacements and projected members still occupy their saved position.
+      if (e.sessionOnly || e.group || !done(e)) return
       if (e.id !== slot.id) { changes.push({ key: `swap:${j}`, kind: 'swap', at: j, from: slot.id, to: e.id }); return }
       numbers.push(...numberChanges(slot, e, j, routine, ctx))
     })
@@ -219,7 +219,7 @@ export function routineOffers(active: { entries?: Entry[]; routineIds?: string[]
     // replacement put in beside logged sets of the old one is one of these too).
     const added = new Set<string>()
     for (const x of extra) {
-      if (!done(x.e) || added.has(x.e.id) || routine.ex.some(s => s?.id === x.e.id)) continue
+      if (x.e.sessionOnly || x.e.group || !done(x.e) || added.has(x.e.id) || routine.ex.some(s => s?.id === x.e.id)) continue
       const cfg = ctx.addedSlot ? ctx.addedSlot(x.e, routine) : null
       if (!cfg) continue
       added.add(x.e.id)

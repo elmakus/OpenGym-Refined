@@ -5,6 +5,8 @@ import { withStack } from './dumbbells.ts'
 import { reRoundOpenSets } from './gym-inventory.ts'
 import { loadChoices } from './plates.ts'
 import { makeSideSet } from './workout-model.ts'
+import { copyRowAt } from './history/row-edit.ts'
+import { canSwap } from './active-exercise-swap.js'
 import { buildCompletedWorkout } from './finish-workout.ts'
 
 const row = (w = 20, r = 8) => ({ w, r, done: false })
@@ -255,4 +257,40 @@ it.each([{ deload: true }, { override: true }, { planned: { policy: 'adp', resis
   const s = { ...state(e), hideSuggestedReps: false }
   expect(toggleLogged(s, e, 0)).toBe(true)
   expect(s.active.massPrompt).toBeUndefined()
+})
+
+it.each(['L', 'R'])('keeps a started timed span together through cascade, refresh and Undo (%s first)', side => {
+  const e = { id: '0289', target: { mode: 'time', side: true }, sets: ['L', 'R', 'L', 'R'].map(side => ({ side, sec: 30, w: 5 })) }
+  const s = state(e)
+  const lead = side === 'L' ? 2 : 3
+  for (const i of [1, 0, lead, 0, 1]) expect(toggleLogged(s, e, i)).toBe(true)
+  expect(changeSet(s, e, 0, 'w', 10)).toBe(true)
+  expect(e.sets.map(r => r.w)).toEqual([10, 10, 5, 5])
+  expect(changeSet(s, e, lead, 'sec', 19)).toBe(true)
+  s.dumbbells = { kg: { weights: [10, 12] } }
+  expect(reRoundOpenSets(s)).toBe(0)
+  expect(e.sets[lead]).toMatchObject({ sec: 19, done: true, w: 5 })
+  expect(e.sets[5 - lead]).toMatchObject({ sec: 30, w: 5 })
+  expect(mayLog(e, 5 - lead)).toBe(false)
+})
+
+it('a performed hold remains protected after correction and Undo, without copying its live flag', () => {
+  const e = entry([{ sec: 12, planSec: 30, held: true, w: 0 }], { mode: 'time' })
+  const s = state(e)
+  expect(changeSet(s, e, 0, 'sec', 14)).toBe(true)
+  expect(e.sets[0].planSec).toBeUndefined()
+  toggleLogged(s, e, 0)
+  expect(buildCompletedWorkout(s.active).entries[0].sets[0]).not.toHaveProperty('held')
+  toggleLogged(s, e, 0)
+  expect(canSwap(s.active, 0)).toBe(false)
+  expect(copyRowAt(e.sets, 0)[1]).not.toHaveProperty('held')
+})
+
+it.each([0, -1, null, Infinity, NaN])('requires a finite positive duration, including on correction (%s)', sec => {
+  const e = entry([{ sec, w: 0 }], { mode: 'time' })
+  const s = state(e)
+  expect(toggleLogged(s, e, 0)).toBe(false)
+  e.sets[0] = { sec: 45, done: true }
+  expect(changeSet(s, e, 0, 'sec', sec)).toBe(false)
+  expect(e.sets[0].sec).toBe(45)
 })

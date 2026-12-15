@@ -16,7 +16,19 @@ import { nextOpenSet } from './workout-keys.js'
 import { isWarmupRow } from './workout-model.ts'
 import { ownSetRest, restSecFor, sideRestFor, warmupRestSecFor } from './supersetFlow.js'
 import { pyramidRestFor } from './pyramid.js'
-import { supersetUnits } from './history.ts'
+import { modeOf, supersetUnits } from './history.ts'
+
+/** Only the original workout and sign-in may receive a delayed timer action. */
+export function ownsTimer (store, owner) {
+  return !!owner?.session && store.ownerSession() === owner.session && store.S.active?.id === owner.workout
+}
+
+export function ownerSet (store, owner) {
+  if (!ownsTimer(store, owner)) return null
+  const e = store.S.active?.entries?.[owner.idx]
+  const row = e?.sets?.[owner.i]
+  return row && !row.done && e.id === owner.id && row.side === owner.side && modeOf(e.target) === 'time' ? row : null
+}
 
 /** The count-in before a hold that starts by itself, in seconds: 3, 2, 1, go. */
 export const COUNT_IN_SEC = 3

@@ -18,8 +18,8 @@ describe('the rest timer across a reload', () => {
   let original
   beforeEach(() => {
     vi.useFakeTimers()
-    original = { S: useStore.getState().S, user: useStore.getState().user }
-    useStore.setState({ S: { ...original.S, sound: true, active: { id: 'a', entries: [] } }, user: { id: 'u1' } })
+    original = { S: useStore.getState().S, user: useStore.getState().user, ready: useStore.getState().ready }
+    useStore.setState({ ready: true, S: { ...original.S, sound: true, active: { id: 'a', entries: [] } }, user: { id: 'u1' } })
     useUI.setState({ timer: null, work: null, toastMsg: '' })
     localStorage.clear()
     api.mockClear(); chime.mockClear()
@@ -72,7 +72,7 @@ describe('the rest timer across a reload', () => {
 
   it('comes back at boot with the time left, books nothing new, and chimes once at the end', () => {
     const endsAt = Date.now() + 40_000
-    localStorage.setItem(REST_KEY, JSON.stringify({ endsAt, total: 90, forIdx: 1, kind: null, paused: false, left: 50 }))
+    localStorage.setItem(REST_KEY, JSON.stringify({ owner: { workout: 'a', session: useStore.getState().ownerSession() }, endsAt, total: 90, forIdx: 1, kind: null, paused: false, left: 50 }))
     expect(restoreRest()).toBe(true)
     expect(useUI.getState().timer).toMatchObject({ left: 40, total: 90, endsAt, forIdx: 1 })
     expect(pushes()).toEqual([])
@@ -82,8 +82,18 @@ describe('the rest timer across a reload', () => {
     expect(saved()).toBeNull()
   })
 
+  it('a different workout at the same positions cannot inherit a switch pause', () => {
+    useUI.getState().startRest(90, 0, { kind: 'switch', forSet: 1 })
+    const record = saved()
+    useStore.getState().update(s => { s.active.id = 'next' })
+    expect(useUI.getState().timer).toBeNull()
+    localStorage.setItem(REST_KEY, JSON.stringify(record))
+    expect(restoreRest()).toBe(false)
+    expect(saved()).toBeNull()
+  })
+
   it('a paused rest comes back held', () => {
-    localStorage.setItem(REST_KEY, JSON.stringify({ endsAt: Date.now() - 5000, total: 90, forIdx: 0, kind: null, paused: true, left: 33 }))
+    localStorage.setItem(REST_KEY, JSON.stringify({ owner: { workout: 'a', session: useStore.getState().ownerSession() }, endsAt: Date.now() - 5000, total: 90, forIdx: 0, kind: null, paused: true, left: 33 }))
     expect(restoreRest()).toBe(true)
     expect(useUI.getState().timer).toMatchObject({ left: 33, total: 90, paused: true })
     vi.advanceTimersByTime(60_000)
@@ -91,12 +101,12 @@ describe('the rest timer across a reload', () => {
   })
 
   it('a rest that ended meanwhile, or one with no session running, is dropped', () => {
-    localStorage.setItem(REST_KEY, JSON.stringify({ endsAt: Date.now() - 1, total: 90, forIdx: 0, paused: false, left: 3 }))
+    localStorage.setItem(REST_KEY, JSON.stringify({ owner: { workout: 'a', session: useStore.getState().ownerSession() }, endsAt: Date.now() - 1, total: 90, forIdx: 0, paused: false, left: 3 }))
     expect(restoreRest()).toBe(false)
     expect(useUI.getState().timer).toBeNull()
     expect(saved()).toBeNull()
     useStore.setState({ S: { ...useStore.getState().S, active: null } })
-    localStorage.setItem(REST_KEY, JSON.stringify({ endsAt: Date.now() + 30_000, total: 90, forIdx: 0, paused: false, left: 30 }))
+    localStorage.setItem(REST_KEY, JSON.stringify({ owner: { workout: 'a', session: useStore.getState().ownerSession() }, endsAt: Date.now() + 30_000, total: 90, forIdx: 0, paused: false, left: 30 }))
     expect(restoreRest()).toBe(false)
     expect(useUI.getState().timer).toBeNull()
   })

@@ -13,7 +13,7 @@ export function freeSwapConfig(slot: ExerciseCfg | null | undefined, id: string,
     if (slot[key] != null) out[key] = slot[key]
     else delete out[key]
   }
-  if (modeOf(start) === 'time') return slot.sec! > 0 ? { ...out, sec: slot.sec } : null
+  if (modeOf(start) === 'time') return Number.isFinite(slot.sec) && slot.sec! > 0 ? { ...out, sec: slot.sec } : null
   const bounds = repBounds(slot)
   if (modeOf(start) !== 'reps' || !bounds) return null
   const cfg = withBounds({ ...out, id }, bounds)

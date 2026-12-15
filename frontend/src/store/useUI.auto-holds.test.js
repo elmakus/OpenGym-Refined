@@ -65,6 +65,16 @@ describe('timed holds that run themselves', () => {
     vi.useRealTimers()
   })
 
+  it('stops a pending count-in after a different workout takes over', () => {
+    start([hold(12)])
+    useUI.getState().autoAfterHold()
+    expect(useUI.getState().countIn).not.toBeNull()
+    useStore.getState().update(s => { s.active.id = 'changed' })
+    vi.advanceTimersByTime(5000)
+    expect(useUI.getState()).toMatchObject({ work: null, countIn: null })
+    expect(sets()[0].done).toBe(false)
+  })
+
   it('counts in when the rest ends, holds, logs the planned time, rests, and goes round again', () => {
     start([hold(30, { done: true }), hold(30), hold(30)])
     useUI.getState().startRest(REST, 0, { forSet: 0 })

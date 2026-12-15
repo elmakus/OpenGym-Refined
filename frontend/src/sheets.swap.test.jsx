@@ -8,7 +8,7 @@ import { EXDB } from './lib/exercises.ts'
 import { hiddenReps } from './lib/live-logging.ts'
 import { eligible } from './lib/work-evidence.ts'
 import { DEF, useStore } from './store/useStore.js'
-import { useUI } from './store/useUI.js'
+import { bindAuto, useUI } from './store/useUI.js'
 
 const clone = value => JSON.parse(JSON.stringify(value))
 const ids = EXDB.slice(0, 3).map(exercise => exercise.id)
@@ -66,6 +66,30 @@ afterEach(() => {
 })
 
 describe('active exercise swap sheet flow', () => {
+  it.each(['standalone', 'keep', 'detach'])('a saved workout inserts beside logged work only after confirmation (%s)', disposition => {
+    const grouped = disposition !== 'standalone'
+    useStore.getState().update(s => {
+      s.active.editingWorkoutId = 'saved'
+      s.active.entries = [{ ...entry(ids[0], true), rid: 'r', noProg: true }, entry(ids[1])]
+      if (grouped) s.active.entries.forEach(e => { e.sg = 'pair' })
+    })
+    const before = useStore.getState().S.active
+    swapActiveWorkoutExercise(0)
+    const picker = useUI.getState().sheets.at(-1)
+    act(() => picker.render(() => {}).props.onPick(EXDB[2], true))
+    expect(useStore.getState().S.active).toBe(before)
+    const confirm = renderTop()
+    const label = grouped ? disposition === 'keep' ? 'Keep replacement in this group' : 'Insert after this group' : 'Continue'
+    act(() => [...confirm.querySelectorAll('button')].find(b => b.textContent.trim() === label).click())
+    const { entries } = useStore.getState().S.active
+    expect(entries[0]).toEqual(before.entries[0])
+    expect(entries).toHaveLength(3)
+    const inserted = entries[disposition === 'detach' ? 2 : 1]
+    expect(inserted).toMatchObject({ id: ids[2], noProg: true, rid: 'r' })
+    expect(inserted.sg).toBe(disposition === 'keep' ? 'pair' : undefined)
+    expect(inserted.sessionOnly).toBeUndefined()
+  })
+
   it('keeps an unrelated timed callback and replaces only the selected duplicate', () => {
     const callback = vi.fn()
     useUI.getState().startWork(5, 'Hold', callback)
@@ -88,6 +112,32 @@ describe('active exercise swap sheet flow', () => {
 // Discord, tharun_01: swapping an exercise while resting took the countdown and its Skip away
 // until the next set. The rest is not the swap's business: it keeps running, pointing at its set.
 describe('a rest running through a swap', () => {
+  it.each(['rest', 'count-in'])('replacing a scheduled exercise during %s cancels only its automatic start', phase => {
+    const from = '10565', to = '6560'
+    useStore.getState().update(s => {
+      s.autoHolds = true
+      s.active.entries[1] = { id: from, target: { mode: 'time', sets: 1, sec: 20 }, sets: [{ sec: 20, w: 0 }] }
+    })
+    const startHold = vi.fn()
+    const unbind = bindAuto({ peek: () => ({ idx: 1, id: useStore.getState().S.active.entries[1].id, i: 0, label: 'Hold', plan: 20 }), startHold })
+    try {
+      useUI.getState().startRest(10, 0, { forSet: 0 })
+      if (phase === 'count-in') useUI.getState().skipRest()
+      submitSwap(1, EXDB.find(e => e.id === to))
+      expect(useStore.getState().S.active.entries[1].id).toBe(to)
+      if (phase === 'rest') {
+        expect(useUI.getState().timer).toMatchObject({ left: 10, forIdx: 0, forSet: 0 })
+        expect(useUI.getState().timer.autoNext).toBeUndefined()
+      }
+      expect(useUI.getState().countIn).toBeNull()
+      vi.advanceTimersByTime(15_000)
+      expect(startHold).not.toHaveBeenCalled()
+    } finally {
+      unbind()
+      useUI.getState().stopCountIn()
+    }
+  })
+
   it('keeps running when the next exercise is replaced in place', () => {
     useUI.getState().startRest(90, 0, { forSet: 0 })
     submitSwap(1, EXDB[2], { mode: 'reps', sets: 2, reps: 8, weight: 30 })
@@ -105,6 +155,23 @@ describe('a rest running through a swap', () => {
     expect(useUI.getState().sheets).toHaveLength(0)
     expect(useUI.getState().timer).toMatchObject({ forIdx: 1, forSet: 0 })
     expect(useStore.getState().S.active.entries[1].sets[0]).toMatchObject(facts)
+  })
+
+  it.each([
+    ['the swap chain', a => { a.entries[1].swapFrom = ['0289'] }],
+    ['the source', a => { a.entries[1].rid = 'other' }],
+    ['the editor', a => { a.editingWorkoutId = 'old' }],
+    ['a measured hold', a => { a.entries[1].sets[0].held = true }],
+  ])('rejects the pending choice if %s changed', (_, change) => {
+    useStore.getState().update(s => { s.active.entries[1].swapFrom = ['0150'] })
+    swapActiveWorkoutExercise(1)
+    const picker = useUI.getState().sheets.at(-1)
+    act(() => picker.render(picker.close).props.onPick(EXDB[2]))
+    const confirm = useUI.getState().sheets.at(-1).render(() => {}).props
+    useStore.getState().update(s => change(s.active))
+    const before = useStore.getState().S
+    act(() => confirm.onConfirm())
+    expect(useStore.getState().S).toBe(before)
   })
 
   it('rejects a stale picker, a running hold, groups and duplicate exercises', () => {

@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => {
     toast: vi.fn(),
   }
   state.storeSnapshot = () => ({
+    ownerSession: () => state,
     S: state.S,
     user: null,
     update: mut => {

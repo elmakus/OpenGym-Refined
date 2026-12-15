@@ -109,7 +109,7 @@ import { reopenRecord, saveReopen, readReopen, canReopen, applyReopen } from './
 import { refillAfter, restartOnRedo } from './lib/rotation.js'
 import { awardGroups } from './lib/exercise-groups.ts'
 import { markDiscarded } from './lib/watch-sync.ts'
-import { PLAN_MAX_SETS, PLAN_MAX_REPS, massAt, resistanceOf } from './lib/work-evidence.ts'
+import { PLAN_MAX_SETS, PLAN_MAX_REPS, massAt, repBounds, resistanceOf } from './lib/work-evidence.ts'
 import { isWarmupRow, hasCompletedWork, isSideSet } from './lib/workout-model.ts'
 import { ownExerciseRest } from './lib/supersetFlow.js'
 import { entryTimes } from './lib/exercise-time.js'
@@ -119,7 +119,7 @@ import { shareRoutineSheet } from './components/RoutineShare.jsx'
 import { youtubeSearchUrl } from './lib/youtube.js'
 import { openExternal } from './components/CustomMedia.jsx'
 import { repeatSessionEntries } from './lib/session-repeat.js'
-import { canSwap, swapActiveExercise } from './lib/active-exercise-swap.js'
+import { canSwap, pastLog, sameOccurrence, swapActiveExercise } from './lib/active-exercise-swap.js'
 import WarmupConfig from './components/WarmupConfig.jsx'
 import { warmupModeOf, ownRowsOf } from './lib/warmup-ramp.js'
 import { useSheetKeyboard, useRevealActiveChip, tappable } from './lib/use-sheet-keyboard.js'
@@ -2350,44 +2350,83 @@ export const exercisePicker = (onPick, { title, like, actionIcon, backups, askCo
 /** Start a safe swap for one exact active-workout occurrence. */
 // `opts.askCoach`: offered at the top of the picker when the Coach can answer (#1003).
 export function swapActiveWorkoutExercise(index, { askCoach } = {}) {
-  const { S: { active }, user } = useStore.getState()
+  const { S: { active }, ownerSession } = useStore.getState()
+  const owner = ownerSession()
   const current = active?.entries?.[index]
-  if (!canSwap(current, index, ui().work)) return
+  if (!canSwap(active, index, ui().work)) return
   const picker = exercisePicker((ex, quick) => {
-    const commit = () => {
+    const commit = cfg => {
       picker.close()
-      commitActiveSwap(index, ex, active, user)
+      commitActiveSwap(index, ex, active, owner, cfg)
     }
     if (quick) commit()
-    else confirmSheet({ title: t('Swap exercise?'), message: exerciseNameText(ex), confirmText: t('Use in this workout'), onConfirm: commit })
+    else if (pastLog(active)) exConfigSheet(ex, null, commit, null, null, swapConfig(S(), current, ex.id), null, t('Use in this workout'), { freestyle: current.rid ? false : 'add' })
+    else confirmSheet({ title: t('Swap exercise?'), message: exerciseNameText(ex), confirmText: t('Use in this workout'), onConfirm: () => commit() })
   }, { title: t('Swap exercise'), like: current.id, backups: current.target?.subs, askCoach })
 }
 
-export function swapActiveWorkoutToBackup(index, backupId, expected = S().active) {
+export function swapActiveWorkoutToBackup(index, backupId, expected = S().active, owner = useStore.getState().ownerSession()) {
   const ex = EXIDX[backupId]
-  if (ex && expected?.entries?.[index]?.target?.subs?.includes(backupId)) commitActiveSwap(index, ex, expected, useStore.getState().user)
+  if (ex && expected?.entries?.[index]?.target?.subs?.includes(backupId)) commitActiveSwap(index, ex, expected, owner)
 }
 
-function commitActiveSwap(index, ex, expected, user) {
+function swapConfig(st, current, id) {
+  const slot = { ...plannedConfigOf(current), id: current.id }
+  const past = pastLog(st.active)
+  if (slot.subs?.includes(id)) return backupSlotConfig(slot, id, st, current.rid, key => !!EXIDX[key], !past)
+  return freeSwapConfig(slot, id, st) || (past ? pickedExerciseConfig(id, undefined, st) : null)
+}
+
+function commitActiveSwap(index, ex, expected, owner, draft, options) {
   const st = S(), active = st.active
   const current = active?.entries?.[index], before = expected.entries[index]
-  if (user?.id !== useStore.getState().user?.id || active?.id !== expected.id ||
-      !canSwap(current, index, ui().work) || current.id !== before.id || current.rid !== before.rid ||
-      current.swapFrom?.length !== before.swapFrom?.length || ex.id === current.id) return
-  const slot = { ...plannedConfigOf(current), id: current.id }
-  const cfg = slot.subs?.includes(ex.id)
-    ? backupSlotConfig(slot, ex.id, st, current.rid, id => !!EXIDX[id], true)
-    : freeSwapConfig(slot, ex.id, st)
+  if (!owner || owner !== useStore.getState().ownerSession() || !sameOccurrence(active, expected, index) ||
+      !canSwap(active, index, ui().work) || ex.id === current.id ||
+      JSON.stringify(plannedConfigOf(current)) !== JSON.stringify(plannedConfigOf(before))) return
+  const cfg = draft || swapConfig(st, current, ex.id)
   if (!cfg) return ui().toast(t('Choose an exercise with the same measurement and a compatible target.'))
+  if (pastLog(active) && current.sets.some(hasCompletedWork) && !options) {
+    const confirm = groupDisposition => commitActiveSwap(index, ex, expected, owner, draft, { loggedConfirmed: true, groupDisposition })
+    if (current.sg) return swapGroupSheet(confirm)
+    return confirmSheet({
+      title: t('Swap exercise?'),
+      message: t('Logged sets stay with the original exercise. The replacement will be inserted afterward.'),
+      confirmText: t('Continue'),
+      onConfirm: () => confirm()
+    })
+  }
   const routine = st.routines?.find(r => r.id === current.rid)
   const built = buildSessionEntry(st, ex.id, cfg, routine, current, current.planned?.first ?? index === 0)
-  const replacement = { id: ex.id, ...built, sessionOnly: true }
-  if (!update(s => swapActiveExercise(s.active, index, replacement), true, validateSession)) return
+  const replacement = { id: ex.id, ...built, ...(!pastLog(active) && { sessionOnly: true }), ...(current.noProg && { noProg: true }) }
+  let swapped
+  if (!update(s => { swapped = swapActiveExercise(s.active, index, replacement, options) }, true, s => !!swapped && validateSession(s))) return
+  if (swapped.inserted) { ui().shiftRestOwner(swapped.index, 1); return }
+  if (ui().countIn?.owner.idx === index) ui().stopCountIn()
   const rest = ui().timer
-  if (rest?.forIdx === index && rest.forSet != null) {
+  if (rest?.nextHold?.idx === index) {
+    const { autoNext, ...kept } = rest
+    ui().putRest({ ...kept, nextHold: null, forSet: rest.forIdx === index ? undefined : rest.forSet })
+  } else if (rest?.forIdx === index && rest.forSet != null) {
     const { forSet, ...kept } = rest
     useUI.setState({ timer: kept })
   }
+}
+
+/** A logged superset member being swapped: the replacement stays in the group or goes after it. */
+export function swapGroupSheet(choose) {
+  ui().openSheet(close => <>
+    <h3>{t('Swap exercise?')}</h3>
+    <div className="muted small" style={{ marginBottom: 12 }}>
+      {t('Logged sets stay with the original exercise. Choose where the replacement belongs.')}
+    </div>
+    <Button variant="primary" onClick={() => { close(); choose('keep') }}>
+      {t('Keep replacement in this group')}
+    </Button>
+    <div style={{ height: 8 }} />
+    <Button variant="ghost" onClick={() => { close(); choose('detach') }}>
+      {t('Insert after this group')}
+    </Button>
+  </>)
 }
 
 /* ============================ equipment profiles ============================ */
@@ -2796,7 +2835,7 @@ export function ExerciseRestFields({ c, setC }) {
 // The most a plan row can ask for. A typo of 999 sets saved as it was and the next workout drew
 // 999 rows (41,000 nodes, 1.6 s per tick, QA 1.4.5); these are the limits a logged workout has
 // anyway (lib/log-workout.js LOG_LIMITS). Typing more settles on the limit when the field is left.
-function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMember, close, routine, initial, saveLabel, backupsEditable, freestyle, keepOnClose }) {
+function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMember, liveAdd, close, routine, initial, saveLabel, backupsEditable, freestyle, keepOnClose }) {
   // Shown and typed in the exercise's own weight unit when it has one (#657, lib/ex-unit.js); the
   // config it opened with and the one it saves are in the profile's.
   const live = useStore(s => s.S)
@@ -2932,6 +2971,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMem
   }
   const commitDraft = (accept = onSave) => {
     const saveAs = out => accept(storedTarget(useStore.getState().S, ex.id, out, seedStored))
+    if (liveAdd) return saveAs(c)
     const sets = Math.min(PLAN_MAX_SETS, Math.max(1, Math.round(c.sets) || (cardio ? 1 : 3)))
     // Only carry progression settings that differ from the inherited default, so a plan file
     // stays readable and "follow the routine" keeps meaning exactly that.
@@ -3073,6 +3113,24 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMem
   const keep = useRef(null)
   keep.current = () => { if (keepOnClose && dirty.current && !done.current && !progressionStepInvalid && JSON.stringify(c) !== opened.current) { done.current = true; commitDraft() } }
   useEffect(() => () => keep.current?.(), [])
+  if (liveAdd) {
+    const stride = perSide ? 2 : 1
+    const lo = bw ? 'reps' : 'repsMin', hi = bw ? 'repsMax' : 'reps'
+    const from = c[lo] ?? c.reps, to = c[hi] ?? c.reps
+    const invalid = mode === 'reps' ? !repBounds(loadCfg) : mode === 'time' && !(c.sec > 0)
+    return <>
+      <h3 className={exerciseNameClass(ex)}>{exerciseNameFor(ex)}{perSide && ' · ' + t('per side')}</h3>
+      <div className="row cfgrow" style={{ marginBottom: 18 }}>
+        <Stepper label={t('Sets')} value={c.sets} min={1} max={PLAN_MAX_SETS} decimal={false} onChange={sets => setC({ ...c, sets })} />
+        {mode === 'reps' && <>
+          <Stepper label={t('Reps from')} value={from / stride} min={1} max={PLAN_MAX_REPS / stride} decimal={false} onChange={v => setC({ ...c, [lo]: v * stride, [hi]: to })} />
+          <Stepper label={t('Reps up to')} value={to / stride} min={1} max={PLAN_MAX_REPS / stride} decimal={false} onChange={v => setC({ ...c, [lo]: from, [hi]: v * stride })} />
+        </>}
+        {mode === 'time' && <Stepper label={t('Seconds')} value={c.sec} step={5} min={1} decimal={false} onChange={sec => setC({ ...c, sec })} />}
+      </div>
+      <Button variant="primary" disabled={invalid} onClick={() => save(onSave)}>{saveLabel}</Button>
+    </>
+  }
   return <>
     {ex.missing ? <h3 className={exerciseNameClass(ex)}>{exerciseNameFor(ex)}</h3>
       : <div className="row between" style={{ gap: 8, alignItems: 'flex-start' }}>
@@ -3485,7 +3543,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMem
 }
 // `opts.backups`: the routine editor's sheet, where the slot's planned substitutes are picked.
 // `opts.keepOnClose`: the live workout's, which saves a changed draft however it is closed (#1079).
-export const exConfigSheet = (ex, existing, onSave, onDelete, routine, initial, onReplace, saveLabel, opts = {}) => ui().openSheet(close => <ExConfig ex={ex} existing={existing} initial={initial} onSave={onSave} onDelete={onDelete} onReplace={onReplace} onGroup={opts.onGroup} groupMember={opts.groupMember} routine={routine} saveLabel={saveLabel} backupsEditable={!!opts.backups} freestyle={opts.freestyle === 'add' || opts.freestyle === 'edit' ? opts.freestyle : false} keepOnClose={!!opts.keepOnClose} close={close} />)
+export const exConfigSheet = (ex, existing, onSave, onDelete, routine, initial, onReplace, saveLabel, opts = {}) => ui().openSheet(close => <ExConfig ex={ex} existing={existing} initial={initial} onSave={onSave} onDelete={onDelete} onReplace={onReplace} onGroup={opts.onGroup} groupMember={opts.groupMember} liveAdd={opts.liveAdd} routine={routine} saveLabel={saveLabel} backupsEditable={!!opts.backups} freestyle={opts.freestyle === 'add' || opts.freestyle === 'edit' ? opts.freestyle : false} keepOnClose={!!opts.keepOnClose} close={close} />)
 
 /* ============================ glyph picker ============================ */
 // Grouped by what the glyph means for a training day, so picking one is a scan

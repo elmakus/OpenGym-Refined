@@ -50,6 +50,7 @@ const mocks = vi.hoisted(() => {
   state.storeSnapshot = () => ({
     S: state.S,
     user: state.user,
+    ownerSession: () => state.user || state,
     update: (mut, push, validate) => {
       const next = structuredClone(state.S)
       const result = mut(next)
@@ -64,6 +65,7 @@ const mocks = vi.hoisted(() => {
     startRest: state.startRest,
     stopRest: state.stopRest,
     stopWork: state.stopWork,
+    finishWorkEarly: state.finishWorkEarly,
     shiftRestOwner: vi.fn(),
     addRest: state.addRest,
     startWork: state.startWork,
@@ -636,12 +638,38 @@ describe('set ticks for screen readers', () => {
 })
 
 describe('Workout add exercise flow', () => {
+  it.each([
+    ['current position', a => { a.cur = 1 }],
+    ['unit boundary', a => { delete a.entries[1].sg }],
+    ['swap source', a => { a.entries[0].swapFrom = ['another'] }],
+    ['routine', a => { a.entries[0].rid = 'other' }],
+    ['workout mode', a => { a.editingWorkoutId = 'old' }],
+  ])('checks %s again before a configured addition', async (_, change) => {
+    await mount([exercise('first', [false], { sg: 'g', swapFrom: ['start'] }), exercise('last', [false], { sg: 'g' })])
+    await click([...container.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add exercise'))
+    await act(async () => { mocks.exercisePicker.mock.calls.at(-1)[0]({ id: 'extra' }) })
+    const save = mocks.exConfigSheet.mock.calls.at(-1)[2]
+    mocks.S = structuredClone(mocks.S)
+    change(mocks.S.active)
+    const before = mocks.S
+    await act(async () => { save({ sets: 2, reps: 12, repsMin: 8 }) })
+    expect(mocks.S).toBe(before)
+  })
+
+  it.each([{ sets: 0, reps: 10 }, { sets: 1, reps: 8, repsMin: 10 }, { sets: 1, mode: 'time', sec: 0 },
+    { sets: 1, reps: 10, weight: 6 }])('refuses a bad initial target %j without installing a temporary slot', async cfg => {
+    await mount([exercise('first', [false])], 0, { dumbbells: { kg: { weights: [5, 10] } } })
+    const before = mocks.S
+    await addExerciseThroughSheets({ id: '0289' }, cfg)
+    expect(mocks.S).toBe(before)
+  })
+
   it('rejects duplicates and flags successful additions as session-only', async () => {
     await mount([exercise('current', [false])])
     await addExerciseThroughSheets({ id: 'current' })
     expect(mocks.S.active.entries).toHaveLength(1)
     await addExerciseThroughSheets({ id: 'extra' })
-    expect(mocks.S.active.entries[1]).toMatchObject({ id: 'extra', sessionOnly: true })
+    expect(mocks.S.active.entries[1]).toMatchObject({ id: 'extra', sessionOnly: true, addedInSession: true })
   })
   it.each([
     ['freestyle', {}],
@@ -924,17 +952,17 @@ describe('a hold a rest displaced', () => {
     expect(mocks.S.active.entries[0].sets[0].done).toBe(true)
   })
 
-  // Ticking the held row's own Check is the same mechanism from the other side: the tick starts
-  // the rest, the rest displaces the hold, and the hand-back lands on the row the tick just
-  // ticked. So the row logs what was actually held rather than its target, and keeps no plan.
+  // Ticking the running row must finish its timer first, even when there is no following rest.
   it('ticking the held row by hand logs what was held, not the target', async () => {
     await mount([timed(30)])
     await pressStart(0)
-    mocks.work = { left: 12, total: 30, endsAt: Date.now() + 12_000, label: 'timed-plank' }
+    const [, , done, owner] = mocks.startWork.mock.calls[0]
+    mocks.work = { owner, left: 12, total: 30, endsAt: Date.now() + 12_000, label: 'timed-plank' }
+    mocks.finishWorkEarly = vi.fn(at => { mocks.stopWork(); done(18, { endedAt: at }) })
     await rerender()
 
     await toggleSet(0)
-    await handBack(18)               // what useUI.abandonWork hands back under that tick
+    expect(mocks.finishWorkEarly).toHaveBeenCalledOnce()
 
     expect(mocks.S.active.entries[0].sets[0]).toMatchObject({ sec: 18, done: true })
     expect(mocks.S.active.entries[0].sets[0].planSec).toBeUndefined()
@@ -3929,7 +3957,7 @@ describe('the workout screen chrome (v1.3.11)', () => {
     expect(today.map(it => it.label)).toEqual(['Add note', 'Swap exercise', 'Swap to ' + name, 'Rest timer', 'History'])
     expect(item('Swap to ' + name).sub).toBe('Planned backup, same sets and reps')
     item('Swap to ' + name).onClick()
-    expect(mocks.swapActiveWorkoutToBackup).toHaveBeenCalledWith(0, '0047', mocks.S.active)
+    expect(mocks.swapActiveWorkoutToBackup).toHaveBeenCalledWith(0, '0047', mocks.S.active, mocks.storeSnapshot().ownerSession())
   })
 
   it('sets an exercise’s own rest: the default, no timer, or a time on a wheel that opens on the rest that applies (#735)', async () => {

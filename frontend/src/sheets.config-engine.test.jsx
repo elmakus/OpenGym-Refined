@@ -53,6 +53,20 @@ describe('exercise settings: training-max rules', () => {
   })
   afterEach(() => { act(() => { mounted.splice(0).forEach(([root, host]) => { root.unmount(); host.remove() }) }) })
 
+  it.each([
+    [{ ...base, side: true, repsMin: 16, reps: 24 }, ['Sets', 'Reps from', 'Reps up to'], { repsMin: 18, reps: 24 }],
+    [{ mode: 'time', sets: 2, sec: 45 }, ['Sets', 'Seconds'], { sec: 9 }],
+  ])('offers only initial targets for a live addition %j', (seed, labels, result) => {
+    const onSave = vi.fn()
+    exConfigSheet(bench, null, onSave, null, null, seed, null, 'Add to this workout', { liveAdd: true })
+    const host = render(useUI.getState().sheets.at(-1))
+    expect([...host.querySelectorAll('.stp-l')].map(e => e.textContent)).toEqual(labels)
+    expect(host.querySelector('.lrow, .seg-range, textarea')).toBeNull()
+    type(field(host, labels[1]), '9')
+    act(() => button(host, 'Add to this workout').click())
+    expect(saved(onSave)).toMatchObject({ ...seed, ...result })
+  })
+
   it('hands the normalized unsaved plan to Group without writing a standalone slot', () => {
     const onSave = vi.fn(), onGroup = vi.fn()
     exConfigSheet(bench, { ...base, prog: 'adp', repsMin: 8, reps: 12, restSec: 75 }, onSave, null, {}, null, null, null, { onGroup })

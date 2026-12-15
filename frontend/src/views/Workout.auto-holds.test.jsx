@@ -9,7 +9,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Workout from './Workout.jsx'
 import { DEF, useStore } from '../store/useStore.js'
-import { useUI } from '../store/useUI.js'
+import { useUI, WORK_KEY, REST_KEY } from '../store/useUI.js'
+import { EXIDX } from '../lib/exercises.ts'
 
 vi.mock('../lib/sound.js', () => ({ prepareAudio: vi.fn(), beep: vi.fn(), chime: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn(), unlock: vi.fn() }))
 vi.mock('../lib/api.js', () => ({ api: vi.fn(() => Promise.resolve({})), appBase: () => '/' }))
@@ -56,6 +57,89 @@ afterEach(() => {
 })
 
 describe('holds that start by themselves', () => {
+  it('tapping the running row once logs 32 actual seconds, even with rest off', () => {
+    const e = plank(1)
+    e.sets[0].sec = 45
+    renderWorkout([e], { restSec: 0 })
+    tapStart()
+    wait(32_000)
+    act(() => container.querySelector('.setrow [role="checkbox"]').click())
+    expect(entriesNow()[0].sets[0]).toMatchObject({ done: true, held: true, sec: 32, at: Date.now() })
+    expect(useUI.getState().work).toBeNull()
+    wait(20_000)
+    expect(entriesNow()[0].sets[0].sec).toBe(32)
+  })
+
+  it('keeps the elapsed draft after an earlier Undo, without successful feedback or automatic continuation', () => {
+    const e = plank()
+    e.sets[0].done = true
+    renderWorkout([e])
+    act(() => container.querySelectorAll('.setgo')[1].click())
+    expect(useUI.getState().work.owner.i).toBe(1)
+    act(() => container.querySelector('.setrow [role="checkbox"]').click())
+    wait(10_000)
+    expect(entriesNow()[0].sets[1]).toMatchObject({ sec: 10, planSec: 10, held: true, done: false })
+    expect(useUI.getState()).toMatchObject({ timer: null, work: null, countIn: null })
+    expect(entriesNow()[0].sets[1].at).toBeUndefined()
+  })
+
+  it.each([null, 0, 5, 6, 10])('checks the timed load %s before Play', w => {
+    const e = plank(2)
+    e.id = '0289'
+    Object.assign(e.sets[0], { w, weightOrigin: 'manual' })
+    renderWorkout([e], { dumbbells: { kg: { weights: [5, 10] } } })
+    expect(entriesNow()[0].sets[0].w).toBe(w)
+    tapStart()
+    expect(!!useUI.getState().work).toBe(w !== 6)
+  })
+
+  it('will not start an unavailable automatic hold', () => {
+    const e = plank(2)
+    e.id = '0289'
+    Object.assign(e.sets[1], { w: 6, weightOrigin: 'manual' })
+    renderWorkout([e], { dumbbells: { kg: { weights: [5, 10] } } })
+    tapStart()
+    wait(44_000)
+    expect(useUI.getState().work).toBeNull()
+    expect(doneOf()).toEqual([true, false])
+  })
+
+  it.each(['hold', 'count-in', 'rest'])('an accepted insertion before a %s follows the original exercise, a duplicate leaves it alone', async phase => {
+    const first = { id: '0025', target: { mode: 'reps' }, sets: [{ w: 50, r: 12, done: true }] }
+    const second = plank(2)
+    second.sets[0].done = true
+    renderWorkout([first, second])
+    const select = cur => act(() => useStore.getState().update(s => { s.active.cur = cur }))
+    select(1)
+    if (phase === 'hold') act(() => container.querySelector('.setgo:not([disabled])').click())
+    else if (phase === 'count-in') act(() => useUI.getState().autoAfterHold())
+    else act(() => useUI.getState().startRest(5, 1, { forSet: 0 }))
+    select(0)
+    const add = async id => {
+      act(() => [...container.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add exercise').click())
+      const picker = useUI.getState().sheets.at(-1)
+      await act(async () => { useUI.getState().closeSheet(picker.id); picker.render(() => {}).props.onPick(EXIDX[id], true) })
+    }
+    const clock = () => useUI.getState().work || useUI.getState().countIn || useUI.getState().timer
+    const original = clock()
+    expect(original).not.toBeNull()
+    await add('0025')
+    expect(entriesNow()).toHaveLength(2)
+    expect(clock()).toBe(original)
+    await add('0043')
+    expect(entriesNow().map(e => e.id)).toEqual(['0025', '0043', '1001'])
+    if (phase === 'rest') {
+      expect(JSON.parse(localStorage.getItem(REST_KEY))).toMatchObject({ forIdx: 2, forSet: 0, nextHold: { idx: 2, i: 1 } })
+    } else {
+      expect(clock().owner).toMatchObject({ idx: 2, i: 1, id: '1001' })
+      if (phase === 'hold') expect(JSON.parse(localStorage.getItem(WORK_KEY)).owner.idx).toBe(2)
+    }
+    wait(19_000)
+    expect(doneOf(1).some(Boolean)).toBe(false)
+    expect(doneOf(2)).toEqual([true, true])
+    expect(entriesNow()[2].sets[1].sec).toBe(10)
+  })
+
   it('runs the rest of the exercise after one tap: hold, rest, 3-2-1, hold', () => {
     renderWorkout([plank(3)])
     tapStart()

@@ -12,23 +12,24 @@ import { useStore } from './useStore.js'
 
 const saved = () => JSON.parse(localStorage.getItem(WORK_KEY) || 'null')
 const plankSet = () => useStore.getState().S.active.entries[1].sets[0]
-const owner = { idx: 1, i: 0, id: 'plank' }
+let owner
 
 let original
 beforeEach(() => {
   vi.useFakeTimers()
   original = useStore.getState().S
-  useStore.setState({ S: { ...original, sound: true, active: { id: 'a', entries: [
+  useStore.setState({ ready: true, S: { ...original, sound: true, active: { id: 'a', entries: [
     { id: 'squat', sets: [{ w: 100, r: 5 }] },
     { id: 'plank', target: { mode: 'time' }, sets: [{ sec: 45 }, { sec: 45 }] },
   ] } } })
   useUI.setState({ timer: null, work: null })
   localStorage.clear()
+  owner = { idx: 1, i: 0, id: 'plank', workout: 'a', session: useStore.getState().ownerSession() }
 })
 afterEach(() => {
   useUI.getState().stopWork()
   useUI.getState().stopRest()
-  useStore.setState({ S: original })
+  useStore.setState({ S: original, user: null, ready: false })
   vi.useRealTimers()
 })
 
@@ -84,7 +85,7 @@ describe('a hold across a reload', () => {
         { sec: 45, side: 'L', w: 10, done: true }, { sec: 45, side: 'R', w: 10 },
       ] }
     }, false)
-    localStorage.setItem(WORK_KEY, JSON.stringify({ endsAt: Date.now() - 5000, total: 32, owner: { idx: 1, i: 1, id: '0289' } }))
+    localStorage.setItem(WORK_KEY, JSON.stringify({ endsAt: Date.now() - 5000, total: 32, owner: { ...owner, i: 1, id: '0289', side: 'R' } }))
     expect(restoreWork()).toBe(true)
     const [first, other] = useStore.getState().S.active.entries[1].sets
     expect(first).toMatchObject({ sec: 45, w: 10, done: true })
@@ -94,7 +95,7 @@ describe('a hold across a reload', () => {
   })
 
   it('is dropped when its set is gone or already ticked', () => {
-    localStorage.setItem(WORK_KEY, JSON.stringify({ endsAt: Date.now() + 30_000, total: 45, label: 'Plank', overtime: false, owner: { idx: 0, i: 0, id: 'plank' } }))
+    localStorage.setItem(WORK_KEY, JSON.stringify({ endsAt: Date.now() + 30_000, total: 45, label: 'Plank', overtime: false, owner: { ...owner, idx: 0 } }))
     expect(restoreWork()).toBe(false)
     expect(useUI.getState().work).toBeNull()
     expect(saved()).toBeNull()
@@ -114,4 +115,80 @@ it.each([null, 0, 5, 6, 10])('checks the restored timed load %s before the scree
   expect(restoreWork()).toBe(true)
   expect(plankSet().sec).toBe(32)
   expect(!!plankSet().done).toBe(w !== 6)
+})
+
+it.each(['workout', 'account', 'server', 'side'])('rejects a persisted hold with a different %s', what => {
+  if (what === 'workout') owner.workout = 'old'
+  if (what === 'account') owner.session = { ...owner.session, uid: 'other' }
+  if (what === 'server') owner.session = { ...owner.session, server: 'https://other.invalid' }
+  if (what === 'side') owner.side = 'R'
+  useStore.setState({ ready: true })
+  localStorage.setItem(WORK_KEY, JSON.stringify({ endsAt: Date.now() - 2000, total: 32, owner }))
+  expect(restoreWork()).toBe(false)
+  expect(saved()).toBeNull()
+  expect(plankSet()).toEqual({ sec: 45 })
+})
+
+it('waits for the native copy before checking the restored row, even for the same guest', () => {
+  const { S } = useStore.getState()
+  useStore.setState({ S: { ...S, active: null }, ready: false })
+  const endsAt = Date.now() + 2000
+  localStorage.setItem(WORK_KEY, JSON.stringify({ endsAt, total: 32, owner }))
+  expect(restoreWork()).toBe(false)
+  expect(saved()).not.toBeNull()
+  useStore.setState({ S, ready: true })
+  expect(useUI.getState().work).toMatchObject({ total: 32, left: 2 })
+  vi.advanceTimersByTime(3000)
+  expect(plankSet()).toMatchObject({ sec: 32, at: endsAt, done: true })
+})
+
+it('waits for ownership during startup and then records the original expiry exactly once', () => {
+  useStore.setState({ ready: false })
+  const endsAt = Date.now() - 2400
+  owner.session = { ...owner.session, uid: 'test' }
+  localStorage.setItem(WORK_KEY, JSON.stringify({ endsAt, total: 32, owner }))
+  expect(restoreWork()).toBe(false)
+  expect(saved()).not.toBeNull()
+  expect(plankSet()).toEqual({ sec: 45 })
+  useStore.setState({ user: { id: 'test' }, ready: true })
+  expect(plankSet()).toMatchObject({ done: true, sec: 32, held: true, at: endsAt })
+  expect(saved()).toBeNull()
+  expect(useUI.getState().timer).toBeNull()
+  expect(restoreWork()).toBe(false)
+})
+
+it('keeps ineligible elapsed evidence when an earlier row was undone before pre-bind expiry', () => {
+  localStorage.setItem(WORK_KEY, JSON.stringify({ endsAt: Date.now() - 2000, total: 32, owner: { ...owner, i: 1 } }))
+  expect(restoreWork()).toBe(true)
+  const row = useStore.getState().S.active.entries[1].sets[1]
+  expect(row).toMatchObject({ sec: 32, held: true, planSec: 32 })
+  expect(row.done).toBeFalsy()
+  expect(row.at).toBeUndefined()
+})
+
+it('drops a running callback before an identical exercise in a different workout can receive it', () => {
+  const done = vi.fn()
+  useUI.getState().startWork(45, 'Plank', done, owner)
+  vi.advanceTimersByTime(5_000)
+  useStore.getState().update(s => { s.active.id = 'next' })
+  useUI.getState().finishWorkEarly()
+  expect(done).not.toHaveBeenCalled()
+  expect(plankSet()).toEqual({ sec: 45 })
+  expect(saved()).toBeNull()
+})
+
+it('a paused hold survives recreation and excludes paused seconds', () => {
+  useUI.getState().startWork(45, 'Plank', null, owner)
+  vi.advanceTimersByTime(12_000)
+  useUI.getState().pauseWork()
+  const record = saved()
+  useUI.getState().stopWork()
+  vi.advanceTimersByTime(90_000)
+  localStorage.setItem(WORK_KEY, JSON.stringify(record))
+  expect(restoreWork()).toBe(true)
+  expect(useUI.getState().work).toMatchObject({ left: 33, paused: true, owner })
+  useUI.getState().resumeWork()
+  vi.advanceTimersByTime(20_000)
+  useUI.getState().finishWorkEarly()
+  expect(plankSet()).toMatchObject({ done: true, sec: 32, at: Date.now(), held: true })
 })

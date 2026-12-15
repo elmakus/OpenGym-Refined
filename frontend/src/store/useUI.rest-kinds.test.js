@@ -28,7 +28,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   useUI.getState().stopRest()
-  useStore.setState({ S: original, user: null })
+  useStore.setState({ S: original, user: null, ready: false })
   vi.useRealTimers()
 })
 
@@ -53,6 +53,7 @@ describe('rest kinds', () => {
     expect(useUI.getState().timer.rk).toBeUndefined()
   })
   it('keeps its kind through +15 s from Ready and a reload', async () => {
+    useStore.setState({ ready: true, S: { ...useStore.getState().S, active: { id: 'a', entries: [] } } })
     useUI.getState().startRest(2, 0, { rest: 'superset' })
     await vi.advanceTimersByTimeAsync(3000)
     expect(useUI.getState().timer.ready).toBe(true)
@@ -60,7 +61,6 @@ describe('rest kinds', () => {
     expect(useUI.getState().timer.rk).toBe('superset')
     const saved = localStorage.getItem(REST_KEY)
     expect(JSON.parse(saved).rk).toBe('superset')
-    useStore.setState({ S: { ...useStore.getState().S, active: { id: 'a', entries: [] } } })
     useUI.setState({ timer: null })
     localStorage.setItem(REST_KEY, saved)
     expect(restoreRest()).toBe(true)

@@ -23,14 +23,14 @@ let original
 beforeEach(() => {
   vi.useFakeTimers()
   original = useStore.getState().S
-  useStore.setState({ S: { ...original, active: { id: 'a', entries: [] } } })
+  useStore.setState({ ready: true, S: { ...original, active: { id: 'a', entries: [] } } })
   useUI.setState({ timer: null, work: null })
   localStorage.clear(); sessionStorage.clear()
   armRestAlert.mockClear(); holdRestAlert.mockClear()
 })
 afterEach(() => {
   useUI.getState().stopRest()
-  useStore.setState({ S: original })
+  useStore.setState({ S: original, ready: false })
   vi.useRealTimers()
 })
 
@@ -43,7 +43,7 @@ describe('the rest timer after the app process was killed', () => {
 
   it('comes back with its end booked again for the same moment', () => {
     const endsAt = Date.now() + 60_000
-    localStorage.setItem(REST_KEY, JSON.stringify({ endsAt, total: 90, forIdx: 1, kind: null, paused: false, left: 60 }))
+    localStorage.setItem(REST_KEY, JSON.stringify({ owner: { workout: 'a', session: useStore.getState().ownerSession() }, endsAt, total: 90, forIdx: 1, kind: null, paused: false, left: 60 }))
     expect(restoreRest()).toBe(true)
     expect(useUI.getState().timer).toMatchObject({ left: 60, total: 90, endsAt })
     expect(armRestAlert).toHaveBeenCalledTimes(1)
@@ -52,7 +52,7 @@ describe('the rest timer after the app process was killed', () => {
   })
 
   it('a paused one is held again in the notification', () => {
-    localStorage.setItem(REST_KEY, JSON.stringify({ endsAt: 0, total: 90, forIdx: 0, kind: null, paused: true, left: 33 }))
+    localStorage.setItem(REST_KEY, JSON.stringify({ owner: { workout: 'a', session: useStore.getState().ownerSession() }, endsAt: 0, total: 90, forIdx: 0, kind: null, paused: true, left: 33 }))
     expect(restoreRest()).toBe(true)
     expect(holdRestAlert).toHaveBeenCalledWith(33, 90)
     expect(armRestAlert).not.toHaveBeenCalled()

@@ -166,6 +166,14 @@ describe('one tap from the exercise menu (#649)', () => {
     expect(useStore.getState().S.routines[0].ex[0]).toEqual(slot)
   })
 
+  it('does not turn a withdrawn backup into a free swap', () => {
+    install()
+    const before = useStore.getState().S.active
+    useStore.getState().update(s => { s.active.entries[0].target.subs = ['0289'] })
+    const current = useStore.getState().S
+    swapActiveWorkoutToBackup(0, '0047', before)
+    expect(useStore.getState().S).toBe(current)
+  })
   it('refuses a backup when a set is logged', () => {
     install(true)
     swapActiveWorkoutToBackup(0, '0047')
