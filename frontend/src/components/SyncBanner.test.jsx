@@ -157,10 +157,11 @@ describe('not connected — it says so, and what to do', () => {
   })
 
   it('explains an exact range conflict and keeps retry available', () => {
-    const issue = { kind: 'reserved', id: '2330', range: [10, 15], routine: 'Triple' }
+    const issue = { kind: 'reserved', id: '2330', range: [10, 15], routine: 'Triple', plan: 'Pull' }
     mocks.sync = sync('error', { pending: true, lastError: { status: 409, code: 'plan', issue } })
     render()
     expect(text()).toMatch(/pull.?down.*10–15.*Triple/i)
+    expect(text()).toMatch(/^Pull · /)
     expect(connectionView(mocks.sync)).toMatchObject({ line: text(), action: 'retry' })
   })
 

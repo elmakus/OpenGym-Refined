@@ -16,7 +16,7 @@ import { ROUTINE_POLICIES } from '../lib/progression.ts'
 
 vi.mock('../lib/api.js', () => ({ api: vi.fn(() => Promise.resolve({})) }))
 vi.mock('../sheets.jsx', async original => ({ ...await original(), glyphPicker: vi.fn(), exercisePicker: vi.fn(), exConfigSheet: vi.fn(), confirmSheet: vi.fn() }))
-vi.mock('../components/Media.jsx', () => ({ Thumb: () => null }))
+vi.mock('../components/Media.jsx', () => ({ default: () => null, Thumb: () => null }))
 vi.mock('../components/BodyMap.jsx', () => ({ default: () => null }))
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -121,6 +121,55 @@ it('creates, reorders, configures and dissolves a three-exercise group in one sl
   click(top().querySelector('[data-ungroup]'))
   expect(slot().members).toBeUndefined()
   expect(slot().id).toBe('0017')
+})
+
+it.each(['Add', 'Edit'])('passes the real %s form into the group draft without publishing a standalone slot', async action => {
+  const { EXIDX } = await import('../lib/exercises.ts')
+  const real = await vi.importActual('../sheets.jsx')
+  exConfigSheet.mockImplementationOnce(real.exConfigSheet)
+  exercisePicker.mockReturnValue({ close: vi.fn() })
+  const slot = { id: '0017', sets: 3, repsMin: 10, reps: 15, restSec: 75 }
+  const host = renderRoutine({ prog: 'steady', ex: action === 'Add' ? [] : [slot] })
+  const before = useStore.getState().S
+  const click = el => act(() => el.click())
+  const top = () => {
+    const sheet = useUI.getState().sheets.at(-1)
+    return mount(sheet.render(() => useUI.getState().closeSheet(sheet.id)))
+  }
+  const button = (form, text) => [...form.querySelectorAll('button')].find(b => b.textContent.trim() === text)
+  if (action === 'Add') {
+    click(host.querySelector('[data-tour=routine-add]'))
+    act(() => exercisePicker.mock.calls.at(-1)[0](EXIDX[slot.id], false))
+  } else click(host.querySelector('[data-row-open]'))
+  const config = top()
+  const set = (form, label, value) => act(() => {
+    const input = form.querySelector('input[aria-label="' + label + '"]')
+    Object.getOwnPropertyDescriptor(input.constructor.prototype, 'value').set.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  set(config, 'Sets', '4')
+  click(button(config, 'Exercise group'))
+  const group = top()
+  expect(group.textContent).toContain('Any order works')
+  expect(group.querySelector('input[aria-label="Sets"]').value).toBe('4')
+  if (action === 'Add') {
+    set(group, 'Reps from', '10')
+    set(group, 'Reps up to', '15')
+  }
+  for (const id of ['0652', '2330']) {
+    expect(button(group, 'Save').disabled).toBe(true)
+    click(button(group, 'Add exercise'))
+    act(() => exercisePicker.mock.calls.at(-1)[0](EXIDX[id]))
+  }
+  expect(useStore.getState().S).toBe(before)
+  click(button(group, 'Save'))
+  const { S } = useStore.getState()
+  expect(S.routines[0].ex).toMatchObject([{ id: slot.id, sets: 4, repsMin: 10, reps: 15, members: [{ id: '0652' }, { id: '2330', prog: 'adp' }] }])
+  expect(S.routines[0].ex[0].prog).toBeUndefined()
+  const entries = buildSessionEntries(S, S.routines[0])
+  expect(entries).toHaveLength(1)
+  expect(entries[0]).toMatchObject({ id: '0017', planned: { sets: 4, policy: 'steady', repsMin: 10, reps: 15 } })
+  if (action === 'Edit') expect(entries[0].target.restSec).toBe(75)
 })
 
 it('creates an identical reserved group through Add without a temporary standalone conflict', async () => {

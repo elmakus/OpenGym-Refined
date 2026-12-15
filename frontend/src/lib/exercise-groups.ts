@@ -79,14 +79,17 @@ export function materialize(S: Profile, r: Routine): Routine {
   }) }
 }
 
-type Issue = { kind: 'invalid' | 'duplicate' | 'reserved' | 'active'; id: string; routine?: string; range?: Bounds }
+type Issue = { kind: 'invalid' | 'duplicate' | 'reserved' | 'active'; id: string; routine?: string; plan?: string; range?: Bounds }
 
 export function conflictMessage(issue: Issue | { kind: 'stale' }) {
   if (issue.kind === 'stale') return t('Too late, that one’s gone')
   if (issue.kind === 'active') return t('Finish the current workout first.')
   const ex = exOr(issue.id)
   const name = ex.missing ? issue.id : exerciseNameText(ex)
-  if (issue.kind === 'reserved' && issue.range) return t('{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.', name, ...issue.range, issue.routine)
+  if (issue.kind === 'reserved' && issue.range) {
+    const message = t('{0} at {1}–{2} conflicts with {3}. Change the range or the exercise group.', name, ...issue.range, issue.routine)
+    return issue.plan ? issue.plan + ' · ' + message : message
+  }
   if (issue.kind === 'duplicate') return t('{0} is already in this plan.', name)
   return t('Choose three different rep exercises with a common range.')
 }
@@ -149,7 +152,7 @@ function validate(S: Profile, occurrences?: Entry[], prev?: Profile): Issue | nu
       for (const id of ids) {
         const at = JSON.stringify([id, ...bounds])
         const other = seen.get(at)
-        if (other && other.group !== key) return { kind: 'reserved', id, routine: other.routine, range: bounds }
+        if (other && other.group !== key) return { kind: 'reserved', id, routine: other.routine, plan: plan.name, range: bounds }
         seen.set(at, { group: key, routine: plan.name })
       }
     }

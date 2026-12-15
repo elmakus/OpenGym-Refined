@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it } from 'vitest'
 import { withStack } from '../lib/dumbbells.ts'
+import { _setLangState } from '../lib/i18n-core.ts'
+import pl from '../locales/pl.js'
 import { useStore, freshState, hasData } from './useStore.js'
 import { useUI, editPlan } from './useUI.js'
 import { removeRoutineExercise, undoRemoveRoutineExercise } from '../views/RoutineEdit.jsx'
@@ -19,10 +21,26 @@ it('rejects the whole conflicting change before any profile write, in either dir
   const before = current()
   expect(editPlan(s => { s.routines[1].ex.push(group); s.week = {} })).toBe(false)
   expect(current()).toBe(before)
+  expect(useUI.getState().toastMsg).toMatch(/^B · .*pull.?down.*8–12 conflicts with A\./i)
   expect(editPlan(s => { s.routines[0].ex[0].repsMin = 6; s.routines[1].ex.push(group) })).toBe(true)
+  const accepted = current()
+  const stored = localStorage.getItem('gym_state_v1')
   expect(editPlan(s => { s.routines[0].ex[0].repsMin = 8 })).toBe(false)
+  expect(useUI.getState().toastMsg).toMatch(/^A · .*8–12 conflicts with B\./)
+  expect(current()).toBe(accepted)
+  expect(localStorage.getItem('gym_state_v1')).toBe(stored)
   expect(current().routines[0].ex[0].repsMin).toBe(6)
   expect(undoRemoveRoutineExercise({ routineId: 'r1', i: 0, before: [A] })).toBe(false)
+})
+
+it('names both plans and the inactive exercise in Polish, and releases a removed reservation', () => {
+  try {
+    _setLangState('pl', pl, null, { 2330: 'Ściąganie drążka' }, false)
+    expect(editPlan(s => { s.routines[1].ex.push(group) })).toBe(false)
+    expect(useUI.getState().toastMsg).toMatch(/^B · Ćwiczenie Ściąganie drążka w zakresie 8–12 koliduje z planem A\./i)
+    expect(editPlan(s => { s.routines[0].ex = [] })).toBe(true)
+    expect(editPlan(s => { s.routines[1].ex.push(group) })).toBe(true)
+  } finally { _setLangState('en', {}) }
 })
 
 it('protects only the current routine including stale callbacks, deletion and removal', () => {
