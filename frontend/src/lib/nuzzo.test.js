@@ -93,6 +93,31 @@ it('rounds an exact half only at final reveal and preserves a lower value', () =
   const S = { active, workouts: [1, 2].map(ms => workout([row(5, 82)], leg, ms)) }
   expect(forecast(S, leg, 0, 84.5)).toBe(2)
   expect(forecast(S, leg, 0, 84.501)).toBe(1)
+  S.workouts = [workout([row(3, 116.8)], leg)]
+  expect(forecast(S, leg, 0, 118.3)).toBe(2)
+  expect(forecast(S, leg, 0, 118.301)).toBe(1)
+})
+
+it('includes conversions exactly at the 15% and 100% endpoints but never extrapolates', () => {
+  const bench = { id: '0025' }
+  const S = { active, workouts: [workout([row(5, 103)], bench)] }
+  expect(forecast(S, bench, 0, 18.5)).toBe(125)
+  expect(forecast(S, bench, 0, 18.499)).toBeNull()
+  // At 21 the first observation supplies capacity 1. With capacity 13 the estimate is 5.
+  S.workouts = [workout([row(15, 13.7)]), workout([row(11, 21)], entry, 2)]
+  expect(forecast(S, entry, 0, 21)).toBe(5)
+  expect(forecast(S, entry, 0, 21.001)).toBe(11)
+})
+
+it('keeps decimal assistance on the same effective load and on the curve boundary', () => {
+  const e = { id: '0017' }
+  const S = { active: { start, mass: 78.6 }, workouts: [{ ...workout([row(86, 18.5)], e), mass: 78.5 }] }
+  expect(forecast(S, e, 0, 18.6)).toBe(86)
+  expect(forecast(S, e, 0, 18.601)).toBeNull()
+  S.active.mass = 80
+  S.workouts = [{ ...workout([row(1, 69.1)], e), mass: 80 }]
+  expect(forecast(S, e, 0, 78.29)).toBe(86)
+  expect(forecast(S, e, 0, 78.291)).toBeNull()
 })
 
 it('uses canonical aliases and comparable bell meanings across routines', () => {

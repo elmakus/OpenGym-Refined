@@ -79,15 +79,20 @@ export function forecast(S: State, e: Entry, ordinal: number, w: number | null, 
   const load = effectiveLoad(kind, w, massAt(S))
   if (!load || load <= 0) return null
   const id = exerciseKey(S, e.id)
+  // Decimal assistance and curve interpolation can both lose precision at a boundary.
+  const epsilon = 1e-12
   const capacities = facts.flatMap(a => {
     if (!a.load || a.load <= 0) return []
-    if (a.load === load) return [a.r + 2]
+    if (Math.abs(a.load - load) <= epsilon) return [a.r + 2]
     const old = fractionAt(id, a.r + 2)
-    const c = old && capacityAt(id, old * load / a.load)
+    if (!old) return []
+    // A conversion exactly on a knot can land just outside the curve.
+    const p = old * load / a.load
+    const bounded = Math.min(1, Math.max(0.15, p))
+    const c = Math.abs(p - bounded) <= epsilon ? capacityAt(id, bounded) : null
     return c == null ? [] : [c]
   })
-  // Inverting and interpolating can put an exact half a few floating-point steps below it.
-  const estimate = Math.round((median(capacities) ?? 0) - 2 + 32 * Number.EPSILON)
+  const estimate = Math.round((median(capacities) ?? 0) - 2 + epsilon)
   return estimate > 0 ? estimate : null
 }
 
