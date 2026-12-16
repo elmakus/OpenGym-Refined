@@ -236,10 +236,10 @@ describe('holds that start by themselves', () => {
     } finally { act(() => useStore.setState({ ready })) }
   })
 
-  async function checkRoundRest(first, autoHolds, weight, next, reload) {
+  async function checkRoundRest(first, autoHolds, weight, next, { reload, sideRestSec } = {}) {
     const pair = { sets: 2, sg: 'pair', sgGap: 5, sgRest: 60 }
     const routine = { id: 'r', ex: [
-      { ...pair, id: '0189', reps: 20, side: true, prog: 'adp', weight: 17.5,
+      { ...pair, id: '0189', reps: 20, side: true, sideRestSec, prog: 'adp', weight: 17.5,
         warmup: 'own', warmupRows: [50, 60, 75].map(wp => ({ wp, r: 5 })) },
       { ...pair, id: '0463', mode: 'time', sec: 30, prog: 'time', inc: 5 },
     ] }
@@ -249,11 +249,12 @@ describe('holds that start by themselves', () => {
     act(() => useStore.getState().update(s => { s.active.routineId = routine.id; s.active.exposureStart = s.active.start }))
     const work = side => container.querySelectorAll('.setrow.side')[(entriesNow()[0].sets.length - 2) * 2 + side]
     const tick = side => act(() => work(side).querySelector('[role=checkbox]').click())
-    const log = () => { tick(first); tick(1 - first) }
     expect(entriesNow()[0].sets.map(s => s.w)).toEqual([7.5, 10, 12.5, 17.5, 17.5])
     enter(work(0).querySelector('.r input'), '8', true)
     enter(work(1).querySelector('.r input'), '9', true)
-    log()
+    tick(first)
+    if (sideRestSec) expect(useUI.getState().timer).toMatchObject({ kind: 'switch', total: sideRestSec, forIdx: 0 })
+    tick(1 - first)
     wait(8000)
     if (!autoHolds) tapStart()
     expect(useUI.getState().work?.owner).toMatchObject({ id: '0463', i: 0 })
@@ -271,12 +272,15 @@ describe('holds that start by themselves', () => {
     }
     enter(work(0).querySelector('.w input'), String(weight), true)
     expect.soft(entriesNow()[0].sets.filter(s => s.warmup)).toHaveLength(weight === 15 ? 2 : 3)
-    log()
+    tick(first)
+    expect.soft(useUI.getState().timer).toMatchObject({ endsAt: rest.endsAt, forIdx: 1 })
+    tick(1 - first)
     expect.soft(useUI.getState().timer).toMatchObject({ endsAt: rest.endsAt, forIdx: 1 })
     wait(100000)
     expect.soft(doneOf(1)).toEqual([true, false])
     if (next) {
       tick(2)
+      if (sideRestSec) expect(useUI.getState().timer).toMatchObject({ kind: 'switch', total: sideRestSec, forIdx: 0 })
       tick(3)
       wait(38000)
       expect(doneOf(1)).toEqual([true, true])
@@ -296,7 +300,14 @@ describe('holds that start by themselves', () => {
   it.each([[0, true, false], [1, true, false], [0, false, false], [1, true, true]])(
     'keeps the round rest across recreation before recheck (side %i, auto %s, next round %s)', async (first, autoHolds, next) => {
       const ready = useStore.getState().ready
-      try { await checkRoundRest(first, autoHolds, 15, next, true) }
+      try { await checkRoundRest(first, autoHolds, 15, next, { reload: true }) }
+      finally { act(() => useStore.setState({ ready })) }
+    })
+
+  it.each([[0, false, false], [1, false, false], [0, true, false], [1, true, true]])(
+    'keeps the round rest through both rechecks with a side rest (side %i, reload %s, next round %s)', async (first, reload, next) => {
+      const ready = useStore.getState().ready
+      try { await checkRoundRest(first, true, 15, next, { reload, sideRestSec: 10 }) }
       finally { act(() => useStore.setState({ ready })) }
     })
 

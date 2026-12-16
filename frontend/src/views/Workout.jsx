@@ -2385,7 +2385,10 @@ function ActiveWorkout() {
     const fresh = useStore.getState().S.active
     if (!fresh?.entries[idx]) return
     const { seconds, kind, unit, unitDone, nextUnit, workoutDone, step } = flow
+    const timer = useUI.getState().timer
+    const timerRunning = !!(timer && !timer.ready)
     if (flow.switching) {
+      if (flow.rechecked && timerRunning) return true
       if (seconds > 0) startRest(seconds, idx, { kind: 'switch', forSet: i })
       else if (flow.stop) stopRest()
       return true
@@ -2394,8 +2397,7 @@ function ActiveWorkout() {
     progressHighWater.current[idx] = progress.highWater
     const rest = () => startRest(seconds, idx, { forSet: i, rest: kind })
     if (flow.rechecked || !progress.isNew) {
-      const timer = useUI.getState().timer
-      if (restOnRecheck({ timerRunning: !!(timer && !timer.ready), unitDone, lastUnit: workoutDone, roundDone: !step || step.roundDone })) rest()
+      if (restOnRecheck({ timerRunning, unitDone, lastUnit: workoutDone, roundDone: !step || step.roundDone })) rest()
       return true
     }
     if (collapseOn && unitDone && nextUnit && unit.includes(fresh.cur)) {
