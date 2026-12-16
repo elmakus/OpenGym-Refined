@@ -4,6 +4,7 @@
 // after this workout was saved, so the summary cannot promise a number the next session won't.
 import { isWarmupRow, isFailureSet, isSideSet, dropsOf } from './workout-model.ts'
 import { buildPlannedEntry } from './session-start.js'
+import { canonicalExId } from './exercises.ts'
 import { actual, canProgress, compatible, helps, indexedWork, meaningOf, massAt, unweighted } from './work-evidence.ts'
 import { adpHistory, adpResults } from './adp.ts'
 import { materialize } from './exercise-groups.ts'
@@ -91,9 +92,10 @@ function compareAdp(st, w, e, routine, cfg) {
   const prior = adpHistory({ ...st, active: w }, e).find(p => compatible(p.entry, e))?.entry
   const sign = helps(meaningOf(e)) ? -1 : 1
   const last = prior ? performed(prior) : null
+  const lastId = prior && canonicalExId(prior.id) !== canonicalExId(e.id) ? prior.id : null
   const prev = prior && actual(indexedWork(prior.sets)[0])
   const trend = anchor && prev ? Math.sign(sign * (anchor.w - prev.w) || anchor.r - prev.r) : null
-  return { id: e.id, today, last, trend, next: nextPlan(st, w, e, routine, cfg, anchor), adp: true }
+  return { id: e.id, today, last, lastId, trend, next: nextPlan(st, w, e, routine, cfg, anchor), adp: true }
 }
 
 /**

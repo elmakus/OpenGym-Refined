@@ -5115,7 +5115,7 @@ function LastAndNext({ st, w }) {
         </div>
         <div className="small">{t('Today')}: {line(row.id, row.today, row.holds, row.adp || row.showZero)}</div>
         {(row.last || row.lastHolds) && <div className="small dim">{t('Last time')}: {line(row.id, row.last, row.lastHolds, row.adp || row.showZero)}
-          {nextId !== row.id && ' · ' + exNameOf(row.id)}</div>}
+          {row.lastId && ' · ' + exNameOf(row.lastId)}</div>}
         {next && <div className="small accent">{t('Next time')}: {nextId !== row.id && exNameOf(nextId) + ' · '}
           {next.manual && t('Enter an available weight.') + ' · '}
           {isoRun((next.w != null ? fmtPlate(shownWeight(st, nextId, next.w)) + ' ' + exUnitOf(st, nextId) : '') + (next.w != null && next.r != null ? ' × ' : '') + (next.r != null ? next.r + (next.amrap ? '+' : '') : '') + (next.bands ? ' × ' + bandText(next.bands) : ''))}

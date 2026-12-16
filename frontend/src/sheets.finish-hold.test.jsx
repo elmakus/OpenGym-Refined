@@ -382,12 +382,42 @@ describe('the Finish sheet', () => {
     }
     const summary = await topSheet()
     expect(summary.textContent).toContain('Today: 10')
-    expect(summary.textContent).toContain('Last time: 9 · ' + exerciseNameText(EXIDX['0652']))
+    expect(summary.querySelector('.item .small.dim').textContent).toBe('Last time: 9')
     expect(summary.querySelector('[aria-label="Up on last time"]')).toBeTruthy()
     expect(summary.textContent).toContain('Next time: ' + exerciseNameText(EXIDX['2330']) + ' · Enter an available weight.')
     expect(summary.textContent).not.toContain('same again')
     const [next] = buildSessionEntries({ ...S(), active: { start: Date.now() + 1 } }, routine)
     expect(next).toMatchObject({ id: '2330', sets: [{ w: null }] })
+  })
+
+  it.each([
+    ['0150', '2330', true], // distinct exercise redirected to the current one
+    ['1066', '3359', false], // drawing of the same exercise
+  ])('names only a distinct compatible source of Last (%s → %s)', async (source, id, distinct) => {
+    const routine = { id: 'pull', name: 'Pull', ex: [{ id, sets: 1, repsMin: 8, reps: 12, prog: 'adp', inc: 2.5 }] }
+    useStore.setState({ S: { ...clone(DEF), routines: [routine] }, user: null })
+    act(() => beginWorkout(['pull'], 80))
+    useStore.getState().update(s => {
+      const start = s.active.start - 86400000
+      const [prior] = buildSessionEntries({ ...s, active: { start } }, { ...routine, ex: [{ ...routine.ex[0], id: source }] })
+      prior.sets = [{ workIndex: 0, w: 45, r: 10, done: true }]
+      s.workouts = [{ id: 'prior', start, completedAt: start + 60000, entries: [prior] }]
+      if (distinct) s.exMerged = { [source]: { into: id, _ts: start + 90000 } }
+      const [e] = s.active.entries
+      expect(changeSet(s, e, 0, 'w', 50)).toBe(true)
+      expect(changeSet(s, e, 0, 'r', 12)).toBe(true)
+      expect(toggleLogged(s, e, 0)).toBe(true)
+    })
+    vi.advanceTimersByTime(60000)
+    act(() => finishWorkoutNow())
+    const summary = await topSheet()
+    expect(summary.textContent).toContain('Today: 50 kg × 12')
+    expect(summary.textContent).toContain('Next time: 52.5 kg')
+    const suffix = distinct ? ' · ' + exerciseNameText(EXIDX[source]) : ''
+    expect(summary.querySelector('.item .small.dim').textContent).toBe('Last time: 45 kg × 10' + suffix)
+    expect(S().workouts.map(w => w.entries[0].id)).toEqual([source, id])
+    const [next] = buildSessionEntries({ ...S(), active: { start: Date.now() + 1 } }, routine)
+    expect(next).toMatchObject({ id, sets: [{ w: 52.5 }] })
   })
 
   it.each([[0, '0 kg × 8'], [null, '8']])('preserves native Last load %s separately from today’s positive weight', async (w, label) => {
