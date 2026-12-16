@@ -361,6 +361,22 @@ it('keeps the rung calculation with the row through collapse, notes, rep edits a
   expect(e.sets[1]).toMatchObject({ w: 7.5, weightOrigin: 'manual', loadReason: { kind: 'plan', selected: 15 } })
 })
 
+it.each(['automatic', 'manual', 'completed'])('refreshes only dependent open count warm-ups on assisted Undo (%s)', mode => {
+  const { S, e } = open({ ...assisted, weight: 40, warmupSets: 2 })
+  const pins = () => e.sets.slice(0, 3).map(row => row.w)
+  log(S, e, 0, 7)
+  expect(changeSet(S, e, 2, 'w', 25)).toBe(true)
+  expect(pins()).toEqual([60, 45, 25])
+  if (mode === 'manual') expect(changeSet(S, e, 1, 'w', 45)).toBe(true)
+  if (mode === 'completed') log(S, e, 1, 4)
+  const second = structuredClone(e.sets[1])
+  expect(toggleLogged(S, e, 0)).toBe(true)
+  expect(pins()).toEqual([40, mode === 'automatic' ? 35 : 45, 25])
+  expect(e.sets[0]).toMatchObject({ done: false, r: 7 })
+  if (mode === 'automatic') expect(e.sets[1]!.loadReason).toMatchObject({ from: 40, w: 25, selected: 35 })
+  else expect(e.sets[1]).toEqual(second)
+})
+
 it('keeps logged assisted warm-ups until Undo, then uses the new inverse percentage', () => {
   const { e, S } = open({ ...assisted, ...own, weight: 30 })
   const why = structuredClone(e.sets[0]!.loadReason)

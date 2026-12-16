@@ -64,7 +64,7 @@ export function withRungWeight(row: SetRow, w: number | null): SetRow {
  */
 // `keep` says which rows stay as they are: a logged one always (rewriting performed work is data
 // loss), and during a workout a rung you typed yourself too (liveReramp below).
-export function rerampWarmups(rows: SetRow[], step: WarmupStep | null = 2.5, floor: number = 0, assisted: boolean = false, keep: (row: SetRow) => unknown = row => row.done): SetRow[] {
+export function rerampWarmups(rows: SetRow[], step: WarmupStep | null = 2.5, floor: number = 0, assisted: boolean = false, keep: (row: SetRow, index: number) => unknown = row => row.done): SetRow[] {
   const firstWork = rows.findIndex(x => !isWarmupRow(x))
   if (firstWork <= 0) return rows
   const target = rows[firstWork]!.w
@@ -72,7 +72,7 @@ export function rerampWarmups(rows: SetRow[], step: WarmupStep | null = 2.5, flo
   const out = rows.slice()
   let from = 0
   for (let i = 0; i < firstWork; i++) {
-    if (keep(out[i]!)) { from = out[i]!.w || 0; continue }
+    if (keep(out[i]!, i)) { from = out[i]!.w || 0; continue }
     // A rung of a generated or saved block (lib/warmup-ramp.js) keeps its own share of the work
     // weight instead of halving the gap: 60% stays 60% of whatever the work set now weighs.
     const pick: LoadChoice = {}

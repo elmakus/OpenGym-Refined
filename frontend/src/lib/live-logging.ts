@@ -11,6 +11,7 @@ import { forecast } from './nuzzo.ts'
 import { exView, shownWeight, viewTarget } from './ex-unit.js'
 import { loadChoices } from './plates.ts'
 import { withWarmupBlock } from './warmup-ramp.js'
+import { isRungRow } from './warmup-snap.js'
 import { actual, canProgress, helps, massAt, meaningOf, ordinary, shapeOf, unweighted, validLoad } from './work-evidence.ts'
 import { hasCompletedWork, isSideSet, isWarmupRow, markWarmupEdited, setSideField, syncSideAggregate, toggleSide, WEIGHT_ORIGIN_MANUAL } from './workout-model.ts'
 
@@ -123,14 +124,16 @@ export function toggleLogged(S: State, e: Entry, i: number, side?: Side) {
   const loads = reopen ? loadChoices(S, shapeOf(e)) : undefined
   refreshAdp(S, e, loads)
   if (loads?.list) {
-    // Only the withdrawn rung lost its protection. Other warmups keep their current state.
     const work = e.sets.find(ordinary)?.w
     if (work == null) {
       // A mass answer can invalidate a logged pin after the working load was cleared.
       if (!loads.valid(logged.w)) e.sets[i] = { ...withRungWeight(logged, null), loadReason: { kind: 'missing', cause: 'work', selected: null } }
     } else {
       const ramp = loads.conservative(work) == null ? null : loads.ramp
-      e.sets = rerampWarmups(e.sets, ramp, 0, true, row => row !== logged)
+      // Count warm-ups depend on the preceding pin. Percentage rungs are independent.
+      const keep = keepLiveWeight(true)
+      e.sets = rerampWarmups(e.sets, ramp, 0, true, (row, j) =>
+        j < i || (j > i && (isRungRow(logged) || isRungRow(row) || keep(row))))
     }
   }
   return true
