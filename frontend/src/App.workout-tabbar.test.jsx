@@ -204,19 +204,18 @@ it.each([
   ])
 })
 
-it.each([false, true])('uses the Start initializer for untouched assistance after a superset mass answer (compatible %s)', async compatible => {
-  const trigger = { id: '0841', sg: 'pair', sets: 2, reps: 10, repsMin: 6, prog: 'adp' }
-  const help = { ...trigger, id: '0017', warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] }
-  const routine = { id: 'r', ex: [trigger, help] }
+async function openMassPair(routine, { days, mass, w, r, compatible, plates }) {
+  const [trigger, later] = routine.ex
   useStore.getState().update(s => {
     s.stackWeights = { '0017': { weights: Array.from({ length: 20 }, (_, i) => 5 * (i + 1)) } }
+    if (plates) s.plates = { kg: plates }
     s.workoutView = s.active.workoutView = 'cards'
-    const start = s.active.start - 56 * 86400000
-    const old = { id: 'previous', d: dayOf(start), start, exposureStart: start, mass: 80, routineId: 'r' }
-    old.entries = buildSessionEntries({ ...s, active: old }, { id: 'r', ex: [
-      trigger, compatible ? help : { ...help, repsMin: 8, reps: 12 },
+    const start = s.active.start - days * 86400000
+    const old = { id: 'previous', d: dayOf(start), start, exposureStart: start, mass, routineId: routine.id }
+    old.entries = buildSessionEntries({ ...s, active: old }, { id: routine.id, ex: [
+      trigger, compatible ? later : { ...later, repsMin: 8, reps: 12 },
     ] })
-    Object.assign(old.entries[1].sets[0], { w: 75, r: 9, done: true })
+    Object.assign(old.entries[1].sets.find(row => !row.warmup), { w, r, done: true })
     s.workouts = [buildCompletedWorkout(old, { end: start + 60000 })]
     s.routines = [routine]
     s.active.mass = null
@@ -226,7 +225,14 @@ it.each([false, true])('uses the Start initializer for untouched assistance afte
     s.active.entries = buildSessionEntries(s, routine)
   })
   await act(async () => root.render(<App />))
-  const before = useStore.getState().S
+  return useStore.getState().S
+}
+
+it.each([false, true])('uses the Start initializer for untouched assistance after a superset mass answer (compatible %s)', async compatible => {
+  const trigger = { id: '0841', sg: 'pair', sets: 2, reps: 10, repsMin: 6, prog: 'adp' }
+  const help = { ...trigger, id: '0017', warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] }
+  const routine = { id: 'r', ex: [trigger, help] }
+  const before = await openMassPair(routine, { days: 56, mass: 80, w: 75, r: 9, compatible })
   expect(active().entries[1].sets.map(r => r.w)).toEqual([100, 75, 75])
   const known = buildSessionEntries({ ...before, active: { ...active(), mass: 75 } }, routine)[1]
   expect(known.sets.map(r => r.w)).toEqual(compatible ? [70, 70, 70] : [null, null])
@@ -240,6 +246,30 @@ it.each([false, true])('uses the Start initializer for untouched assistance afte
   const workIds = e => e.sets.filter(r => !r.warmup).map(r => r.sid)
   expect(workIds(active().entries[1])).toEqual(workIds(before.active.entries[1]))
   expect(useStore.getState().S.workouts).toEqual(before.workouts)
+})
+
+it.each([
+  [75, 80, [7.5, 11.25, 15, 15]],
+  [80, 75, [12.5, 18.75, 25, 25]],
+])('refreshes the weighted opening and Own ramp after a superset mass answer (%i to %i kg)', async (prior, mass, expected) => {
+  const trigger = { id: '0017', sg: 'pair', sets: 2, reps: 10, repsMin: 6, prog: 'adp' }
+  const weighted = { ...trigger, id: '0841', warmup: 'own', warmupRows: [{ wp: 50, r: 8 }, { wp: 75, r: 5 }] }
+  const routine = { id: 'r', ex: [trigger, weighted] }
+  const plates = { 1.25: 2, 2.5: 1, 5: 2, 10: 1, 15: 2, 20: 1, 25: 1 }
+  const before = await openMassPair(routine, { days: 35, mass: prior, w: 20, r: 8, plates })
+  const known = buildSessionEntries({ ...before, active: { ...active(), mass } }, routine)[1]
+  expect(known.sets.map(r => r.w)).toEqual(expected)
+  expect(active().entries[1].sets.map(r => r.w)).toEqual([10, 15, 20, 20])
+  type(host.querySelector('.setrow .w input'), '30')
+  act(() => host.querySelector('.setrow [role=checkbox]').click())
+  expect(active().massPrompt).toBe('pending')
+  type(dialog().querySelector('input'), String(mass))
+  click('Save')
+  expect(useStore.getState().S.bodyweight.map(r => r.w)).toEqual([mass])
+  expect(useStore.getState().S.workouts).toEqual(before.workouts)
+  expect(active().entries[1].sets).toMatchObject(known.sets)
+  expect(active().entries[1].target.weight).toBe(expected[2])
+  expect([...host.querySelectorAll('[data-exidx="1"] .setrow .w input')].map(el => Number(el.value))).toEqual(expected)
 })
 
 it('keeps performed assistance at the newly supplied mass without awarding progression', async () => {

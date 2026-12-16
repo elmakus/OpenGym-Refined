@@ -110,8 +110,10 @@ export function refreshAfterMass(S, e) {
   const { plan, planned, sets } = e
   const touched = row => hasCompletedWork(row) || row.rechecked || row.edited || row.note || row.tag || row.media ||
     row.restSec != null || row.weightOrigin || row.repOrigin || row.sides?.L?.repOrigin || row.sides?.R?.repOrigin
-  if (S.active.mass == null || planned?.resistance !== 'assisted' || plan?.policy !== 'adp' || plan.kind !== 'first' ||
-      !canProgress(S.active, e) || sets.some(touched) || !stackOf(S, e.id).length) return refreshAdp(S, e)
+  const kind = planned?.resistance
+  if (S.active.mass == null || plan?.policy !== 'adp' || plan.kind !== 'first' ||
+      !(kind === 'weighted' || (kind === 'assisted' && stackOf(S, e.id).length)) ||
+      !canProgress(S.active, e) || sets.some(touched)) return refreshAdp(S, e)
 
   const cfg = { ...plannedConfigOf(e), id: e.id, prog: planned.policy, weight: planned.weight }
   const fresh = buildPlannedEntry(S, cfg, null, { first: planned.first })
