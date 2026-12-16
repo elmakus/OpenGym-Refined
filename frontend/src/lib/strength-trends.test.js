@@ -4,6 +4,7 @@ import { primaryMuscle } from './muscles.ts'
 import { fractionAt } from './nuzzo.ts'
 import { EXALIAS } from './exercises-data.js'
 import { registerCustom } from './exercises.ts'
+import { freeSwapConfig } from './swap-plan.ts'
 
 const today = '2026-03-31'
 const row = (w, r = 8) => ({ w, r, done: true })
@@ -76,6 +77,26 @@ it('uses the latest comparable shape, and averages the indices of two completed 
   expect(t.points).toHaveLength(1)
   expect(t.points[0].index).toBeCloseTo((30 / fractionAt(t.id, 7) + 30 / fractionAt(t.id, 17)) / 2)
   expect(t.change).toBeNull()
+})
+
+it('keeps the one-bell 1663 swap in both trend windows without guessing a two-bell load', () => {
+  const id = '1663'
+  const slot = { id, side: true, sets: 1, repsMin: 16, reps: 24, dbLoad: 'each' }
+  const swap = freeSwapConfig(slot, id, {})
+  expect(swap.side).toBe(true)
+  expect(swap.dbLoad).toBeUndefined()
+  const ws = [8, 9, 9, 10, 11, 11].map((r, i) => workout('2026-03-0' + (i + 1), [
+    { id, target: i === 4 ? swap : slot, sets: [{ ...row(10, 2 * r), sides: { L: row(10, r), R: row(10, r) } }] },
+  ]))
+  const original = structuredClone(ws)
+  for (const [n, pct] of [[5, '5.2'], [6, '5.3']]) {
+    const result = trend(ws.slice(0, n))
+    expect(result.points).toHaveLength(n)
+    expect(result.change.toFixed(1)).toBe(pct)
+  }
+  expect(ws).toEqual(original)
+  const bench = [lift(20, '0289', { target: { dbLoad: 'each' } }), lift(20, '0289')]
+  expect(trend(bench.map((e, i) => workout(ws[i].d, [e]))).points).toHaveLength(1)
 })
 
 it('records a rise when the average reps stay at ten but the limb indices diverge', () => {

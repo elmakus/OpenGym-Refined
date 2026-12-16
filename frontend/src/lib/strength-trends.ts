@@ -1,9 +1,9 @@
 // A read-only comparison of two disjoint samples. Nothing here feeds a
 // prescription or the native strength and record statistics.
 import type { Entry, State, Workout } from '../types/model.ts'
-import { comparable, eligible, exerciseKey, massAt, meaningOf, workFact } from './work-evidence.ts'
+import { comparable, eligible, exerciseKey, massAt, meaningOf, shapeOf, workFact } from './work-evidence.ts'
 import { effectiveLoad, fractionAt, median } from './nuzzo.ts'
-import { entryAs } from './dumbbells.ts'
+import { bellsIn, entryAs, entryDbLoad, isBellEx } from './dumbbells.ts'
 import { EXIDX } from './exercises.ts'
 import { isoOf } from './format.ts'
 import { workoutAt, workoutDay } from './history.ts'
@@ -54,12 +54,19 @@ function firstIndex(S: State, id: string, { w, e }: Sample): Index | Reason {
   return reason
 }
 
+// With a single bell the value entered after a swap is already the per-bell
+// value. Compare that shape without changing the stored target or prescription.
+function trendShape(e: Entry): Entry {
+  if (entryDbLoad(e) !== 'as' || !isBellEx(e.id) || bellsIn(shapeOf(e)) !== 1) return e
+  return { ...e, target: { ...e.target, dbLoad: 'each' } }
+}
+
 function series(S: State, id: string, samples: Sample[]) {
   const candidates = samples.filter(({ w, e }) => eligible(w, e))
   const latest = candidates.at(-1)?.e
   const reasons = new Set<Reason>()
   const points = candidates.flatMap(sample => {
-    const point = latest && comparable(sample.e, latest) ? firstIndex(S, id, sample) : 'shape'
+    const point = latest && comparable(trendShape(sample.e), trendShape(latest)) ? firstIndex(S, id, sample) : 'shape'
     if (typeof point === 'string') { reasons.add(point); return [] }
     return Number.isFinite(point.index) ? [{ d: sample.d, ...point }] : []
   })
