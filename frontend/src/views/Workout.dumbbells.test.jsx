@@ -439,6 +439,33 @@ describe('Why this weight on live Android Cards', () => {
 })
 
 describe('live Cards', () => {
+  it('compares a scheduled swap with the replacement range and keeps each row’s rest', () => {
+    const routine = { id: 'r', ex: [{ id: BENCH, sets: 3, repsMin: 8, reps: 12, restSec: 60 }] }
+    const rows = [75, 45, 30].map(rest => ({ w: 15, r: 6, rest }))
+    const plan = { rid: 'r', d: todayISO(), unit: 'kg', ex: [{ id: BENCH, rows }] }
+    const S = { ...clone(DEF), routines: [routine], workoutView: 'cards', sessionTargets: { t: plan } }
+    const [source] = buildSessionEntries(S, routine)
+    expect(source.sets[0]).toMatchObject({ prescribedReps: 6, restSec: 75 })
+    mount([{ ...source, rid: 'r' }], S, 'r')
+    const ui = useUI.getState
+    const sheet = () => ui().sheets.at(-1).render(() => {}).props
+    act(() => container.querySelector('.exhd [title=More]').click())
+    const swap = sheet().sections[0].items.find(x => x?.label === 'Swap exercise')
+    act(() => ui().closeAll())
+    act(() => swap.onClick())
+    act(() => sheet().onPick(EXIDX['2330'], true))
+    expect(useStore.getState().S.active.entries[0]).toMatchObject({ id: '2330', planned: { repsMin: 8, reps: 12 } })
+    type(weight(0), '20')
+    type(reps(0), '7')
+    tick(0)
+    expect(sets()[0]).toMatchObject({ done: true, plannedRest: 75 })
+    expect(ui().timer.total).toBe(105)
+    act(() => ui().skipRest())
+    type(reps(1), '8')
+    tick(1)
+    expect(ui().timer.total).toBe(45)
+  })
+
   it.each([[2, 3, 'adp'], [3, 2, 'linear']])('logs side row %i first, then %i, without confusing copy, Forecast and direct entry (%s)', (first, second, prog) => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {

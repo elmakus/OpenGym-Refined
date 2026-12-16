@@ -31,7 +31,8 @@ function lowerBound(e: Entry, row: SetRow) {
   const target = e.target
   const step = repStep(target)
   const exact = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= PLAN_MAX_REPS && !(n % step) ? n / step : null
-  if (e.sessionTarget) return exact(row.prescribedReps)
+  // A swap keeps the schedule marker for Finish, but replaces the prescribed rows.
+  if (e.sessionTarget && !e.swapFrom) return exact(row.prescribedReps)
   if (Array.isArray(target?.rowReps)) return exact(target.rowReps[e.sets.filter(ordinary).indexOf(row)])
   const bounds = e.planned ? originalBounds(e) : repBounds(shapeOf(e))
   if (!bounds) return null
