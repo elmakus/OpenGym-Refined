@@ -55,6 +55,12 @@ it('caps raw correction before requiring a directional legal step', () => {
   expect(result([row(100, 20)], c, state([], { stackWeights: withStack({}, c.id, [100, 150]) })).next).toBe(150)
 })
 
+it('compares the final kg correction at hundredths and takes the smaller increase on a tie', () => {
+  const S = state([], { stackWeights: withStack({}, cfg.id, [50.1, 51.1, 53.1]) })
+  // 50.1 × 1.04 = 52.104, so the recommendation is halfway between the two higher pins.
+  expect(result([row(50.1, 13)], cfg, S)).toMatchObject({ live: 51.1, next: 51.1 })
+})
+
 it('requires the first ordinal, then independently keeps the highest live and next facts', () => {
   for (const bad of [row(null, 10), row(60, 0), { ...row(40, 10), done: false }, { sides: { L: row(60, 10), R: row(65, 10) } }]) {
     expect(result([bad, row(60, 15)])).toBeNull()
@@ -426,6 +432,20 @@ it('starts from the fractional midpoint across ranges without earning a compatib
   const S = state([prior(work([row(60, 15)], { ...cfg, reps: 15 }))])
   expect(open(S).target.weight).toBe(70)
   expect(open(S, { ...cfg, reps: 11 }).target.weight).toBe(70)
+})
+
+it.each([
+  ['0841', 0, 94.3, 2.5, 4, 4, 6, { plates: { kg: { 2.5: 1 } } }],
+  ['0017', 50, 77.9, 49, 6, 6, 9, { stackWeights: withStack({}, '0017', [45, 49, 50]) }],
+  ['2330', 85.7, 80, 86.7, 6, 5, 8, { stackWeights: withStack({}, '2330', [85.7, 86.7]) }],
+  ['2330', 86.7, 80, 86.7, 6, 5, 8, { stackWeights: withStack({}, '2330', [85.71, 86.7]) }],
+])('checks the final midpoint estimate against stock for %s, opening at %s kg', (id, expected, mass, w, r, repsMin, reps, stock) => {
+  const source = { ...cfg, id, sets: 3, repsMin: r, reps: r + 4 }
+  const saved = prior(work([row(w, r)], source), 1000, mass)
+  const S = state([saved], { ...stock, active: { start, mass } })
+  const e = open(S, { ...source, repsMin, reps })
+  expect(e.sets.map(s => s.w)).toEqual([expected, expected, expected])
+  expect(saved.entries[0].sets[0].w).toBe(w)
 })
 
 it('keeps a missing historical load distinct from confirmed zero on an accepted deload', () => {

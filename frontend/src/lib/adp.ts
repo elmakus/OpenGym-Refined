@@ -4,10 +4,13 @@ import type { Entry, SetRow, State, Workout } from '../types/model.ts'
 import type { ExerciseCfg, Prescription } from '../types/training.ts'
 import { actual, allRequired, canProgress, compatible, helps, indexedWork, massAt, meaningOf, ordinary, originalBounds, priorWork, resistanceOf, shapeOf, workFact } from './work-evidence.ts'
 import { effectiveLoad, enteredLoad, initialLoad } from './nuzzo.ts'
-import { loadChoices } from './plates.ts'
+import { loadChoices, roundToStep } from './plates.ts'
 import { repStep } from './history/modes.ts'
 import { hasCompletedWork, isSideSet, syncSideAggregate } from './workout-model.ts'
 import { withMeaning } from './dumbbells.ts'
+
+// Round only the final recommendation, after converting back from effective resistance.
+const recommendation = (S: State, w: number) => S.unit === 'lb' ? w : roundToStep(w, 0.01)
 
 export function adpResults(S: State, e: Entry, workout: Workout, loads = loadChoices(S, shapeOf(e))) {
   const bounds = originalBounds(e)
@@ -30,7 +33,7 @@ export function adpResults(S: State, e: Entry, workout: Workout, loads = loadCho
       const load = effectiveLoad(kind, w, mass)
       if (load == null) return loads.step(w, direction) ?? hold
       const raw = load * (1 + Math.max(-0.30, Math.min(0.30, 0.04 * deviation)))
-      return loads.nearest(enteredLoad(kind, raw, mass)!, w, direction) ?? hold
+      return loads.nearest(recommendation(S, enteredLoad(kind, raw, mass)!), w, direction) ?? hold
     }
     const candidate = r < min ? correction(r - min) : r > max ? correction(r - max) : hold
     live = harder(live, candidate)
@@ -112,7 +115,10 @@ export function adpPrescription(S: State, cfg: ExerciseCfg, first: boolean, cap:
     if (cfg.weight && loads.valid(cfg.weight)) weight = cfg.weight
     else if (prior.length && bounds) {
       const estimate = initialLoad(S, e, prior, (bounds[0] + bounds[1]) / 2)
-      if (estimate != null && (!loads.list || loads.conservative(estimate) != null)) weight = loads.nearest(estimate)
+      if (estimate != null) {
+        const target = recommendation(S, estimate)
+        if (!loads.list || loads.conservative(target) != null) weight = loads.nearest(target)
+      }
       if (weight == null) weight = loads.conservative(actual(indexedWork(prior[0]!.entry.sets)[0])!.w)
     }
   }
