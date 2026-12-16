@@ -834,6 +834,35 @@ describe('live Cards', () => {
     expect(sets()[1]).toMatchObject(expected)
     expect(document.activeElement).not.toBe(input)
   })
+  it('keeps the tapped side of a completed Own rung through insertion and collapse on blur', () => {
+    const routine = { id: 'r', ex: [{ id: '0189', sets: 2, reps: 20, side: true, weight: 15, prog: 'adp',
+      warmup: 'own', warmupRows: [50, 60, 75, 90].map((wp, i) => ({ wp, r: 8 - i })) }] }
+    const S = { ...clone(DEF), routines: [routine], workoutView: 'cards',
+      stackWeights: { '0189': { weights: Array.from({ length: 39 }, (_, i) => 5 + i * 2.5) } } }
+    mount(buildSessionEntries(S, routine), S)
+    expect(sets().slice(0, 3).map(s => s.wp)).toEqual([50, 75, 90])
+    for (const i of [2, 3, 4, 5]) tick(i)
+    const work = weight(6)
+    const correct = (side, kg, value, rungs) => {
+      const tapped = reps(2 * sets().findIndex(s => s.wp === 90) + side)
+      enter(work, kg)
+      act(() => tapped.focus())
+      expect(sets().filter(s => s.warmup).map(s => s.wp)).toEqual(rungs)
+      expect(tapped).toBe(reps(2 * (rungs.length - 1) + side))
+      expect(document.activeElement).toBe(tapped)
+      type(tapped, value)
+      expect(work).toBe(weight(2 * rungs.length))
+    }
+    correct(0, '17.5', '9', [50, 60, 75, 90])
+    expect(sets()[3].sides).toMatchObject({ L: { r: 9 }, R: { r: 5 } })
+    correct(1, '15', '4', [50, 75, 90])
+    const saved = buildCompletedWorkout(useStore.getState().S.active, { end: Date.now() })
+    expect(saved.entries[0].sets.filter(r => r.done)).toMatchObject([
+      { w: 10, sides: { L: { r: 6 }, R: { r: 6 } } },
+      { w: 12.5, sides: { L: { r: 9 }, R: { r: 4 } } },
+    ])
+  })
+
   it.each(['blur', 'Done'])('keeps the intended work row when %s commits its first load and adds warmups', commit => {
     const [e] = buildSessionEntries(clone(DEF), { id: 'r', ex: [{ id: '2330', sets: 2, reps: 10, weight: 0, prog: 'adp',
       warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] }] })

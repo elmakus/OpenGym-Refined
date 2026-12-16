@@ -1040,6 +1040,7 @@ function ExerciseBlock({ entryIdx, showTechnique, whyOwner, menuDraft, compact, 
       {row}
     </SwipeRow>
   }
+  const rowCounts = new Map()
   return <>
     {/* Animations set to Small: a thumbnail beside the name instead of a strip above it, so the
         first set is on screen without scrolling; a tap brings the full animation back. */}
@@ -1126,15 +1127,17 @@ function ExerciseBlock({ entryIdx, showTechnique, whyOwner, menuDraft, compact, 
         const warm = isWarmupRow(s)
         const warmBefore = i > 0 && isWarmupRow(entry.sets[i - 1])
         const isFirstWarmup = warm && !warmBefore
-        // Numbering restarts per phase: with two warm-ups the first work set reads 1, not 3.
-        const phaseNum = entry.sets.slice(0, i + 1).filter(x => isWarmupRow(x) === warm).length
+        // Work-load blur can insert or collapse a rung while focus moves to another input.
+        // Keep each rung's inputs together, including repeated percentages and bare bars.
+        const group = warm ? 'warm-' + (s.wb ? 'bar' : s.wp ?? 'count') : 'work'
+        const ordinal = (rowCounts.get(group) || 0) + 1
+        rowCounts.set(group, ordinal)
         // A timed per-side hold is an L row and an R row that delete and copy as one set, so they
         // also swipe as one: the L row's turn draws both, the R row's draws neither.
         const [spanStart, spanCount] = setSpanAt(entry.sets, i)
         const pairHead = spanCount === 2 && spanStart === i
         const pairTail = spanCount === 2 && spanStart !== i
-        // A first typed work load can insert a prescribed ramp above the focused row.
-        return <div key={warm ? 'warm' + phaseNum : phaseNum}>
+        return <div key={group + '-' + ordinal}>
           {isFirstWarmup && <div className="setph">{t('Warm-up')}</div>}
           {!warm && warmBefore && <div className="setsep" />}
           {/* A pyramid's Max set: the reps are what you managed, not a number to hit. */}
