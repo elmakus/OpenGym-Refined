@@ -25,6 +25,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "ถึงจำนวนเซ็ตสูงสุดแล้ว เพิ่มน้ำหนักหรือลองท่าที่ยากขึ้น",
   "No higher rung is available.": "ไม่มีขั้นที่สูงกว่านี้",
   "No lighter step is available.": "ไม่มีระดับน้ำหนักที่เบากว่านี้",
+  "No lighter load above {0} is available for a deload.": "ไม่มีน้ำหนักที่เบาลงแต่ยังมากกว่า {0} สำหรับการลดภาระการฝึก",
   "No suitable weight is available.": "ไม่มีน้ำหนักที่เหมาะสม",
   "One available step gives {0}.": "ปรับหนึ่งขั้นที่มีให้ใช้จะได้ {0}",
   "Progress stalled. Reduce the effort for this session.": "ความก้าวหน้าหยุดนิ่ง ลดความหนักในการฝึกครั้งนี้",

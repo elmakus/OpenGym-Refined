@@ -25,6 +25,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "Maksimum set sayısına ulaştın. Ağırlık ekle veya daha zor bir çeşidini dene.",
   "No higher rung is available.": "Daha yüksek bir basamak yok.",
   "No lighter step is available.": "Daha hafif bir ağırlık kademesi yok.",
+  "No lighter load above {0} is available for a deload.": "Yük azaltmak için {0} üzerinde daha hafif bir ağırlık yok.",
   "No suitable weight is available.": "Uygun bir ağırlık yok.",
   "One available step gives {0}.": "Mevcut bir adımla sonuç {0}.",
   "Progress stalled. Reduce the effort for this session.": "İlerleme durdu. Bu antrenmanda eforunu azalt.",

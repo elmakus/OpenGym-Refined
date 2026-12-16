@@ -26,6 +26,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "Du har nået det maksimale antal sæt. Tilføj vægt, eller prøv en sværere variant.",
   "No higher rung is available.": "Der er ikke noget højere trin.",
   "No lighter step is available.": "Der er ikke et lettere vægttrin.",
+  "No lighter load above {0} is available for a deload.": "Der er ingen lettere vægt over {0} til aflastning.",
   "No suitable weight is available.": "Ingen egnet vægt er tilgængelig.",
   "One available step gives {0}.": "Ét tilgængeligt trin giver {0}.",
   "Progress stalled. Reduce the effort for this session.": "Fremgangen er gået i stå. Sænk indsatsen i denne træning.",

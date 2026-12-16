@@ -24,6 +24,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "已達組數上限。請增加負重或嘗試難度更高的變化動作。",
   "No higher rung is available.": "沒有更高的階段了。",
   "No lighter step is available.": "沒有更輕的重量檔位。",
+  "No lighter load above {0} is available for a deload.": "沒有高於 {0} 的更輕重量可用於減載。",
   "No suitable weight is available.": "沒有合適的可用重量。",
   "One available step gives {0}.": "調整一個可用級距後為 {0}。",
   "Progress stalled. Reduce the effort for this session.": "進度停滯了。這次訓練請降低強度。",

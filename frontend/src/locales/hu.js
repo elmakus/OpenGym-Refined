@@ -25,6 +25,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "Elérted a sorozatok maximális számát. Adj hozzá súlyt, vagy próbálj nehezebb változatot.",
   "No higher rung is available.": "Nincs magasabb fok.",
   "No lighter step is available.": "Nincs kisebb súlyfokozat.",
+  "No lighter load above {0} is available for a deload.": "A tehermentesítéshez nincs {0} feletti könnyebb súly.",
   "No suitable weight is available.": "Nincs megfelelő súly.",
   "One available step gives {0}.": "Egy elérhető lépéssel az eredmény {0}.",
   "Progress stalled. Reduce the effort for this session.": "A fejlődés megállt. Ezen az edzésen csökkentsd az erőkifejtést.",

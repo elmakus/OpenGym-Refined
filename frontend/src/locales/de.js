@@ -25,6 +25,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "Du hast die maximale Satzzahl erreicht. Nimm Zusatzgewicht oder probiere eine schwierigere Variante.",
   "No higher rung is available.": "Es gibt keine höhere Stufe.",
   "No lighter step is available.": "Es gibt keine leichtere Gewichtsstufe.",
+  "No lighter load above {0} is available for a deload.": "Für den Deload gibt es kein leichteres Gewicht über {0}.",
   "No suitable weight is available.": "Kein passendes Gewicht verfügbar.",
   "One available step gives {0}.": "Eine verfügbare Stufe ergibt {0}.",
   "Progress stalled. Reduce the effort for this session.": "Dein Fortschritt stagniert. Reduziere die Anstrengung in dieser Einheit.",

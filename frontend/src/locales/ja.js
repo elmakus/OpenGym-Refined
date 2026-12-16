@@ -25,6 +25,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "セット数が上限に達しました。重りを追加するか、より難しいバリエーションを試しましょう。",
   "No higher rung is available.": "これより上の段階はありません。",
   "No lighter step is available.": "これより軽い重量の段階はありません。",
+  "No lighter load above {0} is available for a deload.": "ディロードに使える、{0}を超える軽い重量がありません。",
   "No suitable weight is available.": "適切な重量がありません。",
   "One available step gives {0}.": "使える段階で1段階変えると {0} です。",
   "Progress stalled. Reduce the effort for this session.": "伸び悩んでいます。今回は強度を下げましょう。",

@@ -46,7 +46,7 @@ function adjustment(choice: LoadChoice['choice'], selected: string) {
   }
 }
 
-function nativeRule(r: Extract<LoadReason, { kind: 'native' }>, hide: boolean) {
+function nativeRule(r: Extract<LoadReason, { kind: 'native' }>, hide: boolean, entry: Entry, unit: WeightUnit) {
   switch (r.rule) {
     case 'restart': return t('New plan, keeping the previous load.')
     case 'pending': return t('Keep this load until every set meets its goal.')
@@ -70,8 +70,12 @@ function nativeRule(r: Extract<LoadReason, { kind: 'native' }>, hide: boolean) {
       return !hide && r.reps && r.reps > r.goal ? t('Every set hit {0}. Same weight, {1} reps this time.', r.goal, r.reps)
         : t('The ladder changes reps or exercises, keeping the load.')
     case 'deload':
-    case 'epley': return join(r.choice === 'hold' ? t('No lighter step is available.') : t('Progress stalled. Reduce the effort for this session.'),
-      !!r.stalls && tn('{0} session', '{0} sessions', r.stalls))
+    case 'epley': {
+      const reason = r.choice !== 'hold' ? t('Progress stalled. Reduce the effort for this session.')
+        : entry.loadBasis === 'plates' ? t('No lighter load above {0} is available for a deload.', amount(0, undefined, unit))
+          : t('No lighter step is available.')
+      return join(reason, !!r.stalls && tn('{0} session', '{0} sessions', r.stalls))
+    }
     case 'limit': return t('No heavier option is available.')
     case 'undulating': return t('Based on your best recent strength estimate.')
   }
@@ -197,7 +201,7 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
     }
     case 'native': {
       const policy = Object.hasOwn(POLICY_NAME, r.policy) && POLICY_NAME[r.policy as ProgPolicy]
-      const rule = nativeRule(r, hide)
+      const rule = nativeRule(r, hide, entry, unit)
       if (!rule) return [...lines, unavailable]
       lines.push(join(policy && t(policy), date(r.d), weight(r.w)))
       if (!hidden && r.rule !== 'restart') {

@@ -25,6 +25,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "بلغت الحد الأقصى لعدد المجموعات. أضف وزنًا أو جرّب نسخة أصعب من التمرين.",
   "No higher rung is available.": "لا توجد درجة أعلى متاحة.",
   "No lighter step is available.": "لا توجد درجة أخف متاحة.",
+  "No lighter load above {0} is available for a deload.": "لا يتوفر حمل أخف يتجاوز {0} لتخفيف الحمل.",
   "No suitable weight is available.": "لا يتوفر وزن مناسب.",
   "One available step gives {0}.": "خطوة واحدة متاحة تعطي {0}.",
   "Progress stalled. Reduce the effort for this session.": "توقف التقدم. خفف الجهد في هذا التمرين.",

@@ -25,6 +25,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "Достигнут предел числа подходов. Добавьте вес или попробуйте более сложный вариант.",
   "No higher rung is available.": "Более высокой ступени нет.",
   "No lighter step is available.": "Более лёгкой ступени веса нет.",
+  "No lighter load above {0} is available for a deload.": "Для разгрузки нет более лёгкого веса выше {0}.",
   "No suitable weight is available.": "Подходящего веса нет.",
   "One available step gives {0}.": "Один доступный шаг даёт {0}.",
   "Progress stalled. Reduce the effort for this session.": "Прогресс остановился. Снизьте усилие на этой тренировке.",

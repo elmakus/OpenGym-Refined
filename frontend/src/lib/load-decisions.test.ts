@@ -629,6 +629,18 @@ it('identifies the last-row criterion in triple progression and the shortest suc
   expect(loadExplanation(raised, raised.sets[0]!, false).join(' ')).toMatch(/shortest rest.*45 s.*52.5 kg/)
 })
 
+it('explains the positive deload limit while zero remains selectable on a plates-only Smith', () => {
+  const ex = { id: '0764', weight: 2.5, prog: 'linear', sets: 2, reps: 10 }
+  const misses = [3, 2, 1].map(d => saved([done(2.5, 7), done(2.5, 8)], ex, d))
+  const { S, e } = open(ex, misses, { barWeights: { '0764': 0 },
+    plates: { kg: { 1.25: 2, 2.5: 1, 5: 1, 10: 1, 15: 1, 20: 2, 25: 1 } } })
+  expect(loadChoices(S, ex).step(2.5, -1)).toBe(0)
+  expect(e.sets[0]).toMatchObject({ w: 2.5, loadReason: { rule: 'epley', choice: 'hold' } })
+  const text = loadExplanation(e, e.sets[0]!, false).join(' ')
+  expect(text).toContain('No lighter load above 0 kg is available for a deload.')
+  expect(text).toContain('2.5 kg of added plates in total')
+})
+
 it('distinguishes an Epley fallback below one step from a real equipment minimum', () => {
   const ex = { id: '2330', weight: 1, inc: 2.5, prog: 'linear', sets: 2, reps: 10 }
   const { e } = open(ex, [3, 2, 1].map(d => saved([done(1, 7), done(1, 8)], ex, d)), { stackWeights: {} })

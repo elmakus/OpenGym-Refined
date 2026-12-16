@@ -25,6 +25,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "आप सेट की अधिकतम संख्या तक पहुँच गए हैं। वज़न बढ़ाएँ या व्यायाम का कोई कठिन रूप आज़माएँ।",
   "No higher rung is available.": "इससे ऊँचा कोई पायदान उपलब्ध नहीं है।",
   "No lighter step is available.": "वज़न का कोई हल्का स्तर उपलब्ध नहीं है।",
+  "No lighter load above {0} is available for a deload.": "डीलोड के लिए {0} से ज़्यादा का कोई हल्का वज़न उपलब्ध नहीं है।",
   "No suitable weight is available.": "उपयुक्त वज़न उपलब्ध नहीं है।",
   "One available step gives {0}.": "एक उपलब्ध स्तर बदलने पर {0} मिलता है।",
   "Progress stalled. Reduce the effort for this session.": "प्रगति रुक गई है। इस सत्र में मेहनत कम करें।",

@@ -25,6 +25,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "Bạn đã đạt số hiệp tối đa. Hãy thêm tạ hoặc thử một biến thể khó hơn.",
   "No higher rung is available.": "Không còn bậc nào cao hơn.",
   "No lighter step is available.": "Không có nấc tạ nhẹ hơn.",
+  "No lighter load above {0} is available for a deload.": "Không có mức tạ nhẹ hơn mà vẫn trên {0} để giảm tải.",
   "No suitable weight is available.": "Không có mức tạ phù hợp.",
   "One available step gives {0}.": "Điều chỉnh một nấc hiện có cho kết quả {0}.",
   "Progress stalled. Reduce the effort for this session.": "Tiến độ đã chững lại. Hãy giảm cường độ trong buổi này.",

@@ -25,6 +25,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "최대 세트 수에 도달했어요. 중량을 추가하거나 더 어려운 변형 동작을 시도해 보세요.",
   "No higher rung is available.": "더 높은 단계가 없습니다.",
   "No lighter step is available.": "더 가벼운 중량 단계가 없습니다.",
+  "No lighter load above {0} is available for a deload.": "디로드에 사용할 수 있는 더 가벼운 중량 중 {0}을 초과하는 값이 없습니다.",
   "No suitable weight is available.": "적절한 무게가 없습니다.",
   "One available step gives {0}.": "사용 가능한 한 단계만큼 조정하면 {0}입니다.",
   "Progress stalled. Reduce the effort for this session.": "진전이 멈췄습니다. 이번 운동은 강도를 낮추세요.",

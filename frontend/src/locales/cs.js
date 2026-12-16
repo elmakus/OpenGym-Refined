@@ -25,6 +25,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "Je dosaženo maximálního počtu sérií. Přidej zátěž nebo zkus těžší variantu.",
   "No higher rung is available.": "Vyšší stupeň není k dispozici.",
   "No lighter step is available.": "Nižší stupeň zátěže není k dispozici.",
+  "No lighter load above {0} is available for a deload.": "Pro odlehčení není k dispozici lehčí zátěž nad {0}.",
   "No suitable weight is available.": "Vhodná váha není k dispozici.",
   "One available step gives {0}.": "Jeden dostupný krok dává {0}.",
   "Progress stalled. Reduce the effort for this session.": "Pokrok se zastavil. Na tomto tréninku sniž úsilí.",

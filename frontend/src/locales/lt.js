@@ -25,6 +25,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "Pasiekei didžiausią serijų skaičių. Pridėk svorio arba išbandyk sunkesnį pratimo variantą.",
   "No higher rung is available.": "Aukštesnės pakopos nėra.",
   "No lighter step is available.": "Lengvesnės svorio pakopos nėra.",
+  "No lighter load above {0} is available for a deload.": "Krūviui sumažinti nėra lengvesnio svorio, didesnio nei {0}.",
   "No suitable weight is available.": "Tinkamo svorio nėra.",
   "One available step gives {0}.": "Vienu galimu žingsniu gaunama {0}.",
   "Progress stalled. Reduce the effort for this session.": "Pažanga sustojo. Per šią treniruotę sumažink pastangas.",

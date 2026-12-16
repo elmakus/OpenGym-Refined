@@ -25,6 +25,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "Sarjojen enimmäismäärä on täynnä. Lisää painoa tai kokeile vaikeampaa muunnelmaa.",
   "No higher rung is available.": "Korkeampaa tasoa ei ole.",
   "No lighter step is available.": "Kevyempää painoporrasta ei ole saatavilla.",
+  "No lighter load above {0} is available for a deload.": "Kevennykseen ei ole saatavilla kevyempää painoa, joka ylittää arvon {0}.",
   "No suitable weight is available.": "Sopivaa painoa ei ole saatavilla.",
   "One available step gives {0}.": "Yksi käytettävissä oleva askel antaa tuloksen {0}.",
   "Progress stalled. Reduce the effort for this session.": "Kehitys pysähtyi. Kevennä tätä harjoitusta.",

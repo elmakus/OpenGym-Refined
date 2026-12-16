@@ -25,6 +25,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "הגעת למספר הסטים המרבי. אפשר להוסיף משקל או לנסות גרסה קשה יותר.",
   "No higher rung is available.": "אין שלב גבוה יותר.",
   "No lighter step is available.": "אין דרגת משקל קלה יותר.",
+  "No lighter load above {0} is available for a deload.": "אין משקל קל יותר מעל {0} להורדת העומס.",
   "No suitable weight is available.": "אין משקל מתאים זמין.",
   "One available step gives {0}.": "מדרגה זמינה אחת נותנת {0}.",
   "Progress stalled. Reduce the effort for this session.": "ההתקדמות נעצרה. כדאי להפחית את המאמץ באימון הזה.",

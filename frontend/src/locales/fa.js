@@ -25,6 +25,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "به حداکثر تعداد ست‌ها رسیده‌اید. وزنه اضافه کنید یا نوع سخت‌تری از حرکت را امتحان کنید.",
   "No higher rung is available.": "پلهٔ بالاتری در دسترس نیست.",
   "No lighter step is available.": "پلهٔ سبک‌تری در دسترس نیست.",
+  "No lighter load above {0} is available for a deload.": "برای کاهش بار، وزنهٔ سبک‌تری بالاتر از {0} در دسترس نیست.",
   "No suitable weight is available.": "وزنهٔ مناسبی موجود نیست.",
   "One available step gives {0}.": "یک گام موجود نتیجهٔ {0} می‌دهد.",
   "Progress stalled. Reduce the effort for this session.": "پیشرفت متوقف شده است. این جلسه با فشار کمتری تمرین کنید.",

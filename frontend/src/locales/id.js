@@ -25,6 +25,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "Jumlah set sudah maksimal. Tambahkan beban atau coba variasi yang lebih sulit.",
   "No higher rung is available.": "Tidak ada tingkat yang lebih tinggi.",
   "No lighter step is available.": "Tidak ada tingkat beban yang lebih ringan.",
+  "No lighter load above {0} is available for a deload.": "Tidak ada beban lebih ringan di atas {0} untuk deload.",
   "No suitable weight is available.": "Tidak ada beban yang sesuai.",
   "One available step gives {0}.": "Satu tingkat yang tersedia menghasilkan {0}.",
   "Progress stalled. Reduce the effort for this session.": "Kemajuan terhenti. Kurangi upaya untuk sesi ini.",

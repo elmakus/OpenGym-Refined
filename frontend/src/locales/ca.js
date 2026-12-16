@@ -25,6 +25,7 @@ export default {
   "You’ve reached the set limit. Add weight or try a harder variation.": "Has arribat al límit de sèries. Afegeix pes o prova una variant més difícil.",
   "No higher rung is available.": "No hi ha cap graó superior disponible.",
   "No lighter step is available.": "No hi ha cap pas més lleuger disponible.",
+  "No lighter load above {0} is available for a deload.": "No hi ha cap càrrega més lleugera per sobre de {0} per a la descàrrega.",
   "No suitable weight is available.": "No hi ha cap pes adequat disponible.",
   "One available step gives {0}.": "Un increment disponible dona {0}.",
   "Progress stalled. Reduce the effort for this session.": "El progrés s’ha estancat. Redueix l’esforç en aquesta sessió.",
