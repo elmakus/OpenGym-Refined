@@ -1,8 +1,8 @@
 // Nuzzo et al. mean repetitions to failure at 15–95% in five-point steps, then 100%.
 import type { Entry, State } from '../types/model.ts'
 import type { Observation, Resistance, Side } from '../types/training.ts'
-import { canonicalExId, EXIDX } from './exercises.ts'
-import { exerciseKey, massAt, meaningOf, indexedWork, observation, priorWork, unweighted, validLoad, workFact } from './work-evidence.ts'
+import { canonicalExId, EXIDX, mediaSourceOf } from './exercises.ts'
+import { exerciseKey, massAt, meaningOf, indexedWork, observation, priorWork, resistanceOf, unweighted, validLoad, workFact } from './work-evidence.ts'
 
 const general = [87.79, 72.75, 60.48, 50.50, 42.37, 35.75, 30.37, 25.99, 22.43, 19.53, 17.11, 14.80, 12.37, 9.75, 7.15, 4.94, 3.28, 1]
 const bench = [127.49, 100.02, 78.88, 62.62, 50.10, 40.45, 33.01, 27.25, 22.79, 19.34, 16.59, 14.08, 11.51, 8.82, 6.23, 4.11, 2.59, 1]
@@ -59,9 +59,8 @@ const cutoff = (S: State) => S.active?.exposureStart ?? S.active?.start ?? Date.
 type Prior = ReturnType<typeof priorWork>
 
 // Select before conversion. An estimate outside the curve can't reach back to a fourth workout.
-function recent(S: State, e: Entry, prior: Prior, ordinal: number, side?: Side) {
+function recent(S: State, kind: Resistance, prior: Prior, ordinal: number, side?: Side) {
   const after = cutoff(S) - 42 * 86400000
-  const kind = meaningOf(e)
   const out = []
   for (const { entry, mass, at, workout } of prior) {
     if (at < after || out.length === 3) break
@@ -73,11 +72,23 @@ function recent(S: State, e: Entry, prior: Prior, ordinal: number, side?: Side) 
   return out
 }
 
+// A catalogue copy has independent history. Its translated name cannot tell us
+// whether to subtract assistance or whether a dip moves the whole body.
+function forecastResistance(e: Entry) {
+  const ex = EXIDX[e.id]
+  const source = mediaSourceOf(ex)
+  if (!ex || !source || EXIDX[source.id] !== source || ex.eq !== source.eq || ex.bp !== source.bp ||
+      ex.tg !== source.tg || ex.mk !== source.mk || ex.assisted !== source.assisted ||
+      ex.fullBody != null || e.target?.assisted != null) return meaningOf(e)
+  const kind = resistanceOf({ ...e.target, id: source.id })
+  return kind === 'assisted' || source.eq === 'weighted' ? kind : meaningOf(e)
+}
+
 export function forecast(S: State, e: Entry, ordinal: number, w: number | null, side?: Side) {
   if (!validLoad(w)) return null
-  const kind = meaningOf(e)
+  const kind = forecastResistance(e)
   const prior = priorWork(S, e, cutoff(S))
-  const facts = recent(S, e, prior, ordinal, side)
+  const facts = recent(S, kind, prior, ordinal, side)
   if (unweighted(kind) && w === 0) {
     const reps = median(facts.filter(a => a.w === 0).map(a => a.r))
     return reps == null ? null : Math.round(reps)
@@ -106,7 +117,7 @@ export function initialLoad(S: State, e: Entry, prior: Prior, midpoint: number, 
   const id = exerciseKey(S, e.id)
   const p = fractionAt(id, midpoint + 2)
   if (!p) return null
-  const estimate = median(recent(S, e, prior, 0).flatMap(a => {
+  const estimate = median(recent(S, meaningOf(e), prior, 0).flatMap(a => {
     const old = fractionAt(id, a.r + 2)
     if (!old || !a.load || a.load <= 0) return []
     inputs?.push(observation(a.row!, 1, a.w, a.r, a.d))

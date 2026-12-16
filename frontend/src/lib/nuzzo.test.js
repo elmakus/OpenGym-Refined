@@ -2,6 +2,8 @@ import { expect, it } from 'vitest'
 import { capacityAt, fractionAt, forecast, initialLoad } from './nuzzo.ts'
 import { priorWork } from './work-evidence.ts'
 import { repStepValue } from './live-logging.ts'
+import { exerciseCopy } from './exercise-copy.ts'
+import { EXIDX, registerCustom } from './exercises.ts'
 
 const curves = [
   ['2330', [87.79, 72.75, 60.48, 50.50, 42.37, 35.75, 30.37, 25.99, 22.43, 19.53, 17.11, 14.80, 12.37, 9.75, 7.15, 4.94, 3.28, 1]],
@@ -71,6 +73,31 @@ it('uses only known comparable effective resistance and unweighted actual reps',
   expect(forecast(S, e, 0, null)).toBeNull()
   expect(forecast({ ...S, active: { ...active, mass: null } }, e, 0, 25)).toBeNull()
   expect(forecast(S, bw, 0, 0)).toBe(9)
+})
+
+it.each([
+  ['0017', 'Podciąganie ze wspomaganiem', 35, 11, 30, 7],
+  ['1755', 'Weighted tricep dips', 10, 9, 5, null],
+])('forecasts a personal copy of %s from its own history and the original loading convention', (id, name, before, reps, w, expected) => {
+  const copy = exerciseCopy({}, EXIDX[id], name)
+  const e = { id: copy.id, sets: [{ w, r: 10 }] }
+  const prior = id => ({ ...workout([row(reps, before)], { id }), mass: 80 })
+  const S = { active: { start, mass: 80 }, workouts: [prior(id)], hideSuggestedReps: true }
+  registerCustom([copy])
+  try {
+    expect(forecast(S, { id }, 0, w)).toBe(expected)
+    expect(forecast(S, e, 0, w)).toBeNull()
+    S.workouts = [prior(copy.id)]
+    expect(forecast(S, e, 0, w)).toBe(expected)
+    expect(repStepValue(S, e, 0, 1)).toEqual([expected ?? 10, 'revealed'])
+    if (id === '0017') {
+      expect(forecast({ ...S, active: { start, mass: null } }, e, 0, w)).toBeNull()
+      registerCustom([{ ...copy, eq: 'cable' }])
+      expect(forecast(S, e, 0, w)).toBe(16)
+    }
+  } finally {
+    registerCustom([])
+  }
 })
 
 it('inverts a fractional midpoint with one observation, with no extrapolation', () => {
