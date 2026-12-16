@@ -138,6 +138,56 @@ describe('completion feedback follows publication', () => {
 })
 
 describe('holds that start by themselves', () => {
+  it.each([[0, true, 15, false], [1, true, 15, false], [0, false, 15, false], [1, true, 22.5, false], [1, true, 15, true]])(
+    'keeps the round rest on a paired recheck after an Own edit (side %i, auto %s, %s kg, next round %s)', async (first, autoHolds, weight, next) => {
+      const pair = { sets: 2, sg: 'pair', sgGap: 5, sgRest: 60 }
+      const routine = { id: 'r', ex: [
+        { ...pair, id: '0189', reps: 20, side: true, prog: 'adp', weight: 17.5,
+          warmup: 'own', warmupRows: [50, 60, 75].map(wp => ({ wp, r: 5 })) },
+        { ...pair, id: '0463', mode: 'time', sec: 30, prog: 'time', inc: 5 },
+      ] }
+      const S = { ...clone(DEF), autoHolds, timedSetOvertime: false, routines: [routine], workoutView: 'cards',
+        stackWeights: { '0189': { weights: Array.from({ length: 39 }, (_, i) => 5 + i * 2.5) } } }
+      await renderCards(buildSessionEntries(S, routine), S)
+      act(() => useStore.getState().update(s => { s.active.routineId = routine.id; s.active.exposureStart = s.active.start }))
+      const work = side => container.querySelectorAll('.setrow.side')[(entriesNow()[0].sets.length - 2) * 2 + side]
+      const tick = side => act(() => work(side).querySelector('[role=checkbox]').click())
+      const log = () => { tick(first); tick(1 - first) }
+      expect(entriesNow()[0].sets.map(s => s.w)).toEqual([7.5, 10, 12.5, 17.5, 17.5])
+      enter(work(0).querySelector('.r input'), '8', true)
+      enter(work(1).querySelector('.r input'), '9', true)
+      log()
+      wait(8000)
+      if (!autoHolds) tapStart()
+      expect(useUI.getState().work?.owner).toMatchObject({ id: '0463', i: 0 })
+      wait(30000)
+      expect(doneOf(1)).toEqual([true, false])
+      const rest = useUI.getState().timer
+      expect(rest).toMatchObject({ total: 60, forIdx: 1 })
+      wait(4000)
+      tick(1 - first)
+      tick(first)
+      enter(work(0).querySelector('.w input'), String(weight), true)
+      expect.soft(entriesNow()[0].sets.filter(s => s.warmup)).toHaveLength(weight === 15 ? 2 : 3)
+      log()
+      expect.soft(useUI.getState().timer).toMatchObject({ endsAt: rest.endsAt, forIdx: 1 })
+      wait(100000)
+      expect.soft(doneOf(1)).toEqual([true, false])
+      if (next) {
+        tick(2)
+        tick(3)
+        wait(38000)
+        expect(doneOf(1)).toEqual([true, true])
+      }
+      act(() => root.render(null))
+      finishWorkoutNow()
+      const state = useStore.getState().S
+      const [row, hold] = state.workouts[0].entries
+      expect(row.sets.find(s => s.done)).toMatchObject({ w: weight, sides: { L: { r: 8 }, R: { r: 9 } } })
+      expect.soft(hold.sets.filter(s => s.done).map(s => s.sec)).toEqual(next ? [30, 30] : [30])
+      expect(buildSessionEntries(state, routine)[1].target.sec).toBe(next ? 35 : 30)
+    })
+
   it.each(['stale', 'early tick', 'second Undo', 'new Play'])('restores only a deliberate plank after Undo (%s)', async scenario => {
     const routine = { id: 'r', ex: [{ id: '0463', mode: 'time', sets: 2, sec: 30, restSec: 30 }] }
     const ready = useStore.getState().ready

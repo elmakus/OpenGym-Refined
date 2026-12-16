@@ -1448,7 +1448,9 @@ function ActiveWorkout() {
   // A removed set takes its tick with it (deleteActiveSet): the exercise's mark comes down to what
   // is ticked now, or ticking the next set would read as a re-check and start no rest. Only on the
   // way down; a set added or put back by Undo leaves the mark where it is.
-  const setCounts = A.entries.map(e => e.sets.length)
+  // An Own load edit can collapse open rungs without removing a single tick.
+  const setCounts = A.entries.map(e => !editable && e.target?.warmup === 'own'
+    ? e.sets.filter(s => !isWarmupRow(s)).length : e.sets.length)
   const lastCounts = useRef(setCounts)
   useEffect(() => {
     const was = lastCounts.current
