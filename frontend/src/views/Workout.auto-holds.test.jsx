@@ -148,6 +148,48 @@ describe('holds that start by themselves', () => {
     await act(async () => root.render(<MemoryRouter><Workout /></MemoryRouter>))
   }
 
+  it.each(['expiry', 'skip', 'play'])('drops a queued hold withdrawn again after rest restoration (%s)', async action => {
+    const routine = { id: 'r', ex: [{ id: '0463', mode: 'time', sets: 3, sec: 30, restSec: 60 }] }
+    const ready = useStore.getState().ready
+    await renderCards(buildSessionEntries(DEF, routine), { routines: [routine], timedSetOvertime: false })
+    const play = i => act(() => container.querySelectorAll('.setgo')[i].click())
+    const tick = i => act(() => container.querySelectorAll('.setrow [role=checkbox]')[i].click())
+    const ui = useUI.getState
+    play(0)
+    wait(30000)
+    play(1)
+    wait(30000)
+    expect(doneOf()).toEqual([true, true, false])
+    tick(1)
+    tick(0)
+    wait(60000)
+    tick(0)
+    const { endsAt } = ui().timer
+    try {
+      await reloadRest()
+      expect(ui().timer).toMatchObject({ endsAt, nextHold: { i: 1, holdUndo: 1 } })
+      tick(1)
+      wait(4000)
+      tick(1)
+      expect(entriesNow()[0].sets[1]).toMatchObject({ done: false, holdUndo: 2 })
+      expect(ui().timer).toMatchObject({ endsAt, left: 56 })
+      if (action === 'skip') act(() => ui().skipRest())
+      else wait(56000)
+      expect(ui()).toMatchObject({ work: null, countIn: null })
+      if (action === 'play') {
+        play(1)
+        expect(ui().work.owner.i).toBe(1)
+        act(() => ui().restartHold())
+        expect(ui().countIn.owner.i).toBe(1)
+      }
+      wait(34000)
+      expect(doneOf()).toEqual([true, action === 'play', false])
+      act(() => finishWorkoutNow())
+      const rows = useStore.getState().S.workouts[0].entries[0].sets
+      expect(rows.filter(s => s.done).map(s => s.sec)).toEqual(action === 'play' ? [30, 30] : [30])
+    } finally { act(() => useStore.setState({ ready })) }
+  })
+
   it.each([['0463', true, 0, 'stale'], ['0715', true, 1, 'stale'], ['0715', false, 0, 'stale'], ['0715', false, 0, 'renewed']])(
     'respects Undo of the rest destination (%s, auto %s, first %i, %s)', async (id, autoHolds, first, copy) => {
       const side = id === '0715', second = 1 - first

@@ -287,7 +287,9 @@ const restOwned = tm => {
 const ownHold = o => o.session ? o : { ...timerOwner(o.idx, o.i), ...o }
 const validHold = (o, mode = 'play') => {
   const store = useStore.getState()
-  if (!ownerSet(store, o)) return false
+  const row = ownerSet(store, o)
+  // A recheck can leave the original rest running through a second Undo.
+  if (!row || (mode !== 'play' && row.holdUndo !== o.holdUndo)) return false
   const e = store.S.active.entries[o.idx]
   return (mode === 'play' || autoHoldsFor(store.S, e.target)) && !completion(store.S, e, o.i, undefined, mode).error
 }
@@ -816,7 +818,7 @@ export const useUI = create((set, get) => ({
     if (s.countIn) { s.startCountIn(s.countIn.owner); return }
     const wk = s.work
     if (!wk?.owner) return
-    const owner = { ...wk.owner, plan: wk.total, label: wk.label }
+    const owner = { ...wk.owner, holdUndo: ownerSet(useStore.getState(), wk.owner)?.holdUndo, plan: wk.total, label: wk.label }
     s.stopWork()
     get().startCountIn(owner)
   },
