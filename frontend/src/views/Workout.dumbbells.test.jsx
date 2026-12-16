@@ -580,18 +580,20 @@ describe('live Cards', () => {
   it.each([
     [{ wp: 50 }, [10, 15, 25, 30], 30, 15],
     [{ wb: true }, [25, 35, 50], 50, 25],
-  ])('logs an Own rung %j on a fixed bar and refuses a manual off-list weight', async (rung, weights, work, expected) => {
+    [null, [10, 15, 25, 30], 30, 15],
+  ])('logs a fixed-bar warmup (Own rung %j) and refuses a manual off-list weight', async (rung, weights, work, expected) => {
     const id = 'fixed-curl', customEx = [{ id, n: 'Fixed curl', eq: 'barbell', custom: true }]
-    const r = { id: 'r', ex: [{ id, sets: 2, reps: 10, prog: 'adp', warmup: 'own', warmupRows: [{ ...rung, r: 8 }] }] }
+    const ramp = rung ? { warmup: 'own', warmupRows: [{ ...rung, r: 8 }] } : { warmupSets: 1 }
+    const r = { id: 'r', ex: [{ id, sets: 2, reps: 10, prog: 'adp', ...ramp }] }
     const S = { ...clone(DEF), customEx, routines: [r], workoutView: 'cards',
       loadKind: { [id]: { kind: 'none' } }, stackWeights: { [id]: { weights } } }
     registerCustom(customEx)
     try {
       await act(async () => mount(buildSessionEntries(S, r), S, r.id))
-      type(weight(0), String(work))
+      type(weight(rung ? 0 : 1), String(work))
       expect(sets().map(s => s.w)).toEqual([expected, work, work])
       tick(0)
-      expect(sets()[0]).toMatchObject({ done: true, w: expected, r: 8 })
+      expect(sets()[0]).toMatchObject({ done: true, w: expected, r: rung ? 8 : 10 })
       type(weight(0), '20')
       expect(useUI.getState().toastMsg).toContain('Enter an available weight')
       expect(sets()[0].w).toBe(expected)

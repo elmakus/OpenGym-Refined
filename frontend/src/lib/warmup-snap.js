@@ -20,26 +20,26 @@ export function snapDown(x, grid) {
   return tidy(Math.floor(x / step + EPS) * step)
 }
 
-/**
- * The weight of a generated rung: `pct` percent of the work weight (`wb` the bare bar, `pct` 0
- * the body alone on a weighted bodyweight lift), never under the bar (`floor`) and never above
- * the set it warms you up for.
- */
+// A fixed-bar rack can have a different lightest bar from the plate-loading default.
+export function snapRung(x, work, grid, floor) {
+  const bar = floor > 0 && Array.isArray(grid) && !grid.includes(floor) ? grid[0] ?? 0 : floor
+  return Math.min(work, Math.max(0, bar, snapDown(x, grid)))
+}
+
 export function assistanceRung(x, work, grid) {
   if (Array.isArray(grid)) return grid.find(w => w > 0 && w >= x - EPS) ?? grid.at(-1) ?? work
   const up = typeof grid === 'function' ? grid(x) : tidy(Math.max(1, Math.ceil(x / grid - EPS)) * grid)
   return Math.max(work, up)
 }
 
+// A bare bar uses the floor. Zero percent on a weighted bodyweight lift is the body alone.
 export function rungWeight(rung, work, grid, floor = 0, assisted = false) {
   if (assisted) return assistanceRung(work * (2 - (rung.wp || 0) / 100), work, grid)
   if (!(work > 0)) return 0
-  // A fixed-bar rack can have a different lightest bar from the plate-loading default.
-  if (floor > 0 && Array.isArray(grid) && !grid.includes(floor)) floor = grid[0] ?? 0
-  if (rung.wb) return Math.min(work, Math.max(0, floor))
+  if (rung.wb) return snapRung(0, work, grid, floor)
   const pct = Number(rung.wp)
   if (!(pct > 0)) return 0
-  return Math.min(work, Math.max(0, floor, snapDown(work * pct / 100, grid)))
+  return snapRung(work * pct / 100, work, grid, floor)
 }
 
 /** Whether a set row was made from a rung (a generated or a saved warm-up), not by halving. */

@@ -3,7 +3,7 @@
 // a row into a warm-up and back.
 import { isWarmupRow, isDropSet, isRestPauseSet, hasCompletedWork, makeSideSet, isSideSet, syncSideAggregate } from '../workout-model.ts'
 import { isAssisted } from '../exercises.ts'
-import { isRungRow, rungWeight, assistanceRung, snapDown } from '../warmup-snap.js'
+import { isRungRow, rungWeight, assistanceRung, snapRung } from '../warmup-snap.js'
 import { inclineFrom, levelFrom } from '../incline.js'
 import { isPerSide } from './modes.ts'
 import type { SetRow } from '../../types/model.ts'
@@ -18,7 +18,7 @@ function nextRung(from: number, to: number, step: WarmupStep, floor: number, ass
     return assistanceRung(to === 0 ? 0 : Math.max(to, (top + to) / 2), to, step)
   }
   if (!(to > 0)) return 0
-  return from >= to ? to : Math.min(to, Math.max(0, floor, snapDown((from + to) / 2, step)))
+  return from >= to ? to : snapRung((from + to) / 2, to, step, floor)
 }
 
 /**
