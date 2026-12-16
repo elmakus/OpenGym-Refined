@@ -1081,6 +1081,29 @@ describe('live Cards', () => {
     expect(sets()[0].r).toBe(9)
   })
 
+  it('lets a completed rep edit pass through blank without restoring the deleted digit', () => {
+    const routine = { id: 'press', ex: [{ id: '2330', sets: 2, weight: 60, repsMin: 8, reps: 10, prog: 'adp' }] }
+    const weights = Array.from({ length: 39 }, (_, i) => 5 + i * 2.5)
+    const S = { ...clone(DEF), routines: [routine], workoutView: 'cards', stackWeights: { '2330': { weights } } }
+    mount(buildSessionEntries(S, routine), S, routine.id)
+    type(reps(0), '1')
+    tick(0)
+    const timer = useUI.getState().timer
+    const input = reps(0)
+    enter(input, '')
+    expect(input.value).toBe('')
+    expect(sets()[0]).toMatchObject({ r: 1, done: true })
+    type(input, input.value + '8')
+    expect(sets()[0]).toMatchObject({ w: 60, r: 8, done: true })
+    expect(sets()[1]).toMatchObject({ w: 60, done: false })
+    for (const invalid of ['', '0']) {
+      type(input, invalid)
+      expect(input.value).toBe('8')
+      expect(sets()[0].r).toBe(8)
+    }
+    expect(useUI.getState().timer).toBe(timer)
+  })
+
   it('uses native increments when correcting history even with a different rack', () => {
     mount([entry(BENCH, [{ ...work(27), done: true }], { inc: 5 })], { workoutView: 'cards', dumbbells: { kg: { weights: [5, 30, 45] } } })
     act(() => useStore.getState().update(s => { s.active.editingWorkoutId = s.active.id }))

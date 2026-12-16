@@ -614,7 +614,7 @@ function ExerciseBlock({ entryIdx, showTechnique, whyOwner, menuDraft, compact, 
     return <div className={'stp ' + cls + (wc.steppers ? '' : ' plain')} role="group" aria-label={inSet(s, i, col.hd, side)}>
       {wc.steppers && <button disabled={disabled} aria-label={inSet(s, i, nameIn(col.hd, t('Decrease')), side)} onClick={() => bump(i, col, -1, side)}><Icon name="minus" /></button>}
       <span className="val"><NumberField decimal={col.dec} nullable={col.opt || weight} disabled={disabled}
-        strict={weight} commitOnBlur={weight}
+        strict={weight} commitOnBlur={weight || (col.f === 'r' && part.done && !pastLog(S.active))}
         value={hide ? '' : value ?? ''} aria-label={inSet(s, i, col.hd, side)}
         onChange={v => onField(i, col.f, col.store ? col.store(v) : v, side)} /></span>
       {wc.steppers && <button disabled={disabled} aria-label={inSet(s, i, nameIn(col.hd, t('Increase')), side)} onClick={() => bump(i, col, 1, side)}><Icon name="plus" /></button>}
