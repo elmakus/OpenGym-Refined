@@ -349,6 +349,23 @@ it.each([
   check(JSON.parse(stateJson(S)).active.entries[0], corrected)
 })
 
+it('explains a count warm-up capped at work after logging 25 kg and lowering work to 20', () => {
+  const { S, e } = open({ ...cfg, weight: 50, warmupSets: 2 })
+  log(S, e, 0, 5)
+  expect(changeSet(S, e, 2, 'w', 20)).toBe(true)
+  const reopened: Entry = JSON.parse(stateJson(S)).active.entries[0]
+  expect(reopened.sets[0]).toMatchObject({ done: true, w: 25, r: 5 })
+  expect(reopened.sets[1]).toMatchObject({ w: 20, loadReason: { from: 25, workLimit: true, w: 20, selected: 20 } })
+  for (const hidden of [true, false]) {
+    const text = loadExplanation(reopened, reopened.sets[1]!, hidden).join(' ')
+    expect(text).toMatch(/last warm-up used 25 kg.*work sets at 20 kg.*harder/)
+    expect(text).not.toMatch(/Halfway|%|reps|assistance/)
+  }
+  expect(changeSet(S, e, 2, 'w', 35)).toBe(true)
+  expect(e.sets[1]!.w).toBe(30)
+  expect(loadExplanation(e, e.sets[1]!, true).join(' ')).toMatch(/Halfway.*25 kg.*35 kg.*30 kg/)
+})
+
 it.each([45, 35])('limits an assisted count warm-up after logging %i kg and raising work to 50', from => {
   const { S, e } = open({ ...assisted, weight: 30, warmupSets: 2 })
   expect(e.sets[0]!.w).toBe(45)

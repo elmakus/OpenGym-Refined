@@ -123,7 +123,7 @@ export type LoadChoice = {
   /** Reps on a tied Epley alternative when the rep change broke the tie. */
   tieReps?: number
   inc?: number
-  /** A count-based assisted warm-up stopped at working assistance before snapping. */
+  /** A count-based warm-up stopped at the working load before snapping. */
   workLimit?: true
 }
 export type NativeRule = 'restart' | 'all' | 'double' | 'pending' | 'limit' | 'reps' | 'lastReps' | 'sets' |

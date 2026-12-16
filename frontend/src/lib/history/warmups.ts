@@ -20,7 +20,11 @@ function nextRung(from: number, to: number, step: WarmupStep, floor: number, ass
     return assistanceRung(to === 0 ? 0 : Math.max(to, midpoint), to, step, pick)
   }
   if (!(to > 0)) return 0
-  return from >= to ? to : snapRung((from + to) / 2, to, step, floor, pick)
+  if (from >= to) {
+    pick.workLimit = true
+    return to
+  }
+  return snapRung((from + to) / 2, to, step, floor, pick)
 }
 
 export function warmupReason(row: SetRow, work: number, selected: number | null, pick: LoadChoice, assisted: boolean, from = 0): LoadReason {
