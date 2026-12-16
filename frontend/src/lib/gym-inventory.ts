@@ -33,10 +33,11 @@ import { t } from './i18n-core.ts'
 import { loadChoices } from './plates.ts'
 import { refreshAdp } from './adp.ts'
 import { weightLocked } from './live-logging.ts'
-import { hasCompletedWork, isSideSet, isWarmupRow } from './workout-model.ts'
+import { isSideSet, isWarmupRow } from './workout-model.ts'
 import { helps, meaningOf } from './work-evidence.ts'
 import { exConverted } from './ex-unit.js'
-import { modeOf, barFloor, liveReramp } from './history.ts'
+import { modeOf, barFloor } from './history.ts'
+import { keepLiveWeight, rerampWarmups } from './history/warmups.ts'
 import { MARKED, marked, known, foreign, editedAt, bare, sameContent, under, seeded, adopted, gone, barsOf, gymBarsAt, gymBarsSaid } from './gym-marker.ts'
 import type { Bag, Gym, GymDoc, GymSlot, MarkedEntry } from '../types/sync.ts'
 import type { State } from '../types/model.ts'
@@ -400,8 +401,10 @@ export function reRoundOpenSets(S: GymDoc | null | undefined): number {
     const loads = loadChoices(state, cfg)
     const e = clone(entry)
     refreshAdp(state, e, loads)
+    const assisted = helps(meaningOf(e))
+    const keep = keepLiveWeight(assisted && !!loads.list)
     for (const [i, row] of e.sets.entries()) {
-      if (row.w == null || loads.valid(row.w) || row.edited || hasCompletedWork(row) || row.weightOrigin === 'manual') continue
+      if (row.w == null || loads.valid(row.w) || keep(row)) continue
       if (row.side && weightLocked(e, i)) continue
       row.w = loads.suggested(row.w)
       if (isSideSet(row)) row.sides.L.w = row.sides.R.w = row.w
@@ -410,7 +413,7 @@ export function reRoundOpenSets(S: GymDoc | null | undefined): number {
       // A logged or typed work load can outlive every legal, non-harder rung.
       const work = e.sets.find(r => !isWarmupRow(r))?.w
       const ramp = work != null && loads.conservative(work) == null ? null : loads.ramp
-      e.sets = liveReramp(e.sets, ramp, barFloor(state, e.id), helps(meaningOf(e)))
+      e.sets = rerampWarmups(e.sets, ramp, barFloor(state, e.id), assisted, keep)
     }
     moved += e.sets.filter((r, i) => r.w !== entry.sets[i]?.w).length
     return e

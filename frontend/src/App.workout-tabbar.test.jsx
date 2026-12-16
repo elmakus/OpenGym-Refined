@@ -134,13 +134,9 @@ it('waits for the current profile before presenting the restored question', asyn
   expect(dialog().textContent).toMatch(/approximate/i)
 })
 
-it.each([
-  ['Save', 15, 14, 26], ['Skip', 15, 14, 27.5], ['Save', 9, 9, 30], ['Skip', 9, 9, 30],
-])('%s after R%i/L%i refreshes the weaker paired result and retains the rest deadline', async (action, right, left, w) => {
-  const cfg = { id: '0017', sets: 2, side: true, reps: 24, repsMin: 16, prog: 'adp', restSec: 90,
-    warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] }
+async function assistedCards(cfg, weights) {
   useStore.getState().update(s => {
-    s.stackWeights = { '0017': { weights: [5, 26, 27.5, 30, 80] } }
+    s.stackWeights = { [cfg.id]: { weights } }
     s.workoutView = s.active.workoutView = 'cards'
     s.active.mass = null
     s.active.entries = buildSessionEntries(s, { id: 'r', ex: [cfg] })
@@ -149,6 +145,15 @@ it.each([
   const row = i => host.querySelectorAll('.setrow')[i]
   const tick = i => act(() => row(i).querySelector('[role=checkbox]').click())
   const sets = () => active().entries[0].sets
+  return { row, tick, sets }
+}
+
+it.each([
+  ['Save', 15, 14, 26], ['Skip', 15, 14, 27.5], ['Save', 9, 9, 30], ['Skip', 9, 9, 30],
+])('%s after R%i/L%i refreshes the weaker paired result and retains the rest deadline', async (action, right, left, w) => {
+  const cfg = { id: '0017', sets: 2, side: true, reps: 24, repsMin: 16, prog: 'adp', restSec: 90,
+    warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] }
+  const { row, tick, sets } = await assistedCards(cfg, [5, 26, 27.5, 30, 80])
   type(row(0).querySelector('.w input'), '30')
   expect(sets()[0].warmup).toBe(true)
   tick(0)
@@ -174,17 +179,34 @@ it.each([
   expect(useUI.getState().sheets).toHaveLength(0)
 })
 
+it.each([
+  [50, 40, 60, 50, 45], [70, 50, 75, 65, 65], [80, 60, 90, 75, 75],
+])('rechecks generated Own assistance after editing only reps and saving mass %i', async (mass, work, first, second, pin) => {
+  const cfg = { id: '0017', sets: 2, repsMin: 8, reps: 12, prog: 'adp',
+    warmup: 'own', warmupRows: [{ wp: 50, r: 8 }, { wp: 75, r: 5 }] }
+  const { row, tick, sets } = await assistedCards(cfg, Array.from({ length: 20 }, (_, i) => 5 * (i + 1)))
+  type(row(0).querySelector('.w input'), String(work))
+  expect(sets().slice(0, 2).map(r => [r.w, r.r])).toEqual([[first, 8], [second, 5]])
+  type(row(0).querySelector('.r input'), '9')
+  type(row(2).querySelector('.r input'), '8')
+  tick(2)
+  expect(active().massPrompt).toBe('pending')
+  type(dialog().querySelector('input'), String(mass))
+  click('Save')
+  expect(useStore.getState().S.bodyweight.map(r => r.w)).toEqual([mass])
+  expect(sets().slice(0, 2).map(r => [r.w, r.r])).toEqual([[pin, 9], [pin, 5]])
+  tick(0)
+  tick(1)
+  expect(sets().slice(0, 3)).toMatchObject([
+    { w: pin, r: 9, done: true }, { w: pin, r: 5, done: true }, { w: work, r: 8, done: true },
+  ])
+})
+
 it('keeps performed assistance at the newly supplied mass without awarding progression', async () => {
   const cfg = { id: '0017', sets: 2, reps: 12, repsMin: 8, prog: 'adp' }
-  useStore.getState().update(s => {
-    s.stackWeights = { '0017': { weights: [5, 30, 80] } }
-    s.workoutView = s.active.workoutView = 'cards'
-    s.active.mass = null
-    s.active.entries = buildSessionEntries(s, { id: 'r', ex: [cfg] })
-  })
-  await act(async () => root.render(<App />))
-  type(host.querySelector('.setrow .w input'), '80')
-  act(() => host.querySelector('.setrow [role=checkbox]').click())
+  const { row, tick } = await assistedCards(cfg, [5, 30, 80])
+  type(row(0).querySelector('.w input'), '80')
+  tick(0)
   type(dialog().querySelector('input'), '80')
   click('Save')
   const e = active().entries[0]

@@ -60,13 +60,21 @@ export function rerampWarmups(rows: SetRow[], step: WarmupStep | null = 2.5, flo
   return out
 }
 
+// A rep edit marks the whole warm-up as edited, but its automatic assistance pin
+// must still follow the work load and the stack allowed by a new mass answer.
+export const keepLiveWeight = (assistedStack: boolean) => (row: SetRow) => {
+  if (hasCompletedWork(row) || row.weightOrigin === 'manual') return true
+  const repsEdited = row.repOrigin || row.sides?.L?.repOrigin || row.sides?.R?.repOrigin
+  return row.edited === true && !(assistedStack && repsEdited)
+}
+
 /**
  * The open warm-ups re-aimed at the work weight after it changed mid-workout (#156): bump the first
  * work set from 100 to 110 and the rungs you have not done yet follow it. A warm-up already
  * logged, or one you set yourself, stays exactly as it is.
  */
 export const liveReramp = (rows: SetRow[], step: WarmupStep | null, floor: number = 0, assisted: boolean = false): SetRow[] =>
-  rerampWarmups(rows, step, floor, assisted, row => row.done || hasCompletedWork(row) || row.edited === true)
+  rerampWarmups(rows, step, floor, assisted, keepLiveWeight(assisted && Array.isArray(step)))
 
 /**
  * Insert a warm-up row at the end of the warm-up block, ramping toward the working weight.

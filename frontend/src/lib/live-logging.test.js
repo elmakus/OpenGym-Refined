@@ -128,6 +128,29 @@ it('does not prescribe harder or unavailable warm-ups after a change of stack or
   expect(recheck('2330', [40, 55])).toEqual([50, null, 30])
 })
 
+it('keeps manual and partly logged assistance while a rep edit leaves the shared pin automatic', () => {
+  const S = { ...state(), stackWeights: withStack({}, '0017', Array.from({ length: 20 }, (_, i) => 5 * (i + 1))) }
+  const cfg = { id: '0017', side: true, sets: 2, repsMin: 16, reps: 24, prog: 'adp',
+    warmup: 'own', warmupRows: [{ wp: 50, r: 8 }, { wp: 60, r: 6 }, { wp: 75, r: 5 }] }
+  const [e] = buildSessionEntries(S, { id: 'r', ex: [cfg] })
+  S.active.entries = [e]
+  changeSet(S, e, 0, 'w', 40, 'R')
+  changeSet(S, e, 0, 'r', 9, 'R')
+  expect(changeSet(S, e, 1, 'w', 55, 'L')).toBe(true)
+  expect(toggleLogged(S, e, 2, 'L')).toBe(true)
+  const protectedRows = structuredClone(e.sets.slice(1, 3))
+  // The working weight was cleared before another exercise asked for mass.
+  expect(changeSet(S, e, 3, 'w', null, 'R')).toBe(true)
+  S.active.mass = 50
+  reRoundOpenSets(S)
+  const current = S.active.entries[0]
+  expect(current.sets[0].w).toBe(45)
+  changeSet(S, current, 3, 'w', 20, 'L')
+  expect(current.sets[0].sides).toMatchObject({ L: { w: 30, r: 8 }, R: { w: 30, r: 9 } })
+  expect(current.sets.slice(1, 3)).toEqual(protectedRows)
+  expect(toggleLogged(S, current, 1, 'R')).toBe(false)
+})
+
 it('keeps a timed hold unweighted until a legal optional load is chosen', () => {
   const cfg = { id: '0289', mode: 'time', side: true, sec: 30, sets: 2, warmupSets: 1 }
   const s = { ...state(), dumbbells: { kg: { weights: [5, 10] } } }
