@@ -1,4 +1,7 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { setOverlayBack } from '../lib/back.js'
+import { loadExplanation } from '../lib/load-reason.ts'
 import { groupRoutines, folderOpen, setFolderOpen } from '../lib/routine-folders.js'
 import { isFavRoutine } from '../lib/routine-favs.js'
 import { sessionRoutineNotes } from '../lib/routine-note.ts'
@@ -33,6 +36,7 @@ import { api, beacon } from '../lib/api.js'
 import { pyramidRestFor, maxRecordAt, isPyramid, pyramidLabel } from '../lib/pyramid.js'
 import { failureSuffix } from '../lib/failure-selection.ts'
 import { insertionIndexAfterCurrentUnit, nextUnfinishedUnit, setProgressHighWater, supersetFlowStep, recordCompletion, SWITCH_SIDES_SEC, restOnRecheck, restSecFor, warmupRestSecFor, ownSetRest, ownExerciseRest, stepUnitIndex, advanceAfterTimedRest } from '../lib/supersetFlow.js'
+import { adaptiveRestSeconds } from '../lib/adaptive-rest.ts'
 import Media from '../components/Media.jsx'
 import WorkoutScrollAnchor from '../components/WorkoutScrollAnchor.jsx'
 import WorkoutChips from '../components/WorkoutChips.jsx'
@@ -77,7 +81,7 @@ import { bindWatchActions, watchTickRest, applyRestStep, restAtFor, setStamp } f
 import { bestSetFor } from '../lib/exercise-history.js'
 import { bindLiveActions } from '../lib/live-activity.js'
 import { bindWidgetActions } from '../lib/widget-logger.js'
-import { isWarmupRow, isFailureSet, toggleFailure, isDropSet, isRestPauseSet, isClusterSet, dropsOf, clustersOf, addDrop, addCluster, removeDropAt, removeClusterAt, setDropAt, setClusterAt, nextDropWeight, nextBurstReps, isSideSet, makeSideSet, setSideField, addSideDrop, removeSideDropAt, setSideDropAt, addSideCluster, removeSideClusterAt, setSideClusterAt, markWarmupEdited } from '../lib/workout-model.ts'
+import { isWarmupRow, isFailureSet, toggleFailure, isDropSet, isRestPauseSet, isClusterSet, dropsOf, clustersOf, addDrop, addCluster, removeDropAt, removeClusterAt, setDropAt, setClusterAt, nextDropWeight, nextBurstReps, isSideSet, makeSideSet, setSideField, addSideDrop, removeSideDropAt, setSideDropAt, addSideCluster, removeSideClusterAt, setSideClusterAt, markWarmupEdited, publicRow } from '../lib/workout-model.ts'
 import { canMoveActiveWorkoutUnit, moveActiveWorkoutUnit, canMoveActiveWorkoutEntry, moveActiveWorkoutEntry, moveActiveWorkoutUnitTo } from '../lib/active-workout-order.js'
 import { useListReorder } from '../lib/use-list-reorder.js'
 import { nextOpenSet, workoutKeyAction } from '../lib/workout-keys.js'
@@ -206,7 +210,77 @@ function Technique({ ex, inEx }) {
   </div>
 }
 
-function ExerciseBlock({ entryIdx, showTechnique, compact, listed, dense, editing, onToggle, onToggleSide, commitRow, onField, onAddSet, onRemoveSet, onAddWarmup, onAskCoach, onRemoveSetAt, onCopySetAt, onStartTimed, onPairPrev, onPairNext, onSetRowRef, onProgressionSettings, onRest, onNoProg, onSwap, onSwapBackup, onMoveUp, onMoveDown, canMoveUp, canMoveDown, onRemoveExercise, busy }) {
+// The set menu closes before this opens. A second sheet would defer an automatic count-in.
+function WeightMenu({ menu, owner, entry, row, hide, unit, heading, draft, ...button }) {
+  const [opened, show] = useState(null)
+  const id = useId()
+  const trigger = useRef(null)
+  const close = useRef(null)
+  const sheet = useUI(s => s.sheets.length > 0)
+  const open = !!opened && opened === owner && !sheet
+  if (opened && !open) show(null)
+
+  useLayoutEffect(() => {
+    const button = trigger.current
+    return () => {
+      if (draft.current?.button === button) draft.current = null
+    }
+  }, [owner])
+  const dismiss = () => {
+    const focus = draft.current?.field || trigger.current
+    draft.current = null
+    focus?.focus({ preventScroll: true })
+    show(null)
+    return true
+  }
+  useLayoutEffect(() => {
+    if (!open) {
+      // The menu closed without opening the explanation. Resume the native blur commit.
+      if (!sheet && draft.current?.button === trigger.current) {
+        const { field } = draft.current
+        draft.current = null
+        field.focus({ preventScroll: true })
+        field.blur()
+      }
+      return
+    }
+    close.current?.focus({ preventScroll: true })
+    const key = e => {
+      e.stopPropagation()
+      if (e.key === 'Escape') { e.preventDefault(); dismiss() }
+      if (e.key === 'Tab') e.preventDefault()
+    }
+    setOverlayBack(dismiss)
+    window.addEventListener('keydown', key, true)
+    return () => {
+      setOverlayBack(null)
+      window.removeEventListener('keydown', key, true)
+    }
+  }, [open, sheet])
+  const label = t('Why this weight?')
+  return <>
+    <button {...button} ref={trigger} onMouseDown={e => { if (document.activeElement?.matches('.setrow input')) e.preventDefault() }}
+      onClick={() => {
+        const field = document.activeElement
+        if (field?.matches('.setrow input')) draft.current = { field, button: trigger.current }
+        menu({ icon: 'info', label, onClick: () => {
+          if (trigger.current && owner === useStore.getState().ownerSession()) show(owner)
+        } })
+      }} />
+    {open && createPortal(<div className="load-backdrop" onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
+      <div className="mback" onClick={dismiss} />
+      <section className="center load-popup" role="dialog" aria-modal="true" aria-labelledby={id} aria-describedby={id + '-body'}>
+        <div className="fin-x"><button ref={close} type="button" className="iconbtn" aria-label={t('Close')} onClick={dismiss}><Icon name="xmark" /></button></div>
+        <h3 id={id}>{nameIn(heading, label)}</h3>
+        <div id={id + '-body'} aria-live="polite">
+          {loadExplanation(entry, row, hide, unit).map((text, i) => <p key={i}>{text}</p>)}
+        </div>
+      </section>
+    </div>, document.body)}
+  </>
+}
+
+function ExerciseBlock({ entryIdx, showTechnique, whyOwner, menuDraft, compact, listed, dense, editing, onToggle, onToggleSide, commitRow, onField, onAddSet, onRemoveSet, onAddWarmup, onAskCoach, onRemoveSetAt, onCopySetAt, onStartTimed, onPairPrev, onPairNext, onSetRowRef, onProgressionSettings, onRest, onNoProg, onSwap, onSwapBackup, onMoveUp, onMoveDown, canMoveUp, canMoveDown, onRemoveExercise, busy }) {
   // The block reads the state as its exercise sees it (lib/ex-unit.js): in the exercise's own
   // weight unit when it has one (#657), so its rows, steppers, plates, owned weights, "last time"
   // and records all speak that unit. Every change goes through inEntryUnit or the parent's
@@ -729,7 +803,17 @@ function ExerciseBlock({ entryIdx, showTechnique, compact, listed, dense, editin
       ].filter(Boolean) }],
     })
   }
-  const openSetMenu = (s, i) => {
+  const number = (s, i) => {
+    const title = setSay(s, i)
+    const props = { type: 'button', className: 'n', 'aria-label': inEx(trendSay(i, failSay(s, title))),
+      'aria-describedby': optsId, title: t('More'), children: <>{setNumOf(s, i)}{failMark(s)}{tagMark(s)}{trendMark(i)}</> }
+    const menu = action => openSetMenu(s, i, action)
+    if (!whyOwner || !showTechnique || timed || cardio || bandsHere || isDropSet(s) || isRestPauseSet(s) || S.active.massPrompt === 'pending')
+      return <button {...props} disabled={locked(i)} onClick={() => menu()} />
+    return <WeightMenu {...props} key={[S.active.id, S.active.cur, entryIdx, entry.id, entry.rid, entry.sg, entry.swapFrom, s.wp, s.wb].join('|')}
+      owner={whyOwner} menu={menu} heading={inEx(title)} draft={menuDraft} entry={entry} row={s} unit={S.unit} hide={S.hideSuggestedReps} />
+  }
+  const openSetMenu = (s, i, why) => {
     const warm = isWarmupRow(s)
     const sideTag = sideTagOf(s)
     const ownRestHere = ownSetRest(entry.sets[setSpanAt(entry.sets, i)[0]])
@@ -742,10 +826,10 @@ function ExerciseBlock({ entryIdx, showTechnique, compact, listed, dense, editin
     menuSheet({
       title: warm ? t('Warm-up') : sideTag ? t('Set {0} ({1})', setNumOf(s, i), sideTag) : t('Set {0}', setNumOf(s, i)),
       subtitle: visible && setLabel(entry.id, visible, entry.target, speedUnit),
-      // What you do to a set mid-workout comes first (failure, a drop or a burst on top, a copy);
-      // the phase and the set's own rest are rarer and fold under More (v1.4.4). Remove stays last.
-      sections: [
+      // Future sets allow inspection only. All editing actions keep their native locks.
+      sections: why && locked(i) ? [{ items: [why] }] : [
         { items: [
+          ...(why ? [why] : []),
           // Taken to failure: a toggle with its check, like the menu's other on/off rows. It counts
           // as RIR 0 wherever effort is read, unless a rating was logged on the set. A timed
           // per-side pair is one set, so both halves get it.
@@ -918,7 +1002,7 @@ function ExerciseBlock({ entryIdx, showTechnique, compact, listed, dense, editin
   const failSay = (s, label) => { const tag = setTagOf(s); const l = isFailureSet(s) ? label + ', ' + t('Taken to failure') : label; return tag ? l + ', ' + setTagName(tag.id) : l }
   const plainRow = (s, i) => (
     <div ref={el => onSetRowRef?.(i, el)} data-tour="set" style={locked(i) ? { opacity: 0.5 } : undefined} className={'setrow' + (s.done ? ' done' : '') + (col3 ? ' eff3' : '') + (timed ? ' timed' : '')}>
-      <button type="button" className="n" disabled={locked(i)} aria-label={inEx(trendSay(i, failSay(s, setSay(s, i))))} aria-describedby={optsId} title={t('More')} onClick={() => openSetMenu(s, i)}>{setNumOf(s, i)}{failMark(s)}{tagMark(s)}{trendMark(i)}</button>
+      {number(s, i)}
       {/* Both words sit in the pill's one grid cell (::before/::after, hidden), so Left and
           Right are as wide as the longer of the two in every language and the inputs
           after them line up (#322). */}
@@ -1025,7 +1109,8 @@ function ExerciseBlock({ entryIdx, showTechnique, compact, listed, dense, editin
     </Guidance>}
     {plan?.kind === 'ladder' && plan.next && EXIDX[plan.next] && <LadderNext next={plan.next} />}
     </>}
-    <div className="card" style={{ marginTop: 12, marginBottom: 0 }} onMouseDown={event => {
+    <div className="card" style={{ marginTop: 12, marginBottom: 0 }}
+      onBlurCapture={e => { if (menuDraft?.current?.field === e.target) e.stopPropagation() }} onMouseDown={event => {
       // A blur before mouseup can insert warmups and move the button away from the tap.
       if (document.activeElement?.matches('.setrow .w input') &&
           event.target.closest('[role=checkbox], .setrow .stp button')) event.preventDefault()
@@ -1064,7 +1149,7 @@ function ExerciseBlock({ entryIdx, showTechnique, compact, listed, dense, editin
             // ticked on its own (issue #60). Warm-ups split the same way as the work sets they
             // ramp toward, so a warm-up side set shows L/R too (#388).
             <div ref={el => onSetRowRef?.(i, el)} className={'setrow-side' + (s.done ? ' done' : '')}>
-              <button type="button" className="n" disabled={locked(i)} aria-label={inEx(trendSay(i, failSay(s, warm ? t('Warm-up {0}', phaseNum) : t('Set {0}', phaseNum))))} aria-describedby={optsId} title={t('More')} onClick={() => openSetMenu(s, i)}>{phaseNum}{failMark(s)}{tagMark(s)}{trendMark(i)}</button>
+              {number(s, i)}
               <div className="side-rows">
                 {sideRow(s, i, 'L', col1, col2, col3)}
                 {sideExtras(s, i, 'L')}
@@ -1315,6 +1400,7 @@ function ActiveWorkout() {
   const editing = !!A.editingWorkoutId
   const editable = pastLog(A)
   const owner = useStore(s => s.ownerSession())
+  const menuDraft = useRef(null)
   const paused = isPaused(A)
   // Paused here, by a reload of a paused workout or on another device (#976): the timers hold too.
   useEffect(() => { if (paused) useUI.getState().pauseAuto() }, [paused])
@@ -2141,7 +2227,7 @@ function ActiveWorkout() {
         // A freestyle exercise (no routine) follows only a rule picked on it: without one it is
         // rebuilt at the numbers the sheet was saved with, never at a linear step nobody picked (#910).
         const built = buildPlannedEntry(sessionHistory(s), full, activeRoutine, { noProg: (!activeRoutine && !full.prog) || builtOutOfProgression(activeEntry, activeRoutine) })
-        const fresh = built.sets
+        const fresh = built.sets.map(publicRow) // Backfill keeps no live recommendations.
         // A per-side set with one side ticked is logged work too, not a row to rebuild.
         const logged = x => x.done || x.sides?.L?.done || x.sides?.R?.done
         const doneWarm = activeEntry.sets.filter(x => logged(x) && isWarmupRow(x))
@@ -2395,7 +2481,7 @@ function ActiveWorkout() {
     }
     const progress = setProgressHighWater(fresh.entries[idx], progressHighWater.current[idx] || 0)
     progressHighWater.current[idx] = progress.highWater
-    const rest = () => startRest(seconds, idx, { forSet: i, rest: kind })
+    const rest = () => startRest(adaptiveRestSeconds(fresh, idx, i, flow), idx, { forSet: i, rest: kind })
     if (flow.rechecked || !progress.isNew) {
       if (restOnRecheck({ timerRunning, unitDone, lastUnit: workoutDone, roundDone: !step || step.roundDone })) rest()
       return true
@@ -2902,13 +2988,13 @@ function ActiveWorkout() {
             const entry = A.entries[idx]
             return <div key={idx} ref={el => bindExRef(entry, el)} className="ss-ex" data-exidx={idx}>
               {k > 0 && <div className="ss-amp">+</div>}
-              <ExerciseBlock entryIdx={idx} compact onSetRowRef={(setIdx, el) => bindSetRef(entry, setIdx, el)}
+              <ExerciseBlock entryIdx={idx} compact whyOwner={owner} menuDraft={menuDraft} onSetRowRef={(setIdx, el) => bindSetRef(entry, setIdx, el)}
                 {...blockProps(idx)} />
             </div>
           })}
         </div>
       ) : (
-        <ExerciseBlock entryIdx={cur} onPairPrev={onPairPrev} onPairNext={onPairNext} {...blockProps(cur)} />
+        <ExerciseBlock entryIdx={cur} whyOwner={owner} menuDraft={menuDraft} onPairPrev={onPairPrev} onPairNext={onPairNext} {...blockProps(cur)} />
       )}
       </SwipeCards>
     </>) : <div className="empty"><div className="ico"><Icon name="shuffle" /></div>{t('Freestyle workout. Add your first exercise and off you go.')}</div>}

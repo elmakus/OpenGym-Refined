@@ -1,0 +1,224 @@
+import type { Entry, SetRow, WeightUnit } from '../types/model.ts'
+import type { LoadBasis, LoadChoice, LoadReason, Observation, ProgPolicy } from '../types/training.ts'
+import { t, tn, tnf } from './i18n-core.ts'
+import { fmtDate, fmtPlate } from './format.ts'
+import { isoRun } from './bidi.js'
+import { POLICY_NAME } from './progression.ts'
+import { WEIGHT_ORIGIN_MANUAL } from './workout-model.ts'
+
+const join = (...values: (string | undefined | false)[]) => values.filter(Boolean).join(' · ')
+const reps = (n: number) => tnf('{0} rep', '{0} reps', n, isoRun(fmtPlate(n)))
+const date = (d?: string) => d && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d)) ? fmtDate(d, false, true) : t('Last workout')
+const signed = (n: number) => isoRun((n > 0 ? '+' : '') + fmtPlate(n) + '%')
+const usable = (a?: Observation) => !!a && Number.isFinite(a.w) && a.w >= 0 && Number.isInteger(a.r) && a.r > 0 &&
+  Number.isInteger(a.set) && a.set > 0 && (a.side == null || a.side === 'L' || a.side === 'R')
+const validChoice = (c: LoadChoice & { selected: number | null }) =>
+  (c.selected === null || Number.isFinite(c.selected)) && (c.target == null || Number.isFinite(c.target))
+
+function amount(n: number, basis: LoadBasis | undefined, unit: WeightUnit) {
+  const value = isoRun(fmtPlate(n) + ' ' + unit)
+  switch (basis) {
+    case 'assistance': return t('{0} of assistance', value)
+    case 'each': return t('{0} per dumbbell', value)
+    case 'side': return t('{0} per side', value)
+    case 'total': return t('{0} total', value)
+    case 'added': return t('{0} added', value)
+    case 'plates': return t('{0} of added plates in total', value)
+    case 'system': return t('{0} including the base', value)
+    default: return value
+  }
+}
+
+function adjustment(choice: LoadChoice['choice'], selected: string) {
+  switch (choice) {
+    case 'direction': return t('{0} is closest in the required direction.', selected)
+    case 'nearest': return t('{0} is the closest available.', selected)
+    case 'minimum': return t('{0} is the minimum available.', selected)
+    case 'maximum': return t('{0} is the maximum available.', selected)
+    case 'down': return t('{0} is the next available value below the target.', selected)
+    case 'up': return t('{0} is the next available value above the target.', selected)
+    case 'lighter': return t('{0} is the closest lighter option.', selected)
+    case 'epley': return t('{0} gives the closest strength estimate.', selected)
+    case 'grid': return t('The weight step gives {0}.', selected)
+    case 'step': return t('One available step gives {0}.', selected)
+    default: return t('Recommended {0}.', selected)
+  }
+}
+
+function nativeRule(r: Extract<LoadReason, { kind: 'native' }>, hide: boolean) {
+  switch (r.rule) {
+    case 'restart': return t('New plan, keeping the previous load.')
+    case 'pending': return t('Keep this load until every set meets its goal.')
+    case 'double': return hide ? t('Every set met its goal.') : t('The last set reached twice the target and earned a double step.')
+    case 'all': return t('Every set met its goal.')
+    case 'density': return t('Every set met its goal at the shortest rest.')
+    case 'shorter': return r.before != null && r.rest != null && t('Every set clean. Same weight with {0}s less rest: {1}s.', r.before - r.rest, r.rest)
+    case 'longer': return r.stalls != null && r.rest != null && t('Stuck for {0} sessions. Same weight with more rest: {1}s.', r.stalls, r.rest)
+    case 'lastReps': return hide || !r.reps ? t('Build reps at the same weight.') : t('Same weight, aim for {0} reps on the last set.', r.reps)
+    case 'reps':
+      if (hide || !r.reps) return t('Build reps at the same weight.')
+      if (r.policy === 'steady' && r.ok) return t('Every set hit {0}. Same weight, {1} reps this time.', r.goal, r.reps)
+      return r.policy === 'triple' ? t('Same weight, aim for {0} reps in every set.', r.reps) : t('Same weight, aim for {0} reps this time.', r.reps)
+    case 'sets': return t('Add a set at the same weight.')
+    case 'body': return r.ok ? t('No weight to enter. Just log the reps.') : t('Keep this load until every set meets its goal.')
+    case 'ladder':
+      if (!r.ok) return t('Keep this load until every set meets its goal.')
+      return !hide && r.reps && r.reps > r.goal ? t('Every set hit {0}. Same weight, {1} reps this time.', r.goal, r.reps)
+        : t('The ladder changes reps or exercises, keeping the load.')
+    case 'deload':
+    case 'epley': return join(r.choice === 'hold' ? t('No lighter step is available.') : t('Progress stalled. Reduce the effort for this session.'),
+      !!r.stalls && tn('{0} session', '{0} sessions', r.stalls))
+    case 'limit': return t('No heavier option is available.')
+    case 'undulating': return t('Based on your best recent strength estimate.')
+  }
+}
+
+/** Render only the accepted decision. Hide still applies after reveal, completion and Undo. */
+export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: boolean, unit: WeightUnit = 'kg'): string[] {
+  const r = row.loadReason
+  const hide = hideSuggestedReps && !entry.deload
+  const weight = (n: number) => amount(n, entry.loadBasis, unit)
+  const count = (n: number) => entry.target?.side ? t('{0} total', reps(n)) : reps(n)
+  const unavailable = t('The reason for this weight is unavailable.')
+  const manual = row.weightOrigin === WEIGHT_ORIGIN_MANUAL && Number.isFinite(row.w)
+  const lines: string[] = []
+  if (manual) lines.push(t('You entered {0} manually.', weight(row.w!)))
+  if (!r || !validChoice(r) || (r.kind === 'fallback' && !usable(r))) return manual ? lines : [unavailable]
+  if ((r.kind === 'native' || r.kind === 'ramp' || r.kind === 'lighter' || r.kind === 'last' || r.kind === 'weekly') &&
+      !Number.isFinite(r.w)) return manual ? lines : [unavailable]
+  const selected = r.selected == null ? '' : weight(r.selected)
+  if (manual) {
+    if (!selected || r.kind === 'optional') return lines
+    if (r.kind !== 'last' || r.left == null || r.right == null) lines.push(t('The original suggestion was {0}.', selected))
+  }
+  const evidence = (a: Observation, live = false) => join(live ? t('This workout') : date(a.d), t('Set {0}', a.set),
+    a.side && join(t('Weaker side'), a.side === 'L' ? t('Left') : t('Right')), weight(a.w) + ' × ' + reps(a.r))
+  const hidden = hide && (r.kind === 'adp' || r.kind === 'native' || r.kind === 'estimate')
+  const raw = hidden || r.target == null ? selected : weight(r.target)
+  const previous = r.kind === 'adp' ? r.source?.w : 'w' in r ? r.w :
+    r.kind === 'estimate' ? r.inputs?.length === 1 ? r.inputs[0]?.w : undefined : r.target
+  if (r.kind === 'last' && (r.left || r.right)) {
+    if (!r.left || !r.right || !validChoice(r.left) || !validChoice(r.right) ||
+        r.left.selected == null || r.right.selected == null) return [...lines, unavailable]
+    const side = (label: string, c: LoadChoice & { selected: number }) => join(label, weight(c.target ?? c.selected),
+      manual && t('The original suggestion was {0}.', weight(c.selected)),
+      c.target != null && c.target !== c.selected && adjustment(c.choice, weight(c.selected)))
+    return [...lines, join(date(r.d), r.set ? t('Set {0}', r.set) : t('Warm-up')), side(t('Left'), r.left), side(t('Right'), r.right)]
+  }
+  if (!selected) {
+    if (r.kind === 'missing' && r.cause === 'history') return [t('No earlier usable result. Enter the weight you used.')]
+    if (r.kind === 'missing' && r.cause === 'work') return [t('The working weight is missing.')]
+    if (r.kind === 'inherit') {
+      if (r.target != null && r.choice) return [t('No suitable weight is available.')]
+      const blank = r.target == null && !r.choice && Number.isSafeInteger(r.set) && r.set > 0
+      return [blank ? t('The weight for set {0} is blank.', r.set) : unavailable]
+    }
+    if (r.kind === 'fallback') {
+      if (r.massMissing) lines.push(t('Body weight unavailable'))
+      return [...lines, evidence(r), t('No available option is as easy or easier.')]
+    }
+    return [r.kind === 'missing' && r.cause !== 'equipment' ? unavailable : t('No suitable weight is available.')]
+  }
+
+  switch (r.kind) {
+    case 'plan': lines.push(t('Your plan specified {0}.', raw)); break
+    case 'session': lines.push(join(t('This workout'), t('Target {0}', raw))); break
+    case 'confirmed': lines.push(t('You previously confirmed {0}.', raw)); break
+    case 'optional':
+    case 'body': return [...lines, t('No extra weight was prescribed.')]
+    case 'bar': return [...lines, join(t('Bar only'), selected)]
+    case 'inherit':
+      if (!(r.set > 0)) return [...lines, unavailable]
+      lines.push(t('Copied the manual entry from set {0}.', r.set), raw)
+      break
+    case 'last': lines.push(join(date(r.d), r.set ? t('Set {0}', r.set) : t('Warm-up'), raw, r.r ? reps(r.r) : undefined)); break
+    case 'weekly': lines.push(join(date(r.d), weight(r.w)), t('Deload week keeps the previous load.')); break
+    case 'fallback':
+      if (r.massMissing) lines.push(t('Body weight unavailable'))
+      lines.push(evidence(r), t('Use the latest load or an easier option.'))
+      break
+    case 'lighter':
+      if (!Number.isFinite(r.pct)) return [...lines, unavailable]
+      lines.push(join(t('Lighter workout'), weight(r.w), signed(r.pct), t('Target {0}', raw)))
+      break
+    case 'ramp':
+      if (r.workLimit && r.inverse && r.from != null && Number.isFinite(r.from)) {
+        lines.push(t('The last warm-up used {0}. Match the work sets at {1} to avoid a harder warm-up.', weight(r.from), weight(r.w)))
+        break
+      }
+      if (r.pct != null && Number.isFinite(r.pct)) lines.push(r.inverse
+        ? t('For a {0}% warm-up, add {1}% more help to {2}.', r.pct, 100 - r.pct, weight(r.w))
+        : t('Warm up with {0}% of your working weight of {1}.', r.pct, weight(r.w)))
+      else if (r.from != null && Number.isFinite(r.from)) lines.push(r.target == null ? join(t('Work sets'), weight(r.w)) :
+        t('Halfway from {0} to the working weight of {1}.', weight(r.from), weight(r.w)))
+      else return [...lines, unavailable]
+      lines.push(t('Target {0}', raw))
+      break
+    case 'estimate':
+      if (!Array.isArray(r.inputs) || !r.inputs.length || r.inputs.length > 3 || !(r.midpoint > 0) ||
+          !r.inputs.every(usable)) return [...lines, unavailable]
+      lines.push(...r.inputs.map(a => evidence(a)), join(r.inputs.length > 1 && t('Median'), hidden ? join(t('Estimate'), selected) :
+        t('Estimated {0} for the middle of the range ({1}).', raw, reps(r.midpoint))))
+      break
+    case 'adp': {
+      const a = r.source
+      if (!usable(a) || !(r.min > 0 && r.max >= r.min)) return [...lines, unavailable]
+      const below = a.r < r.min, above = a.r > r.max
+      const earned = a.r === r.max && a.d != null
+      lines.push(evidence(a, a.d == null), join(below ? t('below range') : above ? t('above range') :
+        !hidden && earned ? t('Top of the range') : t('in range'), !hidden && t('Target {0}', r.min === r.max ? reps(r.min) : isoRun(r.min + '–' + r.max))))
+      if (r.massMissing) lines.push(t('Body weight unavailable'))
+      if (hidden) lines.push(t('Recommended {0}.', selected))
+      else if (r.change != null) lines.push(join(r.capped ? t('Change capped at {0}', signed(r.change * 100)) :
+        t('Resistance change {0}', signed(r.change * 100)), t('Target {0}', raw)))
+      else if (r.choice === 'step' || r.choice === 'minimum' || r.choice === 'maximum') lines.push(adjustment(r.choice, selected))
+      else lines.push(t('Keep the same load of {0}.', raw))
+      if (r.floorGoal && r.floorSets) {
+        const check = r.floorCheck
+        if (check && !hidden) lines.push(join(tn('{0} set', '{0} sets', check.sets) + ' × ' + reps(check.goal),
+          check.met ? t('Every set met its goal.') : t('Keep this load until every set meets its goal.')))
+        if (!r.harderVariation) lines.push(join(t('At minimum assistance, progress with reps or sets.'),
+          !hidden && tn('{0} set', '{0} sets', r.floorSets) + ' × ' + reps(r.floorGoal)))
+        else if (!hidden) lines.push(t('{0} sets of {1}. Time to add weight or try a harder variation.', r.floorSets, r.floorGoal))
+      }
+      break
+    }
+    case 'native': {
+      const policy = Object.hasOwn(POLICY_NAME, r.policy) && POLICY_NAME[r.policy as ProgPolicy]
+      const rule = nativeRule(r, hide)
+      if (!rule) return [...lines, unavailable]
+      lines.push(join(policy && t(policy), date(r.d), weight(r.w)))
+      if (!hidden && r.rule !== 'restart') {
+        if (r.missed) lines.push(join(t('Set {0}', r.missed.set), !!r.missed.r && count(r.missed.r)))
+        lines.push(join(r.goal > 0 && r.rule !== 'undulating' && t('Target {0}', join(r.base != null && weight(r.base), count(r.goal))),
+          !!r.low && join(t('Lowest rep count'), count(r.low)), !!r.last && join(t('Last set'), count(r.last))))
+        if (r.max != null) lines.push(join(r.rule === 'epley' ? t('Epley 1RM target') : t('Estimated 1RM'), weight(r.max), r.reps != null && count(r.reps)))
+      }
+      lines.push(rule)
+      if (!hidden && r.rule === 'sets' && r.sets) lines.push(join(tn('{0} set', '{0} sets', r.sets), r.policy === 'triple' && t('Last set'), r.reps != null && count(r.reps)))
+      if (r.rule === 'density' && r.rest != null) lines.push(join(t('Rest'), isoRun(r.rest + ' s')))
+      if (!hidden && r.factor && r.target != null) lines.push(join(signed((r.factor - 1) * 100), t('Target {0}', raw)))
+      else if (!hidden && (r.choice === 'minimum' || r.choice === 'maximum') && raw === selected) lines.push(adjustment(r.choice, selected))
+      else if (r.choice === 'step' && !hidden && r.rule !== 'double') lines.push(adjustment(r.choice, selected))
+      else lines.push(!hidden && raw !== selected ? t('Target {0}', raw) : t('Recommended {0}.', selected))
+      break
+    }
+    default: return [unavailable]
+  }
+  if (!hidden) {
+    if (r.inc && (raw !== selected || r.choice === 'step' || r.kind === 'native')) lines.push(join(t('Weight step'), amount(r.inc, undefined, unit)))
+    if (raw !== selected) lines.push(adjustment(r.choice, selected))
+    if (r.tie != null && (raw !== selected || r.choice === 'epley')) {
+      const other = weight(r.tie)
+      if (r.choice === 'epley' && r.tieReps != null) {
+        lines.push(t('{0} was equally close. The chosen option stays closer to the planned rep count.', other + ' × ' + count(r.tieReps)))
+      } else if (r.choice === 'epley' || (r.choice === 'lighter' && r.kind === 'native' && r.rule === 'deload')) {
+        lines.push(t('{0} was equally close. The heavier option won.', other))
+      } else if (r.choice === 'direction') lines.push(t('{0} was equally close. The smaller change won.', other))
+      else lines.push(t('{0} was equally close. The lower value won.', other))
+    }
+  }
+  if (entry.loadBasis === 'assistance' && previous != null && r.selected! < previous && r.kind !== 'ramp')
+    lines.push(t('{0} less assistance makes this set harder.', amount(previous - r.selected!, undefined, unit)))
+  return lines.filter(Boolean)
+}

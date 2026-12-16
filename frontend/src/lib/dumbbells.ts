@@ -35,7 +35,7 @@
 
 import { exerciseOf as exOf, isBodyweightEq, isAssisted } from './exercises.ts'
 import type { Entry, Millis, SetRow, State, WeightUnit, Workout } from '../types/model.ts'
-import type { ExerciseCfg } from '../types/training.ts'
+import type { ExerciseCfg, LoadChoice } from '../types/training.ts'
 import type { DbLoad, ExOrId } from '../types/library.ts'
 
 type DbState = Partial<State> | null | undefined
@@ -332,9 +332,10 @@ export function parseWeightList(text: unknown, decimalComma: boolean = false, ze
 
 const EPS = 1e-6
 /** The `n`-th owned weight above `w` (the nearest one for an off-list weight); null past the heaviest. */
-export function ownedUp(ws: number[] | null | undefined, w: unknown, n: number = 1): number | null {
+export function ownedUp(ws: number[] | null | undefined, w: unknown, n: number = 1, pick?: LoadChoice): number | null {
   const above = (ws || []).filter(x => x > (Number(w) || 0) + EPS)
   if (!above.length) return null
+  if (pick && n > above.length) pick.choice = 'maximum'
   return above[Math.min(n, above.length) - 1]!
 }
 /** The nearest owned weight below `w`; null under the lightest. */
@@ -343,9 +344,10 @@ export function ownedDown(ws: number[] | null | undefined, w: unknown): number |
   return below.length ? below[below.length - 1]! : null
 }
 /** The heaviest owned weight at or under `x`, else the lightest you have. */
-export function ownedFloor(ws: number[] | null | undefined, x: number): number {
+export function ownedFloor(ws: number[] | null | undefined, x: number, pick?: LoadChoice): number {
   const list = ws || []
   const under = list.filter(v => v <= x + EPS)
+  if (pick && under.at(-1) !== x) { pick.target = x; pick.choice = under.length ? 'down' : 'minimum' }
   return under.length ? under[under.length - 1]! : (list[0] ?? 0)
 }
 /** One tap of a stepper over owned weights: the neighbour in that direction, or where it is at either end. */
@@ -357,11 +359,19 @@ export function stepOwned(ws: number[] | null | undefined, v: unknown, dir: numb
  * A deload over owned weights: the owned weight nearest `w × factor` that is lighter than `w`,
  * the heavier of two equally near. With nothing lighter it holds `w`.
  */
-export function ownedDeload(ws: number[] | null | undefined, w: number, factor: number): number {
+export function ownedDeload(ws: number[] | null | undefined, w: number, factor: number, pick?: LoadChoice): number {
   const below = (ws || []).filter(x => x < w - EPS)
-  if (!below.length) return w
   const ideal = w * factor
-  return below.reduce((best, x) => (Math.abs(x - ideal) < Math.abs(best - ideal) - EPS || (Math.abs(x - ideal) <= Math.abs(best - ideal) + EPS && x > best) ? x : best), below[0]!)
+  if (pick) { pick.target = ideal; pick.choice = below.length ? 'lighter' : 'minimum' }
+  if (!below.length) return w
+  return below.reduce((best, x) => {
+    const a = Math.abs(x - ideal), b = Math.abs(best - ideal)
+    if (a < b - EPS || (a <= b + EPS && x > best)) {
+      if (pick) pick.tie = Math.abs(a - b) <= EPS ? best : undefined
+      return x
+    }
+    return best
+  }, below[0]!)
 }
 /**
  * The owned weights either side of an ideal load, for the Epley deload (progression.js
@@ -386,13 +396,22 @@ export function ownedAround(ideal: number, ws: number[] | null | undefined, max:
  */
 export function rowsOnOwned(rows: SetRow[] | null | undefined, owned: number[] | null | undefined): SetRow[] | null | undefined {
   if (!Array.isArray(owned) || !Array.isArray(rows)) return rows
-  const snap = (w: number | null | undefined) => (w == null || !owned.length ? null : ownedFloor(owned, w))
+  const snap = (w: number | null | undefined, pick?: LoadChoice) => (w == null || !owned.length ? null : ownedFloor(owned, w, pick))
   const warm = (s: SetRow) => s?.phase === 'warmup' || (s?.phase == null && s?.warmup === true)
   return rows.map(s => {
     if (!s || typeof s !== 'object' || s.done || s.sides?.L?.done || s.sides?.R?.done || warm(s)) return s
+    const left: LoadChoice = {}, right: LoadChoice = {}, pick: LoadChoice = {}
     const sides = s.sides && typeof s.sides === 'object' && s.sides.L && s.sides.R
-      ? { ...s.sides, L: { ...s.sides.L, w: snap(s.sides.L.w) }, R: { ...s.sides.R, w: snap(s.sides.R.w) } }
+      ? { ...s.sides, L: { ...s.sides.L, w: snap(s.sides.L.w, left) }, R: { ...s.sides.R, w: snap(s.sides.R.w, right) } }
       : null
-    return { ...s, w: snap(s.w), ...(sides ? { sides } : {}) }
+    const w = snap(s.w, pick)
+    const out = { ...s, w, ...(sides ? { sides } : {}) }
+    if (s.loadReason && s.w != null && s.w !== w) {
+      out.loadReason = { ...s.loadReason, ...pick, selected: w }
+    }
+    if (sides && out.loadReason?.kind === 'last' && out.loadReason.left && sides.L.w != null && sides.R.w != null) {
+      out.loadReason = { ...out.loadReason, left: { ...left, selected: sides.L.w }, right: { ...right, selected: sides.R.w } }
+    }
+    return out
   })
 }

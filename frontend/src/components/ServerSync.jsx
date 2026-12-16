@@ -4,6 +4,7 @@
 // (useStore.js, `sync` — see statusOf there); this file only words it and offers what to do.
 import { useEffect, useState } from 'react'
 import { conflictMessage } from '../lib/exercise-groups.ts'
+import { outboundState } from '../lib/state-json.js'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t, tn } from '../lib/i18n.js'
@@ -312,7 +313,7 @@ export function KeptChangesRows() {
   const save = async k => {
     const state = await useStore.getState().keptState(k.server, k.uid)
     if (!state) return
-    const json = JSON.stringify(state, null, 2)
+    const json = JSON.stringify(outboundState(state), null, 2)
     const name = 'opengym-kept-' + String(k.name || k.uid).replace(/[^\w-]+/g, '_') + '-' + new Date().toISOString().slice(0, 10) + '.json'
     if (MOBILE) { try { await shareExport(json, name); useUI.getState().toast(t('Backup exported')) } catch { /* share sheet dismissed */ } return }
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = name; a.click()

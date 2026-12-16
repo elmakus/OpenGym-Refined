@@ -47,6 +47,24 @@ describe('the rest timer across a reload', () => {
     expect(saved()).toBeNull()
   })
 
+  it('carries an adaptive 930 seconds through the push, storage, pause and restore', () => {
+    const { startRest, pauseRest, resumeRest, stopRest } = useUI.getState()
+    startRest(930, 0)
+    const { endsAt } = saved()
+    expect(JSON.parse(pushes().at(-1)[1].body).seconds).toBe(930)
+    expect(saved()).toMatchObject({ total: 930, endsAt, left: 930 })
+    vi.advanceTimersByTime(8000)
+    pauseRest()
+    const paused = saved()
+    expect(paused).toMatchObject({ paused: true, total: 930, left: 922 })
+    stopRest()
+    vi.advanceTimersByTime(15000)
+    localStorage.setItem(REST_KEY, JSON.stringify(paused))
+    expect(restoreRest()).toBe(true)
+    resumeRest()
+    expect(useUI.getState().timer).toMatchObject({ left: 922, total: 930, endsAt: endsAt + 15000 })
+  })
+
   // Battery round 2: the bar's tick used to rewrite the key every second of every rest.
   it('writes the rest when it changes, not on every second of the countdown', () => {
     const setItem = vi.spyOn(localStorage, 'setItem')

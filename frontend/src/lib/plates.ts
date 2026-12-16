@@ -13,9 +13,9 @@ import { exerciseOf as exOf, weightIncrement, defaultIncrement } from './exercis
 import { usesBar, barTypeWeight } from './bar.ts'
 import { isBw, modeOf } from './history/modes.ts'
 import { helps, massAt, resistanceOf, validLoad } from './work-evidence.ts'
-import { ownedWeightsFor, ownedFloor, ownedDown, ownedUp } from './dumbbells.ts'
+import { bellsIn, dbLoadFor, ownedWeightsFor, ownedFloor, ownedDown, ownedUp, STACK_EQ } from './dumbbells.ts'
 import type { Millis, State, WeightUnit } from '../types/model.ts'
-import type { DropGrid, ExerciseCfg } from '../types/training.ts'
+import type { DropGrid, ExerciseCfg, LoadBasis, LoadChoice } from '../types/training.ts'
 import type { ExOrId, LoadKind, PlateInventory, PlateStack, RowLoad } from '../types/library.ts'
 
 type PlateState = Partial<State> | null | undefined
@@ -366,6 +366,16 @@ function plateWeights(S: PlateState, cfg: ExerciseCfg): number[] | null {
   return [...sums].sort((a, b) => a - b).map(v => Math.round((base + v / Q) * 1000) / 1000)
 }
 
+/** The meaning of the input at Start, independent of how plates are split. */
+export function loadBasisFor(S: PlateState, cfg: ExerciseCfg): LoadBasis | undefined {
+  if (helps(resistanceOf(cfg))) return 'assistance'
+  const eq = exOf(cfg.id)?.eq
+  if (eq === 'dumbbell') return bellsIn(cfg) === 2 && dbLoadFor(S, cfg) === 'total' ? 'total' : 'each'
+  if (eq === 'weighted' || isBw(cfg)) return 'added'
+  if (loadKindFor(S, cfg) !== 'none') return baseWeightFor(S, cfg.id) > 0 ? 'system' : 'plates'
+  if (STACK_EQ.has(eq)) return cfg.side ? 'side' : 'total'
+}
+
 /** Amounts as entered. Direction here is numerical: less help means harder. */
 export function loadChoices(S: PlateState, cfg: ExerciseCfg, mass?: number | null) {
   const kind = resistanceOf(cfg), assisted = helps(kind)
@@ -380,15 +390,24 @@ export function loadChoices(S: PlateState, cfg: ExerciseCfg, mass?: number | nul
   const error = (w: unknown) => w == null ? 'missing' : !validLoad(w) ? 'load'
     : w >= limit ? 'assistance' : list && !list.includes(w) ? 'load' : undefined
   const valid = (w: unknown): w is number => !error(w)
-  const step = (w: number | null | undefined, dir: number) => {
+  const step = (w: number | null | undefined, dir: number, pick?: LoadChoice) => {
     if (!validLoad(w)) return list ? list[0] ?? null : dir > 0 && inc < limit ? inc : 0
     const next = list ? dir > 0 ? ownedUp(list, w) : ownedDown(list, w) : stepWeight(w, inc, dir)
+    if (pick) {
+      pick.choice = valid(next) && next !== w ? 'step' : dir > 0 ? 'maximum' : 'minimum'
+      if (!list) pick.inc = inc
+    }
     return valid(next) ? next : valid(w) ? w : null
   }
   // An estimate can round either way. An earned change must take at least one
   // available step in its direction. Ties prefer the smaller change.
-  const nearest = (ideal: number, from?: number, direction = 0): number | null => {
+  const nearest = (ideal: number, from?: number, direction = 0, pick?: LoadChoice): number | null => {
     if (!Number.isFinite(ideal)) return null
+    if (pick) {
+      pick.target = ideal
+      pick.choice = direction ? 'direction' : list ? 'nearest' : 'grid'
+      if (!list) pick.inc = inc
+    }
     const anchor = from ?? 0
     let candidates = list
     if (!candidates) {
@@ -410,12 +429,22 @@ export function loadChoices(S: PlateState, cfg: ExerciseCfg, mass?: number | nul
     for (const w of candidates) {
       if (direction && (w - anchor) * direction <= 0) continue
       const diff = Math.abs(w - ideal) - Math.abs((best ?? Infinity) - ideal)
-      if (best == null || diff < -1e-9 || (Math.abs(diff) < 1e-9 && Math.abs(w - anchor) < Math.abs(best - anchor))) best = w
+      const wins = best == null || diff < -1e-9 || (Math.abs(diff) < 1e-9 && Math.abs(w - anchor) < Math.abs(best - anchor))
+      if (pick && best != null && w !== best) {
+        if (Math.abs(diff) < 1e-9) pick.tie = wins ? best : w
+        else if (wins) delete pick.tie
+      }
+      if (wins) best = w
     }
+    if (pick && best == null && direction) pick.choice = direction > 0 ? 'maximum' : 'minimum'
     return best ?? (valid(from) ? from : direction > 0 ? candidates.at(-1) : candidates[0]) ?? null
   }
-  const conservative = (w: number) => valid(w) ? w : assisted ? ownedUp(list, w) : ownedDown(list, w)
-  const suggested = (w: number) => conservative(w) ?? nearest(w)
+  const conservative = (w: number, pick?: LoadChoice) => {
+    if (valid(w)) return w
+    if (pick) { pick.target = w; pick.choice = assisted ? 'up' : 'down' }
+    return assisted ? ownedUp(list, w) : ownedDown(list, w)
+  }
+  const suggested = (w: number, pick?: LoadChoice) => conservative(w, pick) ?? nearest(w, undefined, 0, pick)
   const ramp = list ? { weights: list, unit: unitOf(S) } : (limit === Infinity ? inc : (x: number) =>
     roundToStep(Math.min(Math.ceil(limit / inc) - 1, Math.max(1, Math.ceil(x / inc - 1e-9))) * inc, inc))
   const floor = assisted ? list ? list[0] : 0 : undefined

@@ -220,6 +220,18 @@ export function isSideSet(set: unknown): set is SideSetRow {
   return !!(s.sides && typeof s.sides === 'object' && s.sides.L && s.sides.R)
 }
 
+/** Local restoration keeps these facts. History, sync and exports don't. */
+export function publicRow(row: SetRow): SetRow {
+  if (!row) return row
+  if (isSideSet(row)) {
+    const L = publicRow(row.sides.L), R = publicRow(row.sides.R)
+    if (L !== row.sides.L || R !== row.sides.R) row = { ...row, sides: { L, R } }
+  }
+  if (row.loadReason === undefined && row.restRound === undefined && row.closesRound === undefined && row.prescribedReps === undefined) return row
+  const { loadReason, restRound, closesRound, prescribedReps, ...out } = row
+  return out
+}
+
 // A load explicitly changed by the user is protected from a later cascade. Missing provenance
 // means the row was inherited from the preceding load, including rows written before this field
 // existed. The marker is deliberately tiny and preserved on a side through aggregate resync.

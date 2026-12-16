@@ -21,6 +21,8 @@
 //
 // Kept: the newest KEEP backups, one per day (a second backup on a day replaces that day's).
 
+import { outboundState } from './state-json.js'
+
 export const CONFIG_KEY = 'gym_webdav_v1'
 export const SECRET_KEY = 'webdav.password'
 export const INDEX_NAME = 'opengym-backups.json'
@@ -212,7 +214,7 @@ const countOf = S => (Array.isArray(S?.workouts) ? S.workouts.length : 0)
  * A delete that fails is left for the next run; the backup itself counts. → { name, size, at }
  */
 export async function backupTo(client, S, { now = Date.now() } = {}) {
-  const text = JSON.stringify(S, null, 2)
+  const text = JSON.stringify(outboundState(S), null, 2)
   const name = backupName(new Date(now))
   await client.put(name, text)
   const { list, drop } = nextIndex(await client.index(), { name, at: now, size: text.length, workouts: countOf(S) })

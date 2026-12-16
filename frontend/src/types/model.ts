@@ -4,7 +4,7 @@
 // Older profiles miss newer fields, so almost everything is optional; readers fall back as the
 // JavaScript always did. The index signatures keep the parts not described yet usable as `unknown`.
 
-import type { Planned } from './training.ts'
+import type { LoadBasis, LoadReason, Planned } from './training.ts'
 
 /** A calendar day, 'YYYY-MM-DD', in the profile's own time zone. */
 export type ISODate = string
@@ -34,6 +34,11 @@ export interface SetRow {
   nextAt?: Millis
   rechecked?: boolean
   holdUndo?: number
+  /** Local to the active workout, on the first row of a logical set. */
+  restRound?: number
+  closesRound?: boolean
+  prescribedReps?: number
+  loadReason?: LoadReason
   floor?: number
   repSeed?: number | null
   repOrigin?: 'manual' | 'revealed' | 'copied'
@@ -79,6 +84,9 @@ export interface SetRow {
 
 /** One exercise in a workout, with its sets. `id` is the exercise's catalogue or custom id. */
 export interface Entry {
+  /** Only in the active session. ADP may return to its opening after Undo. */
+  openingReason?: LoadReason
+  loadBasis?: LoadBasis
   group?: PerformedGroup
   sessionOnly?: boolean
   id: string

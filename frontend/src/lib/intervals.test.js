@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { recordCompletion } from './supersetFlow.js'
+import { adaptiveRestSeconds } from './adaptive-rest.ts'
 import { makeSideSet, toggleSide } from './workout-model.ts'
 import { swapActiveExercise } from './active-exercise-swap.js'
 import { buildCompletedWorkout, savedIntervals, sessionEnd } from './finish-workout.ts'
@@ -21,6 +22,14 @@ const tick = (S, idx, i, at) => {
 }
 const finish = S => buildCompletedWorkout(S.active, { end: 900000 })
 const intervals = w => Array.from(savedIntervals(w).values()).map(x => [x.to.id, x.seconds, x.diff])
+
+it('compares elapsed time to the prescription even when the countdown adapted', () => {
+  const S = state(entry('2330', [row(), row()], { repsMin: 10, reps: 15 }))
+  const flow = tick(S, 0, 0, 10000)
+  expect(adaptiveRestSeconds(S.active, 0, 0, flow)).toBe(150)
+  tick(S, 0, 1, 165000)
+  expect(intervals(finish(S))).toEqual([['2330', 155, 35]])
+})
 
 it('freezes the original rest and successor across interleaving, save, restore and factual correction', () => {
   const S = state(entry('a', [row(), row()]), entry('b', [row()]))

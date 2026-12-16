@@ -1,6 +1,7 @@
 // Types for lib/history.ts and its modules (lib/history/*): the shapes they build beyond the
 // profile document in model.ts and the training types in training.ts.
 import type { ISODate, Routine, SetMode, SetRow, State, WeightUnit, Workout } from './model.ts'
+import type { LoadChoice, LoadReason } from './training.ts'
 
 /** The last counting session of an exercise (lib/history/lookups.ts lastEntryFor). */
 export interface LastEntry {
@@ -37,8 +38,9 @@ export interface SessionSection {
 export interface BuildOptions {
   /** When present, bypass every history seed. Null is an empty load draft. */
   openingLoad?: number | null
+  openingReason?: LoadReason
   /** Resolve a native seed before building the warm-ups that depend on it. */
-  suggested?: (w: number) => number | null
+  suggested?: (w: number, pick?: LoadChoice) => number | null
   /** The exercise's loading step for warm-up rungs: a number, the dumbbells owned, or a plate grid. */
   step?: WarmupStep
   /** The routine the rows are for: its own last session comes first (#216). */

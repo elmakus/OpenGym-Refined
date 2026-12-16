@@ -13,6 +13,7 @@ import { useUI, WORK_KEY, REST_KEY } from '../store/useUI.js'
 import { buildCompletedWorkout, savedIntervals } from '../lib/finish-workout.ts'
 import { EXIDX } from '../lib/exercises.ts'
 import { buildSessionEntries } from '../lib/session-start.js'
+import { overlayTakesBack } from '../lib/back.js'
 import { finishWorkoutNow } from '../sheets.jsx'
 import { beep, vibrate } from '../lib/sound.js'
 
@@ -241,6 +242,7 @@ describe('holds that start by themselves', () => {
     const recorded = i => work ? [sets()[i]] : sets().slice(i - 1, i + 1)
     const before = clone(recorded(from))
     expect(before.at(-1).sides).toMatchObject({ L: { done: true }, R: { done: false } })
+    if (!work) expect(before.map(r => r.loadReason.pct)).toEqual([75, 90])
     const stale = localStorage.getItem(REST_KEY)
     const { endsAt } = JSON.parse(stale)
     expect(useUI.getState().timer).toMatchObject({ kind: 'switch', total: 15, endsAt, forSet: from })
@@ -256,6 +258,7 @@ describe('holds that start by themselves', () => {
     try {
       enter(container.querySelectorAll('.setrow.side .w input')[6], '17.5', true)
       expect(rungs()).toEqual([50, 60, 75, 90])
+      expect(sets()[1].loadReason).toMatchObject({ kind: 'ramp', w: 17.5, pct: 60, selected: 10 })
       expect(recorded(to)).toEqual(before)
       expect(useUI.getState().timer).toMatchObject({ endsAt, forSet: to })
       if (copy === 'retry' || copy === 'refused') expect(localStorage.getItem(REST_KEY)).toBe(stale)
@@ -284,7 +287,7 @@ describe('holds that start by themselves', () => {
   it.each(copies)('restores a switch to its Own rung after an insertion (%s rest)', copy => checkSwitchAfterInsertion(copy, false))
   it.each(copies)('restores a switch to its work pair after an Own insertion (%s rest)', copy => checkSwitchAfterInsertion(copy, true))
 
-  async function checkRoundRest(first, autoHolds, weight, next, { reload, sideRestSec } = {}) {
+  async function checkRoundRest(first, autoHolds, weight, next, { reload, sideRestSec, left = 8 } = {}) {
     const pair = { sets: 2, sg: 'pair', sgGap: 5, sgRest: 60 }
     const routine = { id: 'r', ex: [
       { ...pair, id: '0189', reps: 20, side: true, sideRestSec, prog: 'adp', weight: 17.5,
@@ -298,18 +301,21 @@ describe('holds that start by themselves', () => {
     const work = side => container.querySelectorAll('.setrow.side')[(entriesNow()[0].sets.length - 2) * 2 + side]
     const tick = side => act(() => work(side).querySelector('[role=checkbox]').click())
     expect(entriesNow()[0].sets.map(s => s.w)).toEqual([7.5, 10, 12.5, 17.5, 17.5])
-    enter(work(0).querySelector('.r input'), '8', true)
+    const original = clone(entriesNow()[0].sets.at(-2).loadReason)
+    expect(original).toEqual({ kind: 'plan', selected: 17.5 })
+    enter(work(0).querySelector('.r input'), String(left), true)
     enter(work(1).querySelector('.r input'), '9', true)
     tick(first)
     if (sideRestSec) expect(useUI.getState().timer).toMatchObject({ kind: 'switch', total: sideRestSec, forIdx: 0 })
     tick(1 - first)
+    expect(useUI.getState().timer).toMatchObject({ total: 5, forIdx: 0 })
     wait(8000)
     if (!autoHolds) tapStart()
     expect(useUI.getState().work?.owner).toMatchObject({ id: '0463', i: 0 })
     wait(30000)
     expect(doneOf(1)).toEqual([true, false])
     const rest = useUI.getState().timer
-    expect(rest).toMatchObject({ total: 60, forIdx: 1 })
+    expect(rest).toMatchObject({ total: left < 9 ? 90 : 60, forIdx: 1 })
     wait(4000)
     tick(1 - first)
     tick(first)
@@ -324,6 +330,7 @@ describe('holds that start by themselves', () => {
     expect.soft(useUI.getState().timer).toMatchObject({ endsAt: rest.endsAt, forIdx: 1 })
     tick(1 - first)
     expect.soft(useUI.getState().timer).toMatchObject({ endsAt: rest.endsAt, forIdx: 1 })
+    expect(entriesNow()[0].sets.at(-2)).toMatchObject({ loadReason: original, weightOrigin: 'manual', w: weight, restRound: 1 })
     wait(100000)
     expect.soft(doneOf(1)).toEqual([true, false])
     if (next) {
@@ -337,10 +344,14 @@ describe('holds that start by themselves', () => {
     finishWorkoutNow()
     const state = useStore.getState().S
     const [row, hold] = state.workouts[0].entries
-    expect(row.sets.find(s => s.done)).toMatchObject({ w: weight, sides: { L: { r: 8 }, R: { r: 9 } } })
+    expect(JSON.stringify(state.workouts)).not.toMatch(/loadReason|openingReason|loadBasis|restRound|closesRound/)
+    expect(row.sets.find(s => s.done)).toMatchObject({ w: weight, sides: { L: { r: left }, R: { r: 9 } } })
     expect.soft(hold.sets.filter(s => s.done).map(s => s.sec)).toEqual(next ? [30, 30] : [30])
     expect(buildSessionEntries(state, routine)[1].target.sec).toBe(next ? 35 : 30)
   }
+
+  it('keeps the standard round rest when both sides meet the prescribed minimum', () =>
+    checkRoundRest(0, true, 15, false, { left: 9 }))
 
   it.each([[0, true, 15, false], [1, true, 15, false], [0, false, 15, false], [1, true, 22.5, false], [1, true, 15, true]])(
     'keeps the round rest on a paired recheck after an Own edit (side %i, auto %s, %s kg, next round %s)', checkRoundRest)
@@ -358,6 +369,50 @@ describe('holds that start by themselves', () => {
       try { await checkRoundRest(first, true, 15, next, { reload, sideRestSec: 10 }) }
       finally { act(() => useStore.setState({ ready })) }
     })
+
+  it('lets a count-in and a timed superset partner run through a read-only explanation and reopen', async () => {
+    vi.stubGlobal('Capacitor', { getPlatform: () => 'android' })
+    try {
+      const pair = { sets: 2, sg: 'pair', sgGap: 5, sgRest: 60 }
+      const routine = { id: 'r', ex: [
+        { ...pair, id: '2330', reps: 12, repsMin: 8, weight: 50, prog: 'adp' },
+        { ...pair, id: '0463', mode: 'time', sec: 30, prog: 'time', weight: 12.25 },
+      ] }
+      await renderCards(buildSessionEntries(DEF, routine), { routines: [routine], timedSetOvertime: false })
+      const popup = () => document.querySelector('.load-popup')
+      const inspect = () => {
+        const before = useStore.getState().S
+        const { work, countIn, timer } = useUI.getState()
+        act(() => container.querySelector('.setrow .n').click())
+        const menu = useUI.getState().sheets.at(-1)
+        const item = menu.render(() => {}).props.sections[0].items[0]
+        expect(item.label).toBe('Why this weight?')
+        act(() => { useUI.getState().closeSheet(menu.id); item.onClick() })
+        expect(popup().textContent).toContain('50 kg')
+        expect(useStore.getState().S).toBe(before)
+        expect(useUI.getState()).toMatchObject({ work, countIn, timer, sheets: [] })
+      }
+      act(() => container.querySelector('.setrow [role=checkbox]').click())
+      wait(5000)
+      expect(useUI.getState().countIn.owner).toMatchObject({ idx: 1, i: 0 })
+      inspect()
+      wait(3000)
+      const hold = useUI.getState().work
+      expect(hold).toMatchObject({ total: 30, owner: { id: '0463', i: 0 } })
+      act(() => { expect(overlayTakesBack()).toBe(true) })
+      inspect()
+      wait(4000)
+      expect(useUI.getState().work.endsAt).toBe(hold.endsAt)
+      returnToWorkout()
+      expect(popup()).toBeNull()
+      inspect()
+      act(() => { expect(overlayTakesBack()).toBe(true) })
+      wait(26000)
+      expect(doneOf(1)).toEqual([true, false])
+      expect(entriesNow()[1].sets[0]).toMatchObject({ w: 12.25, sec: 30 })
+      expect(useUI.getState().timer.total).toBe(60)
+    } finally { vi.unstubAllGlobals() }
+  })
 
   it.each(['stale', 'early tick', 'second Undo', 'new Play'])('restores only a deliberate plank after Undo (%s)', async scenario => {
     const routine = { id: 'r', ex: [{ id: '0463', mode: 'time', sets: 2, sec: 30, restSec: 30 }] }

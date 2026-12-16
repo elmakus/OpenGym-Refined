@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildPlannedEntry, buildSessionEntries } from './session-start.js'
-import { isWarmupRow, syncSideAggregate } from './workout-model.ts'
+import { isWarmupRow, publicRow, syncSideAggregate } from './workout-model.ts'
 
 const BENCH = '0025'
 const routineWith = cfg => ({ id: 'A', name: 'A', ex: [cfg] })
@@ -63,7 +63,9 @@ describe('planned warm-ups carried from last session', () => {
     const source = loggedWarmup(30, 8, { rir: 2, rpe: 8, effort: 7, at: 123, drops: [{ w: 20, r: 4 }], clusters: [{ r: 4 }] })
     const entry = entryFor(state(routine, [source, loggedWork(), loggedWork(), loggedWork()]))
 
-    expect(warmups(entry)).toEqual([{ w: 30, r: 8, done: false, phase: 'warmup', warmup: true, edited: true }])
+    const carried = { w: 30, r: 8, done: false, phase: 'warmup', warmup: true, edited: true }
+    expect(warmups(entry)).toEqual([{ ...carried, loadReason: { kind: 'last', d: '2026-09-01', w: 30, selected: 30 } }])
+    expect(warmups(entry).map(publicRow)).toEqual([carried])
   })
 
   it('case 5: carries a warm-up even when it was not ticked last time', () => {
@@ -99,6 +101,7 @@ describe('planned warm-ups carried from last session', () => {
     expect(row).toBeDefined()
     expect(row.sides).toEqual({ L: { w: 10, r: 6, done: false }, R: { w: 12, r: 6, done: false } })
     expect(row).toMatchObject({ w: 12, r: 12, done: false, phase: 'warmup', warmup: true })
+    expect(row.loadReason).toEqual({ kind: 'last', d: '2026-09-01', w: 12, selected: 12, left: { selected: 10 }, right: { selected: 12 } })
   })
 
   it('case 9: carries the duration of a timed warm-up', () => {
@@ -114,7 +117,9 @@ describe('planned warm-ups carried from last session', () => {
     const routine = routineWith(cfg({ prog: 'off', warmupSets: 2 }))
     const st = state(routine, [loggedWarmup(90, 12), loggedWork(100, 12), loggedWork(100, 12), loggedWork(100, 12)])
     const entry = entryFor(st)
-    expect(warmups(entry)).toEqual([{ w: 90, r: 12, done: false, phase: 'warmup', warmup: true, edited: true }])
+    const carried = { w: 90, r: 12, done: false, phase: 'warmup', warmup: true, edited: true }
+    expect(warmups(entry)).toEqual([{ ...carried, loadReason: { kind: 'last', d: '2026-09-01', w: 90, selected: 90 } }])
+    expect(warmups(entry).map(publicRow)).toEqual([carried])
     expect(work(entry).map(row => [row.w, row.r])).toEqual([[100, 12], [100, 12], [100, 12]])
   })
 

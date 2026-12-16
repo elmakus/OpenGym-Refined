@@ -62,7 +62,7 @@ export function swapActiveExercise(active, index, replacement, {
   if (!hasLoggedSet(current)) {
     if (replacement.sessionOnly) keepSetRest(current.sets, replacement.sets)
     const metadata = Object.fromEntries(Object.entries(current).filter(([key]) => (
-      !['id', 'target', 'plan', 'planned', 'deload', 'carried', 'sets', 'sg'].includes(key)
+      !['id', 'target', 'plan', 'planned', 'deload', 'carried', 'sets', 'sg', 'openingReason', 'loadBasis'].includes(key)
     )))
     active.entries[index] = {
       ...metadata, ...replacement, ...(current.sg ? { sg: current.sg } : {}),

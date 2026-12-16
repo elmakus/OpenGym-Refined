@@ -30,7 +30,7 @@ export const ADAPT_TYPES = ['swap', 'sets', 'reps', 'weight', 'add', 'skip', 'mo
 const openWorkIdx = entry => (entry?.sets || []).map((s, i) => (!isWarmupRow(s) && !hasCompletedWork(s) ? i : -1)).filter(i => i >= 0)
 const hasLogged = entry => (entry?.sets || []).some(s => hasCompletedWork(s))
 const strip = row => {
-  const { done, rir, rpe, effort, at, drops, clusters, video, weightOrigin, ...rest } = row || {}
+  const { done, rir, rpe, effort, at, drops, clusters, video, weightOrigin, loadReason, prescribedReps, restRound, closesRound, ...rest } = row || {}
   return { ...rest, done: false }
 }
 
@@ -184,6 +184,10 @@ const HANDLERS = {
         e.sets[i] = isSideSet(row)
           ? syncSideAggregate({ ...row, sides: { L: { ...row.sides.L, w: move(row.sides.L.w) }, R: { ...row.sides.R, w: move(row.sides.R.w) } } })
           : { ...row, w: move(row.w) }
+        if (row.loadReason && row.w > 0) {
+          const target = row.w * factor, selected = e.sets[i].w
+          e.sets[i].loadReason = { kind: 'lighter', w: row.w, pct: c.pct, target, selected, choice: selected > target ? 'minimum' : 'down' }
+        }
       }
       // The open warm-ups follow the new work weight.
       if (modeOf(cfg) === 'reps') e.sets = liveReramp(e.sets, loadChoices(V, cfg).ramp, floor, isAssisted(cfg))

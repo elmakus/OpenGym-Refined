@@ -14,7 +14,7 @@ import { isoOf, todayISO } from './format.ts'
 import { effectiveRoutineIds } from './history.ts'
 import { NUDGE_COPY, lineIndex, nudgeFor, nudgeMinute, toneOf } from './nudge.js'
 import { excusedOn } from './day-notes.js'
-import { stateJson } from './state-json.js'
+import { outboundState, stateJson } from './state-json.js'
 import { buildCheckinNotifications, checkinNames, reminderOf, CHECKIN_WINDOW_DAYS, CHECKIN_ID_BASE } from './checkin-reminder.js'
 
 export const MOBILE = import.meta.env.VITE_MOBILE === '1'
@@ -410,6 +410,7 @@ const AUTO_BACKUP_NAME = /^opengym-backup-\d{4}-\d{2}-\d{2}(-[2-9])?\.json$/
 // The copy then goes under the day's next name (-2 up to -9), which this install owns after its first write.
 // The other install's files stay where they are; this one cannot see them to prune them.
 export async function writeAutoBackup(state) {
+  state = outboundState(state)
   const day = todayISO()
   // A folder the person chose (Android, #161) comes first. When it can no longer be written —
   // the permission revoked, the folder deleted, the sync app gone — the copy goes to the default

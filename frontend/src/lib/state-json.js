@@ -8,6 +8,8 @@
 // That is only right as long as nothing changes a saved history in place, which nothing may (every
 // change goes through a copy). The test suite checks it on every call: a history changed in place
 // throws there instead of being saved stale.
+import { publicRow } from './workout-model.ts'
+
 let histRef = null
 let histJson = null
 
@@ -24,4 +26,16 @@ export function stateJson(S) {
     if (v !== undefined) parts.push(JSON.stringify(k) + ':' + v)
   }
   return '{' + parts.join(',') + '}'
+}
+
+// Keep the native active payload, including every actual and sync stamp.
+export function outboundState(S) {
+  if (!Array.isArray(S?.active?.entries)) return S
+  const entries = S.active.entries.map(e => {
+    if (!e || typeof e !== 'object') return e
+    const { loadBasis, openingReason, ...entry } = e
+    if (Array.isArray(e.sets)) entry.sets = e.sets.map(publicRow)
+    return entry
+  })
+  return { ...S, active: { ...S.active, entries } }
 }

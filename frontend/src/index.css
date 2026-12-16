@@ -2097,6 +2097,11 @@ button.whdr-gym{color:var(--acc-ink);cursor:pointer}
 /* a side row is a .setrow, so its children already fade; fading the row too stacked to .36 */
 .setrow.side.done .sidetag{background:var(--acc);color:var(--on-acc)}
 
+.load-backdrop{position:fixed;inset:0;z-index:90}
+.load-popup{overflow-wrap:anywhere;overscroll-behavior:contain}
+.load-popup h3{padding-inline-end:36px;font-size:var(--fs-title3);line-height:1.25}
+.load-popup p{font-size:var(--fs-callout);line-height:1.4;margin-top:10px}
+
 /* drop-set drops / rest-pause bursts riding on a work row, editable like the row itself
    (issue: drop-sets & rest-pause) */
 /* Cardio's effort chip (Q5): a quiet pill under the row until rated, then the value in its effort

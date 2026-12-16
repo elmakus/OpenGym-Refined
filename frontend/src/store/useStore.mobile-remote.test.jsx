@@ -832,6 +832,8 @@ describe('a paired workout on recreation', { timeout: 30000 }, () => {
   it.each(['save', 'discard'])('retains active work on a real primary refusal and retries %s once', async action => {
     const p = await qualifyingWorkout()
     const stored = primary()
+    expect(stored.active.entries[0].sets[1].loadReason).toMatchObject({ kind: 'adp', selected: 5, source: { set: 1, w: 5 } })
+    expect(stored.active.entries[1].sets[0].loadReason).toEqual({ kind: 'session', selected: 40 })
     const finish = action === 'save' ? p.sheets.finishWorkoutNow : p.sheets.discardWorkoutNow
     refused = key
     finish()
@@ -866,6 +868,7 @@ describe('a paired workout on recreation', { timeout: 30000 }, () => {
     expect(ids(primary().workouts)).toEqual(action === 'save' ? ['w1', p.id] : ['w1'])
     expect(primary().groupStages).toEqual({})
     expect(primary().active).toBeNull()
+    expect(JSON.stringify(primary())).not.toMatch(/loadReason|openingReason|loadBasis/)
     expect(p.ui().timer).toBeNull()
   })
 
@@ -906,8 +909,14 @@ describe('a paired workout on recreation', { timeout: 30000 }, () => {
       expect(ids(copy.workouts).sort()).toEqual(['remote', 'w1', p.id].sort())
       expect(copy.groupStages).toEqual(saved.groupStages)
       expect(copy.active).toBeFalsy()
+      expect(JSON.stringify(copy)).not.toMatch(/loadReason|openingReason|loadBasis/)
     }
     expect(localStorage.getItem('gym_dirty')).toBeNull()
+    again.sheets.beginWorkout(['main'], 80)
+    const next = again.state().active.entries[0]
+    expect(next.id).toBe('0652')
+    expect(next.loadBasis).not.toBe('assistance')
+    expect(next.sets[0].loadReason).not.toMatchObject({ kind: 'adp', selected: 5 })
   })
 
   it('routes the current idle prompt to Finish and a gym-leave Discard to confirmation', async () => {
@@ -1059,6 +1068,9 @@ describe('a paired workout on recreation', { timeout: 30000 }, () => {
     expect(resolved.active).toEqual(primary().active)
     expect(resolved.active).toMatchObject({ massPrompt: 'answered', mass: action === 'Save' ? 80 : null })
     const [fact, next] = resolved.active.entries[0].sets
+    expect(fact.loadReason).toEqual(JSON.parse(pending).active.entries[0].sets[0].loadReason)
+    expect(next.loadReason).toMatchObject({ kind: 'adp', selected: weight, source: { set: 1, r: left, w: 30 } })
+    expect(next.loadReason.source.side).toBe(left < right ? 'L' : undefined)
     expect(fact.sides).toMatchObject({ R: { w: 30, r: right, done: true }, L: { w: 30, r: left, done: true } })
     for (const part of Object.values(next.sides)) expect(part).toMatchObject({ w: weight, r: left === 9 ? 9 : 12 })
     localStorage.setItem(key, pending)

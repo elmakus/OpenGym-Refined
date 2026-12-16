@@ -1,7 +1,7 @@
 // Read actual work in its original context. Never use the routine-biased, compressed
 // "last session" rows here: a skipped first set must leave a hole in the evidence.
 import type { Entry, SetRow, State, Workout } from '../types/model.ts'
-import type { ExerciseCfg, Resistance, Side } from '../types/training.ts'
+import type { ExerciseCfg, Observation, Resistance, Side } from '../types/training.ts'
 import { canonicalExId, EXIDX, isAssisted, isLoadedEq } from './exercises.ts'
 import { mergedInto } from './exercise-merge.js'
 import { isBw, isPerSide, modeOf, repStep } from './history/modes.ts'
@@ -98,6 +98,12 @@ export function workFact(e: Entry, row: SetRow | undefined, mass: number | null,
   if (isSideSet(row) !== isPerSide(e.target)) return null
   const a = actual(row, side)
   return a && meaningOf(e) === 'assisted' && mass != null && a.w >= mass ? null : a
+}
+
+/** Only for accepted workFact observations that used the weaker equal-load limb. */
+export function observation(row: SetRow, set: number, w: number, r: number, d?: string): Observation {
+  const side = isSideSet(row) && row.sides.L.r !== row.sides.R.r ? (row.sides.L.r === r ? 'L' : 'R') : null
+  return { set, w, r, ...(d != null ? { d } : {}), ...(side ? { side } : {}) }
 }
 
 /** Missing ordinals and partial pairs must fail an all-work test, even in a sparse array. */

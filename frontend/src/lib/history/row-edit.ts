@@ -27,7 +27,7 @@ import type { Side } from '../../types/training.ts'
  * 70/85/100/110, or each set's weight carried from last time) keeps it. Without it, every later
  * undone row follows, as before. Back-off rows always follow, since they hang off the edited one.
  */
-export function cascadeWeight(rows: SetRow[], from: number, value: number | null | undefined, side?: Side | null, backoffStep: number = 0, opts: { prev?: unknown } | null = {}): SetRow[] {
+export function cascadeWeight(rows: SetRow[], from: number, value: number | null | undefined, side?: Side | null, backoffStep: number = 0, opts: { prev?: unknown; live?: boolean } | null = {}): SetRow[] {
   const source = rows[from]
   if (!source || isWarmupRow(source)) return rows.slice()
   const sides: Side[] | null = isSideSet(source) ? (side ? [side] : ['L', 'R']) : null
@@ -36,6 +36,9 @@ export function cascadeWeight(rows: SetRow[], from: number, value: number | null
   const byPrev = !stepDown && opts != null && Object.prototype.hasOwnProperty.call(opts, 'prev')
   const sameW = (a: unknown, b: unknown): boolean => (a == null || a === '' ? b == null || b === '' : Number(a) === Number(b))
   const inherits = (w: unknown): boolean => !byPrev || sameW(w, opts!.prev)
+  const inherited = opts?.live && !stepDown
+    ? { kind: 'inherit' as const, set: rows.slice(0, from + 1).filter(r => !isWarmupRow(r) && r.side !== 'R').length, selected: value ?? null }
+    : null
   let k = 0
   const setWeight = (row: SetRow): SetRow => {
     const out = { ...row }
@@ -66,6 +69,7 @@ export function cascadeWeight(rows: SetRow[], from: number, value: number | null
     } else if (!isSideSet(row) && !row.done && row.weightOrigin !== WEIGHT_ORIGIN_MANUAL && inherits(row.w)) {
       next[j] = setWeight(row)
     }
+    if (inherited && next[j] !== row && row.side !== 'R') next[j]!.loadReason = inherited
   }
   return next
 }
@@ -86,7 +90,7 @@ export function setSpanAt(rows: SetRow[], i: number): [number, number] {
 // above it like any inherited row) and the drop/burst sub-rows, which belong to the set that was
 // actually done, and so does the set's form video (lib/set-videos.js). Weight, reps, time,
 // speed, effort, the warm-up phase, a pyramid's Max and the side layout all come along.
-const NOT_COPIED = ['done', 'at', 'plannedRest', 'nextAt', 'rechecked', 'workIndex', 'floor', 'repOrigin', 'repSeed', 'planSec', 'held', 'holdUndo', 'weightOrigin', 'type', 'drops', 'clusters', 'media']
+const NOT_COPIED = ['done', 'at', 'plannedRest', 'nextAt', 'rechecked', 'restRound', 'closesRound', 'prescribedReps', 'loadReason', 'workIndex', 'floor', 'repOrigin', 'repSeed', 'planSec', 'held', 'holdUndo', 'weightOrigin', 'type', 'drops', 'clusters', 'media']
 const bare = (src: SetRow): SetRow => {
   const out = { ...src }
   for (const k of NOT_COPIED) delete out[k]

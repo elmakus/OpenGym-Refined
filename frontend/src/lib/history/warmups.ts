@@ -7,18 +7,28 @@ import { isRungRow, rungWeight, assistanceRung, snapRung, rampWeights } from '..
 import { inclineFrom, levelFrom } from '../incline.js'
 import { isPerSide } from './modes.ts'
 import type { SetRow } from '../../types/model.ts'
-import type { ExerciseCfg, MaybeRow } from '../../types/training.ts'
+import type { ExerciseCfg, LoadChoice, LoadReason, MaybeRow } from '../../types/training.ts'
 import type { WarmupStep } from '../../types/history.ts'
 
 // Close half the gap. More help is easier, so start at twice the working
 // assistance and round up. An edited warm-up cannot force a harder next rung.
-function nextRung(from: number, to: number, step: WarmupStep, floor: number, assisted: boolean): number {
+function nextRung(from: number, to: number, step: WarmupStep, floor: number, assisted: boolean, pick: LoadChoice): number {
   if (assisted) {
     const top = from > 0 ? from : 2 * to
-    return assistanceRung(to === 0 ? 0 : Math.max(to, (top + to) / 2), to, step)
+    const midpoint = (top + to) / 2
+    if (midpoint < to) pick.workLimit = true
+    return assistanceRung(to === 0 ? 0 : Math.max(to, midpoint), to, step, pick)
   }
   if (!(to > 0)) return 0
-  return from >= to ? to : snapRung((from + to) / 2, to, step, floor)
+  return from >= to ? to : snapRung((from + to) / 2, to, step, floor, pick)
+}
+
+export function warmupReason(row: SetRow, work: number, selected: number | null, pick: LoadChoice, assisted: boolean, from = 0): LoadReason {
+  if (selected == null) return { kind: 'missing', cause: 'equipment', selected }
+  if (row.wb && !assisted) return { kind: 'bar', selected }
+  if (!assisted && (row.wp === 0 || !work)) return { kind: 'body', selected }
+  const input = typeof row.wp === 'number' ? { pct: row.wp } : { from: assisted && !from ? work * 2 : from }
+  return { kind: 'ramp', w: work, ...input, ...(assisted ? { inverse: true } : {}), selected, ...pick }
 }
 
 export function withRungWeight(row: SetRow, w: number | null): SetRow {
@@ -53,10 +63,13 @@ export function rerampWarmups(rows: SetRow[], step: WarmupStep | null = 2.5, flo
     if (keep(out[i]!)) { from = out[i]!.w || 0; continue }
     // A rung of a generated or saved block (lib/warmup-ramp.js) keeps its own share of the work
     // weight instead of halving the gap: 60% stays 60% of whatever the work set now weighs.
+    const pick: LoadChoice = {}
     const w = step == null ? null : isRungRow(out[i])
-      ? rungWeight(out[i], target, step, floor, assisted)
-      : nextRung(from, target, step, floor, assisted)
-    out[i] = withRungWeight(out[i]!, w)
+      ? rungWeight(out[i], target, step, floor, assisted, pick)
+      : nextRung(from, target, step, floor, assisted, pick)
+    const row = withRungWeight(out[i]!, w)
+    if (row.loadReason || rows[firstWork]!.loadReason) row.loadReason = warmupReason(row, target, w, pick, assisted, from)
+    out[i] = row
     from = w ?? 0
   }
   return out
@@ -97,7 +110,8 @@ export function insertWarmupRow(rows: SetRow[], mode: string, target: ExerciseCf
   const at = firstWork === -1 ? rows.length : firstWork
   const prev = at > 0 ? rows[at - 1] : null            // the warm-up this one ramps from
   const work = firstWork === -1 ? null : rows[firstWork]
-  const rampTo = (to: number) => nextRung(prev?.w || 0, to, step, floor, isAssisted(target))
+  const pick: LoadChoice = {}
+  const rampTo = (to: number) => nextRung(prev?.w || 0, to, step, floor, isAssisted(target), pick)
   const warm = mode === 'cardio'
     ? {
       min: prev ? prev.min : (work ? work.min : (target.min || 20)),
@@ -129,7 +143,10 @@ export function insertWarmupRow(rows: SetRow[], mode: string, target: ExerciseCf
   // even target), so makeSideSet halves it the same way a work row is split; both sides share
   // the ramped weight. Only reps-mode warm-ups split — a timed hold or a cardio warm-up is not
   // per-side. makeSideSet spreads the row, so `phase`/`warmup` carry onto the side set.
-  const warmRow = mode === 'reps' && isPerSide(target) ? makeSideSet(warm) : warm
+  const warmRow: SetRow = mode === 'reps' && isPerSide(target) ? makeSideSet(warm) : warm
+  if (work?.loadReason) warmRow.loadReason = work.w == null
+    ? { kind: 'missing', cause: 'work', selected: null }
+    : warmupReason(warmRow, work.w, warmRow.w ?? null, pick, isAssisted(target), prev?.w || 0)
   const next = rows.slice()
   next.splice(at, 0, warmRow)
   return next

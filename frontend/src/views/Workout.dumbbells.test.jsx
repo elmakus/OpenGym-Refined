@@ -7,9 +7,11 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Workout from './Workout.jsx'
+import Modals from '../components/Modals.jsx'
 import RestTimer from '../components/RestTimer.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
+import { overlayTakesBack } from '../lib/back.js'
 import { buildCompletedWorkout, savedIntervals } from '../lib/finish-workout.ts'
 import { buildSessionEntries } from '../lib/session-start.js'
 import { finishCompare } from '../lib/finish-compare.js'
@@ -40,7 +42,7 @@ afterEach(async () => {
   root = container = null
 })
 
-function mount(entries, patch = {}, routineId = null) {
+function mount(entries, patch = {}, routineId = null, modals = false) {
   const S = clone(DEF)
   S.unit = 'kg'
   S.workoutView = 'list'
@@ -51,7 +53,7 @@ function mount(entries, patch = {}, routineId = null) {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
-  act(() => root.render(<MemoryRouter><Workout /><RestTimer /></MemoryRouter>))
+  act(() => root.render(<MemoryRouter><Workout /><RestTimer />{modals && <Modals />}</MemoryRouter>))
 }
 const heads = () => [...container.querySelectorAll('.sethead .w-sp')].map(el => el.textContent)
 
@@ -216,6 +218,226 @@ describe('exercise technique on Cards', () => {
   })
 })
 
+describe('Why this weight on live Android Cards', () => {
+  beforeEach(() => vi.stubGlobal('Capacitor', { getPlatform: () => 'android' }))
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    _setLangState('en', {}, null, null, true, false)
+  })
+  const single = { id: '2330', sets: 3, repsMin: 8, reps: 12, weight: 15, prog: 'adp', inc: 2.5 }
+  const timed = { id: '0463', sets: 2, sec: 30, mode: 'time', prog: 'time', side: true, weight: 12.25 }
+  const start = (ex = [single], patch = {}) => {
+    const routine = { id: 'press', ex }
+    const S = { ...clone(DEF), routines: [routine], workoutView: 'cards', gifSize: 'off', restSec: 60,
+      stackWeights: { '2330': { weights: [5, 7.5, 10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5] } }, ...patch }
+    mount(buildSessionEntries(S, routine), S, routine.id, true)
+  }
+  const controls = () => [...container.querySelectorAll('.setrow button.n, .setrow-side > button.n')]
+  const popup = () => document.querySelector('[role=dialog].load-popup')
+  const actions = i => {
+    act(() => controls()[i].click())
+    const menu = container.querySelector('#modal-root .sheet')
+    expect(menu).toBeTruthy()
+    expect(popup()).toBeNull()
+    return [...menu.querySelectorAll('.menu-item .tt')].map(n => n.textContent)
+  }
+  const choose = (i = 0) => act(() => container.querySelectorAll('.menu-item')[i].click())
+  const open = (i, label = 'Why this weight?') => {
+    const labels = actions(i)
+    expect(labels[0]).toBe(label)
+    expect(labels.filter(s => s === label)).toHaveLength(1)
+    expect(container.querySelector('.menu-item').querySelector('.ss')).toBeNull()
+    choose()
+    expect(useUI.getState().sheets).toHaveLength(0)
+    expect(container.querySelector('.menu-item')).toBeNull()
+    expect(popup()).toBeTruthy()
+  }
+  const back = () => act(() => { expect(overlayTakesBack()).toBe(true) })
+  const key = (el, key) => act(() => { el.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true, bubbles: true })) })
+  const change = fn => act(() => useStore.getState().update(fn))
+
+  it('puts only the question above the existing actions and leaves the set fields unchanged', () => {
+    start()
+    expect(container.querySelector('.load-info, .load-card')).toBeNull()
+    expect(actions(0)).toEqual(['Why this weight?', 'Taken to failure', 'Drop set', 'Rest-pause burst', 'Film this set', 'Note', 'More'])
+    choose(1)
+    expect(sets()[0].failure).toBe(true)
+    expect(popup()).toBeNull()
+    expect(actions(1)).toEqual(['Why this weight?'])
+    choose()
+    expect(popup().textContent).toMatch(/Set 2.*Why this weight\?.*15 kg/)
+    back()
+    expect(weight(1).disabled).toBe(true)
+    expect(rows()[1].querySelector('[role=checkbox]').disabled).toBe(true)
+    expect(sets()[1].done).toBe(false)
+  })
+
+  it('opens the Polish question first and keeps the hidden target out of the menu and dialog', () => {
+    _setLangState('pl', pl)
+    start([single], { lang: 'pl', hideSuggestedReps: true })
+    const question = 'Dlaczego ten ciężar?'
+    expect(actions(0)[0]).toBe(question)
+    const menu = container.querySelector('#modal-root .sheet')
+    expect(menu.textContent).not.toMatch(/8–12|Plan przewiduje/)
+    choose()
+    expect(menu.isConnected).toBe(false)
+    expect(popup().textContent).toContain(question)
+    expect(popup().textContent).toContain('Plan przewiduje 15 kg')
+    expect(popup().outerHTML).not.toContain('8–12')
+    expect(document.activeElement.getAttribute('aria-label')).toBe(pl.Close)
+    key(document.activeElement, 'Escape')
+    expect(document.activeElement).toBe(controls()[0])
+  })
+
+  it('keeps a focused weight draft and its ramp through the menu, outside tap, Back, Escape and Close', () => {
+    start([{ ...single, warmup: 'own', warmupRows: [50, 75].map(wp => ({ wp, r: 5 })) }])
+    expect(controls()).toHaveLength(5)
+    expect(controls()[1].getAttribute('aria-label')).toContain('Warm-up 2')
+    const snapshot = useStore.getState().S
+    const field = weight(2)
+    enter(field, '17.5')
+    for (const dismiss of [() => act(() => document.querySelector('.load-backdrop .mback').click()), back,
+      () => key(document.activeElement, 'Escape'), () => act(() => popup().querySelector('button').click())]) {
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      act(() => { controls()[1].dispatchEvent(down) })
+      expect(down.defaultPrevented).toBe(true)
+      open(1)
+      expect(popup().textContent).toMatch(/Warm-up 2.*75%.*15 kg.*11\.25 kg.*10 kg/)
+      expect(popup().getAttribute('aria-modal')).toBe('true')
+      expect(document.getElementById(popup().getAttribute('aria-describedby')).textContent).toContain('11.25 kg')
+      expect(document.activeElement).toBe(popup().querySelector('button'))
+      dismiss()
+      expect(popup()).toBeNull()
+      expect(overlayTakesBack()).toBe(false)
+      expect(document.activeElement).toBe(field)
+      expect(field.value).toBe('17.5')
+      expect(useStore.getState().S).toBe(snapshot)
+    }
+    act(() => field.blur())
+    expect(sets().find(r => !r.warmup).w).toBe(17.5)
+  })
+
+  it('opens one explanation per pair including a partial and future set, preserving timed actions in the superset', () => {
+    const group = { sg: 'pair', sgRest: 60, sgGap: 5 }
+    start([{ ...single, ...group, side: true, repsMin: 16, reps: 24 }, { ...timed, ...group }])
+    expect(controls()).toHaveLength(7)
+    for (const i of [0, 1, 2]) {
+      const button = controls()[i]
+      expect(button.getAttribute('aria-label')).toContain('Set ' + (i + 1))
+      open(i)
+      expect(popup().textContent).toContain('15 kg')
+      back()
+      expect(document.activeElement).toBe(button)
+    }
+    for (const i of [3, 4]) {
+      expect(actions(i)).toEqual(['Taken to failure', 'How hard it felt', 'Film this set', 'Note', 'More'])
+      act(() => useUI.getState().closeAll())
+    }
+    expect(controls()[5].disabled).toBe(true)
+    tick(1)
+    open(0)
+    expect(popup().textContent).toContain('15 kg')
+    expect(sets()[0].sides.R.done).toBe(true)
+    expect(sets()[0].sides.L.done).toBe(false)
+  })
+
+  it('blocks workout keys and invalidates stale callbacks, owner changes and required workflows', () => {
+    start([single, { ...single, id: '0189' }])
+    open(0)
+    key(document.activeElement, 'ArrowRight')
+    expect(useStore.getState().S.active.cur).toBe(0)
+    act(() => { useUI.getState().openSheet(() => <h3>Reminder</h3>, { locked: true }) })
+    expect(popup()).toBeNull()
+    expect(overlayTakesBack()).toBe(false)
+    act(() => useUI.getState().closeAll())
+    expect(popup()).toBeNull()
+    open(1)
+    change(s => { s.active.massPrompt = 'pending' })
+    expect(popup()).toBeNull()
+    change(s => { delete s.active.massPrompt })
+    open(1)
+    change(s => { s.active.cur = 1 })
+    expect(popup()).toBeNull()
+    open(0)
+    change(s => { s.active.id = 'other-workout' })
+    expect(popup()).toBeNull()
+    actions(0)
+    const stale = useUI.getState().sheets.at(-1).render(() => {}).props.sections[0].items[0]
+    act(() => useUI.getState().closeAll())
+    change(s => { s.active.entries[1].id = '0017' })
+    act(() => stale.onClick())
+    expect(popup()).toBeNull()
+    open(1)
+    act(() => useStore.setState({ user: { id: 'other-owner' } }))
+    expect(popup()).toBeNull()
+    expect(overlayTakesBack()).toBe(false)
+    act(() => useStore.setState({ user: null }))
+    expect(popup()).toBeNull()
+  })
+
+  it.each([false, true])('preserves the original manual decision and the live rest, Hide %s', hideSuggestedReps => {
+    start([single], { hideSuggestedReps })
+    type(weight(0), '25')
+    type(reps(0), '6')
+    tick(0)
+    const first = clone(sets()[0])
+    const timer = useUI.getState().timer
+    open(0)
+    expect(popup().textContent).toMatch(/25 kg.*manually.*15 kg.*plan/)
+    expect(useUI.getState().timer).toBe(timer)
+    back()
+    act(() => useUI.getState().pauseRest())
+    const paused = useUI.getState().timer
+    expect(paused.paused).toBeTruthy()
+    const check = () => {
+      open(1)
+      expect(popup().textContent).toMatch(/Set 1.*25 kg.*6 reps.*below range.*22\.5 kg/)
+      if (hideSuggestedReps) expect(popup().outerHTML).not.toMatch(/8–12|23 kg|8%|target|loadReason|data-(?!icon)/i)
+      else expect(popup().textContent).toMatch(/8–12.*-8%.*23 kg.*22\.5 kg/)
+      back()
+    }
+    check()
+    expect(useUI.getState().timer).toBe(paused)
+    expect(sets()[0]).toEqual(first)
+    type(weight(1), '20')
+    type(reps(1), '13')
+    tick(1)
+    check()
+    const frozen = clone(sets()[1].loadReason)
+    type(reps(0), '14')
+    expect(sets()[1].loadReason).toEqual(frozen)
+    check()
+    tick(1)
+    expect(sets()[1].loadReason).toEqual(frozen)
+  })
+
+  it('shows the absence of a suggestion, then the accepted manual value without a phantom recommendation', () => {
+    start([{ ...single, weight: 0 }])
+    open(0)
+    expect(popup().textContent).toContain('No earlier usable result')
+    back()
+    type(weight(0), '12.25')
+    expect(sets()[0].w).toBeNull()
+    type(weight(0), '15')
+    open(0)
+    expect(popup().textContent).toContain('You entered 15 kg')
+    expect(popup().textContent).not.toMatch(/earlier|original suggestion/)
+    back()
+    open(1)
+    expect(popup().textContent).toContain('Copied the manual entry from set 1.')
+  })
+
+  it.each(['web', 'ios'])('leaves %s Cards untouched', platform => {
+    vi.stubGlobal('Capacitor', { getPlatform: () => platform })
+    start()
+    expect(actions(0)).not.toContain('Why this weight?')
+  })
+  it('does not add a disclosure to standalone List', () => {
+    start([single], { workoutView: 'list' })
+    expect(actions(0)).not.toContain('Why this weight?')
+  })
+})
+
 describe('live Cards', () => {
   it.each([[2, 3, 'adp'], [3, 2, 'linear']])('logs side row %i first, then %i, without confusing copy, Forecast and direct entry (%s)', (first, second, prog) => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -320,6 +542,83 @@ describe('live Cards', () => {
       }))
       expect(read()).toEqual(before)
     } finally { _setLangState('en', {}) }
+  })
+
+  it.each([[7, 7, 90], [8, 7, 90], [7, 8, 60]])(
+    'uses the original uneven round after Skip and rechecking its first member from %i to %i reps',
+    (first, corrected, total) => {
+      const group = { sg: 'pair', sgRest: 60, sgGap: 5, weight: 15, repsMin: 8, reps: 12, prog: 'adp' }
+      const routine = { id: 'pair', ex: [{ ...group, id: '2330', sets: 3 }, { ...group, id: '0294', sets: 1 }] }
+      const S = { ...clone(DEF), routines: [routine], workoutView: 'cards', restSec: 60 }
+      mount(buildSessionEntries(S, routine), S, routine.id)
+      const ui = useUI.getState
+      type(reps(0), String(first))
+      tick(0)
+      expect(ui().timer.total).toBe(5)
+      type(reps(3), '10')
+      tick(3)
+      const running = ui().timer
+      expect(running.total).toBe(first < 8 ? 90 : 60)
+      tick(0)
+      tick(0)
+      expect(ui().timer).toBe(running)
+      act(() => ui().pauseRest())
+      const paused = ui().timer
+      tick(0)
+      tick(0)
+      expect(ui().timer).toBe(paused)
+      act(() => ui().skipRest())
+      tick(0)
+      type(reps(0), String(corrected))
+      expect(ui().timer).toBeNull()
+      tick(0)
+      expect(ui().timer.total).toBe(total)
+      expect(sets()[0]).toMatchObject({ restRound: 1, plannedRest: 60, r: corrected })
+      expect(sets()[0].closesRound).toBeUndefined()
+      expect(useStore.getState().S.active.entries[1].sets[0]).toMatchObject({ restRound: 1, closesRound: true })
+    })
+
+  it('applies adaptive rest only at eligible starts across edits, rechecks, controls and Skip', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const rows = [work(10), work(10), work(10)]
+      mount([entry(BENCH, rows, { repsMin: 10, reps: 15 })], { workoutView: 'cards', restSec: 60 })
+      const ui = useUI.getState
+      tick(0)
+      const first = ui().timer
+      expect(first.total).toBe(90)
+      type(reps(0), '10')
+      tick(0)
+      tick(0)
+      expect(ui().timer).toBe(first)
+      act(() => ui().addRest(15))
+      expect(ui().timer.endsAt).toBe(first.endsAt + 15000)
+      act(() => ui().pauseRest())
+      act(() => ui().addRest(-15))
+      const paused = ui().timer
+      expect(paused).toMatchObject({ paused: true, left: 90 })
+      tick(0)
+      type(reps(0), '9')
+      tick(0)
+      expect(ui().timer).toBe(paused)
+      act(() => ui().resumeRest())
+      act(() => ui().skipRest())
+      type(reps(0), '10')
+      expect(ui().timer).toBeNull()
+      tick(0)
+      tick(0)
+      expect(ui().timer.total).toBe(60)
+      act(() => ui().stopRest())
+      type(reps(0), '9')
+      expect(ui().timer).toBeNull()
+      tick(0)
+      tick(0)
+      expect(ui().timer.total).toBe(90)
+      act(() => ui().skipRest())
+      tick(1)
+      expect(ui().timer.total).toBe(90)
+      expect(sets().map(row => row.plannedRest)).toEqual([60, 60, undefined])
+    } finally { vi.useRealTimers() }
   })
 
   it('saves the original 120 s rest through +15 and Skip, then shows 155 s and +35 s', () => {

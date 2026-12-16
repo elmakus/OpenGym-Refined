@@ -9,7 +9,7 @@ import { refreshAdp } from './adp.ts'
 import { buildSets, applyIntensifierPlan, modeOf, barFloor, isBw, isPerSide, lastEntryFor, insertWarmupRow, bandClimbReps } from './history.ts'
 import { hasCompletedWork, isWarmupRow, isSideSet, syncSideAggregate } from './workout-model.ts'
 import { nextPrescription, applyPrescription, defaultIncrement, weightIncrement, plannedOf, deloadTo, DELOAD_FACTOR, sessionsFor } from './progression.ts'
-import { dropGrid, loadChoices } from './plates.ts'
+import { dropGrid, loadBasisFor, loadChoices } from './plates.ts'
 import { backoffStepOf, applyBackoff, backoffPctOf, backoffRepsOf, applyBackoffReps } from './backoff.js'
 import { dbLoadFor, dbLoadOf, historyAs, ownedWeightsFor, rowsOnOwned, stackOf, withMeaning } from './dumbbells.ts'
 import { isAssisted } from './exercises.ts'
@@ -62,7 +62,11 @@ function withCarriedWarmups(rows, carry, mode, cfg, step, floor) {
   for (const row of carry) {
     if (!row.edited) { out = insertWarmupRow(out, mode, cfg, step, floor); continue }
     const at = out.findIndex(x => !isWarmupRow(x))
-    out = at === -1 ? [...out, carriedWarmupRow(row, mode)] : [...out.slice(0, at), carriedWarmupRow(row, mode), ...out.slice(at)]
+    const warm = carriedWarmupRow(row, mode)
+    warm.loadReason = { kind: 'last', d: row.d, w: warm.w, selected: warm.w }
+    if (isSideSet(warm) && warm.sides.L.w !== warm.sides.R.w)
+      Object.assign(warm.loadReason, { left: { selected: warm.sides.L.w }, right: { selected: warm.sides.R.w } })
+    out = at === -1 ? [...out, warm] : [...out.slice(0, at), warm, ...out.slice(at)]
   }
   return out
 }
@@ -87,10 +91,11 @@ function carriedWarmups(st, cfg, routine, noProg) {
   // Cardio has no carried warm-up block. A rep exercise with progression off still carries
   // marked warm-ups when it starts its work rows from the last session.
   if (mode === 'cardio') return null
-  const rows = lastEntryFor(st, cfg.id, routine?.id)?.warmups || []
+  const last = lastEntryFor(st, cfg.id, routine?.id)
+  const rows = last?.warmups || []
   if (!rows.some(row => row.edited)) return null
   const fits = row => (mode === 'time' ? row.sec > 0 : isSideSet(row) || row.r > 0)
-  return rows.every(fits) ? rows : null
+  return rows.every(fits) ? rows.map(row => ({ ...row, d: last.d })) : null
 }
 
 /**
@@ -118,9 +123,13 @@ export function refreshAfterMass(S, e) {
   const cfg = { ...plannedConfigOf(e), id: e.id, prog: planned.policy, weight: planned.weight }
   const fresh = buildPlannedEntry(S, cfg, null, { first: planned.first })
   e.plan = fresh.plan
+  e.openingReason = fresh.openingReason
   e.target.weight = fresh.target.weight
   e.target.reps = fresh.target.reps
-  e.sets = fresh.sets.map((row, i) => ({ ...sets[rowAfterRamp(fresh.sets, sets, i)], ...row }))
+  e.sets = fresh.sets.map((row, i) => {
+    const { loadReason, ...old } = sets[rowAfterRamp(fresh.sets, sets, i)] ?? {}
+    return { ...old, ...row }
+  })
 }
 
 function planEntry(stored, cfg, routine, { noProg = false, first = routine?.ex?.[0]?.id === cfg.id } = {}) {
@@ -131,7 +140,8 @@ function planEntry(stored, cfg, routine, { noProg = false, first = routine?.ex?.
   const st = historyAs(stored, cfg.id, meaning)
   const loads = loadChoices(st, cfg)
   // `plan` is kept on the entry purely so the workout can explain the number it chose.
-  let plan = noProg ? { policy: 'off', kind: 'off' } : nextPrescription(st, cfg, routine, first, loads)
+  let reason
+  let plan = noProg ? { policy: 'off', kind: 'off' } : nextPrescription(st, cfg, routine, first, loads, r => { reason = r })
   // The warm-up ramp and the prescription snap to the exercise's own increment (1.25 kg
   // plates exist), not the unit default; a timed exercise's `inc` is seconds, so it keeps the
   // default for its optional load.
@@ -150,7 +160,10 @@ function planEntry(stored, cfg, routine, { noProg = false, first = routine?.ex?.
   const cycle = !noProg && !slot && !tmRule && !!routine && modeOf(cfg) === 'reps' && !(Array.isArray(cfg.pyramid) && cfg.pyramid.length)
     && isDeloadDay(stored, iso, !!programmeStatus(stored, iso)?.current)
   if (cycle) {
-    const lastW = sessionsFor(st, cfg.id, cfg, routine?.id, true).filter(x => x.mode === 'reps').at(-1)?.weight
+    const last = sessionsFor(st, cfg.id, cfg, routine?.id, true).filter(x => x.mode === 'reps').at(-1)
+    const lastW = last?.weight
+    if (lastW != null) reason = { kind: 'weekly', d: last.d, w: lastW, selected: lastW }
+    else if (plan.weight == null || plan.kind === 'up') reason = cfg.weight > 0 ? { kind: 'plan', selected: cfg.weight } : undefined
     const n = deloadSets(cfg.sets)
     plan = {
       policy: plan.policy, kind: 'deloadweek', sets: n,
@@ -168,14 +181,18 @@ function planEntry(stored, cfg, routine, { noProg = false, first = routine?.ex?.
   const blank = resistance && !unweighted(resistance) && !(cfg.weight > 0)
   const rowCfg = { ...cfg, weight: blank ? null : cfg.weight ?? 0, ...(cycle || (tmRule && plan.sets > 0) ? { sets: plan.sets } : {}) }
   const policyKind = plan.kind
-  if (slot) plan = programmePlan(st, cfg, plan, slot, step)
+  if (slot) { plan = programmePlan(st, cfg, plan, slot, step); reason = undefined }
   const planReps = !startsFromLast(st) || plan.kind === 'programme'
   const fromLast = !noProg && policyKind === 'off' && !slot && startsFromLast(st)
   // Warm-ups ramp over the dumbbells you own when the profile lists them (issue #376): a rung
   // lands on the heaviest bell under it, never on a weight in between that no rack holds.
   const ramp = loads.ramp
   const owned = loads.list
-  if (plan.weight != null && !loads.valid(plan.weight)) plan = { ...plan, weight: loads.suggested(plan.weight) }
+  if (plan.weight != null && !loads.valid(plan.weight)) {
+    const pick = {}
+    plan = { ...plan, weight: loads.suggested(plan.weight, pick) }
+    if (reason) reason = { ...reason, ...pick, selected: plan.weight }
+  }
   // Back-off sets step down from the top set by the exercise's own step (lib/backoff.js).
   const backoffStep = !tmRule && modeOf(cfg) === 'reps' && backoffStepOf(cfg, st.unit) ? step : 0
   // Or at a share of the top set (backoff.js backoffPctOf), with reps of their own when the plan
@@ -190,13 +207,16 @@ function planEntry(stored, cfg, routine, { noProg = false, first = routine?.ex?.
   // first work set really opens at, on the active gym's plates and dumbbells.
   const block = !warmCarry && ['auto', 'own'].includes(warmupSource(st, cfg).kind)
   const buildOpts = { step: ramp, suggested: loads.suggested, rid: routine?.id, useTarget: policyKind === 'off' && !fromLast, planReps, fromLast }
-  if (plan.policy === 'adp') buildOpts.openingLoad = plan.weight ?? null
+  if (plan.policy === 'adp') {
+    buildOpts.openingLoad = plan.weight ?? null
+    buildOpts.openingReason = reason
+  }
   // Bands that go up start the reps again from the bottom (history.js seedBands): the heavier band
   // is this session's progress, not one rep more on top of it.
   const climbReps = plan.reps != null ? bandClimbReps(st, rowCfg, buildOpts) : 0
   if (climbReps) plan = { ...plan, reps: climbReps, rowReps: undefined, why: undefined }
   // On the gym's own bells or stack: history or the confirmed weight may hold a load this rack lacks.
-  const built = rowsOnOwned(applyPrescription(buildSets(st, warmCarry || block ? { ...rowCfg, warmupSets: 0 } : rowCfg, buildOpts), plan, ramp, barFloor(st, cfg.id), isAssisted(cfg)), owned)
+  const built = rowsOnOwned(applyPrescription(buildSets(st, warmCarry || block ? { ...rowCfg, warmupSets: 0 } : rowCfg, buildOpts), plan, ramp, barFloor(st, cfg.id), isAssisted(cfg), reason), owned)
   const stepped = withAmrap(backoffStep ? applyBackoff(built, backoffStep, backoffPct, backoffPct ? dropGrid(st, cfg) : null) : built, plan.rowAmrap)
   const rows = backoffReps ? applyBackoffReps(stepped, backoffReps) : stepped
   const shaped = applyIntensifierPlan(rows, cfg, dropGrid(st, cfg))
@@ -255,7 +275,10 @@ function planEntry(stored, cfg, routine, { noProg = false, first = routine?.ex?.
   if (resistance) Object.assign(planned, { first, policy: plan.policy, resistance })
   // A stall deload still counts toward the native policy's next session.
   const deloadWeek = slot?.deload || cycle
-  return { target, plan, sets, planned, ...(group ? { group } : {}), ...(carried ? { carried: true } : {}),
+  const loadBasis = loadBasisFor(st, cfg)
+  return { target, plan, sets, planned, ...(loadBasis ? { loadBasis } : {}),
+    ...(plan.policy === 'adp' && !deloadWeek && reason ? { openingReason: reason } : {}),
+    ...(group ? { group } : {}), ...(carried ? { carried: true } : {}),
     ...(deloadWeek || plan.kind === 'deload' ? { deload: true } : {}), ...(deloadWeek ? { noProg: true } : {}) }
 }
 

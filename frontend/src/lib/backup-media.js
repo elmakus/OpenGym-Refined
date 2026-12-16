@@ -18,6 +18,7 @@
  * and links go through the same gates as everywhere else (sanitizeCustomMedia).
  */
 import { dropBrokenRows } from './backup-sane.js'
+import { outboundState } from './state-json.js'
 import { zipStore, readZip, looksLikeZip } from './zip.js'
 import { referencedFiles, normalizeMediaRef, workoutMediaOf, cleanUrl, MEDIA_MIMES } from './media-refs.js'
 import { sniffKind } from './media-sniff.js'
@@ -84,7 +85,7 @@ export function sanitizeCustomMedia(state) {
  * fetchToStore). `missing` counts those that could not be had; the export goes ahead without them.
  */
 export async function exportBackupZip(S, { media = mediaStore, fetchOne = null, now } = {}) {
-  const entries = [{ name: BACKUP_JSON, blob: new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }) }]
+  const entries = [{ name: BACKUP_JSON, blob: new Blob([JSON.stringify(outboundState(S), null, 2)], { type: 'application/json' }) }]
   let missing = 0
   for (const f of referencedFiles(S)) {
     let rec = await media.get(f.hash)

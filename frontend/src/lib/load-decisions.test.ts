@@ -1,0 +1,509 @@
+import { expect, it } from 'vitest'
+import type { Entry, RoutineSlot, SetRow, State, Workout } from '../types/model.ts'
+import type { LoadChoice, Side } from '../types/training.ts'
+import { buildSessionEntries, refreshAfterMass } from './session-start.js'
+import { buildCompletedWorkout } from './finish-workout.ts'
+import { changeSet, toggleLogged } from './live-logging.ts'
+import { refreshAdp } from './adp.ts'
+import { loadBasisFor, loadChoices } from './plates.ts'
+import { EXIDX } from './exercises.ts'
+import { goLighter } from './daily-form.js'
+import { outboundState, stateJson } from './state-json.js'
+import { copyRowAt } from './history/row-edit.ts'
+import { loadExplanation } from './load-reason.ts'
+
+const day = 86400000
+const start = Date.parse('2026-11-16T12:00:00Z')
+const cfg = { id: '2330', repsMin: 8, reps: 12, sets: 4, prog: 'adp', inc: 2.5 }
+const assisted = { ...cfg, id: '0017', repsMin: 6, reps: 10, inc: 5 }
+const own = { warmup: 'own', warmupRows: [50, 75].map(wp => ({ wp, r: 5 })) }
+const stack = (step = 2.5) => ({ weights: Array.from({ length: 1 + 95 / step }, (_, i) => 5 + i * step) })
+const done = (w: number, r: number): SetRow => ({ w, r, done: true })
+const equipment = { '2330': stack(), '0189': stack(), '0017': stack(5) }
+
+function open(ex: RoutineSlot = cfg, workouts: Workout[] = [], patch: Partial<State> = {}, mass: number | null = 80) {
+  const routine = { id: 'r', name: 'Test', ex: [ex] }
+  const active: Workout = { id: 'a', d: '2026-11-16', start, exposureStart: start, mass, routineId: 'r', entries: [] }
+  const S: State = { unit: 'kg', workouts, routines: [routine], active, stackWeights: equipment, ...patch }
+  active.entries = buildSessionEntries(S, routine)
+  const e = active.entries[0]!
+  return { S, active, e }
+}
+
+function saved(sets: SetRow[], ex: RoutineSlot = cfg, days = 1, mass: number | null = 80): Workout {
+  const { e } = open(ex)
+  const at = start - days * day
+  return { id: String(at), d: new Date(at).toISOString().slice(0, 10), start: at - 3600000, completedAt: at, mass,
+    routineId: 'r', entries: [{ ...e, sets: sets.map((row, workIndex) => ({ workIndex, ...row })) }] }
+}
+
+function log(S: State, e: Entry, i: number, r: number, side?: Side) {
+  expect(changeSet(S, e, i, 'r', r, side)).toBe(true)
+  expect(toggleLogged(S, e, i, side)).toBe(true)
+}
+
+it.each([[50, 6, 46, 45, 45], [50, 10, null, 50, 50], [50, 12, 52, 50, 52.5], [50, 14, 54, 55, 55], [25, 6, 23, 22.5, 22.5]])(
+  'keeps separate live and next choices after %i × %i', (w, r, raw, live, next) => {
+    const { S, e } = open()
+    expect(e.sets[0]).toMatchObject({ w: null, loadReason: { kind: 'missing', cause: 'history' } })
+    changeSet(S, e, 0, 'w', w)
+    expect(e.sets[1]!.loadReason).toEqual({ kind: 'inherit', set: 1, selected: w })
+    log(S, e, 0, r)
+    const reason = e.sets[1]!.loadReason!
+    expect(reason).toMatchObject({ kind: 'adp', source: { set: 1, w, r }, min: 8, max: 12, selected: live })
+    expect(reason.target).toBe(r === 12 ? undefined : raw ?? undefined)
+    const earlier = saved([done(w, r)], cfg, 56)
+    const again = open(cfg, [earlier]).e
+    expect(again.openingReason).toMatchObject({ kind: 'adp', source: { d: earlier.d, set: 1, w, r }, selected: next })
+    expect(again.openingReason!.target).toBe(raw ?? undefined)
+    expect(again.sets.every(row => row.w === next)).toBe(true)
+  })
+
+it('keeps the capped calculation, actual equal-distance alternative and strict smaller change', () => {
+  const ex = { ...cfg, repsMin: 10 }
+  const r = open(ex, [saved([done(62.5, 2)], ex)]).e.openingReason
+  expect(r).toMatchObject({ target: 43.75, change: -0.3, choice: 'direction', selected: 45, tie: 42.5 })
+  for (const [w, reps, choice] of [[5, 6, 'minimum'], [100, 14, 'maximum']] as const) {
+    expect(open(cfg, [saved([done(w, reps)])]).e.openingReason).toMatchObject({ choice, selected: w })
+  }
+  const loads = loadChoices({ stackWeights: { '2330': { weights: [20, 22.5] } } }, cfg)
+  const pick: LoadChoice = {}
+  expect(loads.nearest(21.5, undefined, 0, pick)).toBe(22.5)
+  expect(pick).toEqual({ choice: 'nearest', target: 21.5 })
+  expect(loads.conservative(21.5, pick)).toBe(20)
+  expect(pick.choice).toBe('down')
+  const noRack = open(cfg, [saved([done(50, 6)])], { stackWeights: {} })
+  expect(noRack.e.openingReason).toMatchObject({ inc: 2.5, choice: 'direction', target: 46, selected: 45 })
+})
+
+it('keeps the actual winner through fatigue and equal ties, replacing it on a same-number replay', () => {
+  const { S, e } = open({ ...cfg, weight: 50 })
+  log(S, e, 0, 14)
+  const first = structuredClone(e.sets[1]!.loadReason)
+  expect(first).toMatchObject({ source: { set: 1, r: 14 }, selected: 55 })
+  log(S, e, 1, 6)
+  expect(e.sets[2]!.loadReason).toEqual(first)
+  changeSet(S, e, 1, 'r', 10)
+  expect(e.sets[2]!.loadReason).toEqual(first)
+  changeSet(S, e, 0, 'r', 10)
+  expect(e.sets[2]!.loadReason).toMatchObject({ source: { set: 2, w: 55, r: 10 }, selected: 55 })
+  changeSet(S, e, 1, 'r', 14)
+  expect(e.sets[2]!.loadReason).toMatchObject({ source: { set: 2 }, selected: 60 })
+  expect(e.sets[1]!.loadReason).toEqual(first)
+  toggleLogged(S, e, 0)
+  expect(e.sets[2]!.loadReason).toEqual({ kind: 'plan', selected: 50 })
+  expect(e.sets[1]!.loadReason).toEqual(first)
+  log(S, e, 0, 6)
+  toggleLogged(S, e, 1)
+  expect(e.sets[1]!.loadReason).toMatchObject({ source: { set: 1, r: 6 }, selected: 45 })
+})
+
+it('uses the original work index after an incomplete Finish and never consults a later anchor', () => {
+  const p = saved([done(50, 10), { ...done(50, 14), workIndex: 3 }])
+  expect(open(cfg, [p]).e.openingReason).toMatchObject({ source: { set: 4, d: p.d }, selected: 55 })
+  p.entries[0]!.sets.shift()
+  expect(open(cfg, [p]).e.openingReason).toMatchObject({ kind: 'missing' })
+})
+
+it('converts only the recent observations that actually contribute to the opening estimate', () => {
+  const next = { ...cfg, repsMin: 7, reps: 10 }
+  const valid = saved([done(50, 12)], cfg, 42)
+  const { e } = open(next, [valid])
+  expect(e.openingReason).toMatchObject({ kind: 'estimate', midpoint: 8.5, target: 54.83, selected: 55,
+    inputs: [{ d: valid.d, set: 1, w: 50, r: 12 }] })
+  if (e.openingReason?.kind === 'estimate') expect(e.openingReason.estimate).toBeCloseTo(54.8311, 3)
+  const logs = [4, 3, 2, 1].map(i => saved([done(i === 4 ? 80 : 20, i === 4 ? 12 : 999)], cfg, i))
+  expect(open(next, logs).e.openingReason).toMatchObject({ kind: 'fallback', w: 20, d: logs[3]!.d, selected: 20 })
+  expect(open(next, logs, { stackWeights: { '2330': { weights: [25, 30] } } }).e.sets[0]).toMatchObject({
+    w: null, loadReason: { kind: 'fallback', w: 20, selected: null, choice: 'down' },
+  })
+  logs[2] = saved([done(50, 12)], cfg, 2)
+  expect(open(next, logs).e.openingReason).toMatchObject({ kind: 'estimate', inputs: [{ d: logs[2].d }], selected: 55 })
+})
+
+it.each(['L', 'R'] as const)('protects the pair from the first completed %s limb and reports only a unique weaker side', first => {
+  const other = first === 'L' ? 'R' : 'L'
+  const { S, e } = open({ ...cfg, id: '0189', side: true, repsMin: 16, reps: 24, weight: 50 })
+  expect(e.loadBasis).toBe('side')
+  log(S, e, 0, 6, first)
+  expect(changeSet(S, e, 0, 'w', 45, other)).toBe(false)
+  expect(e.sets[1]!.loadReason).toEqual(e.openingReason)
+  log(S, e, 0, 10, other)
+  expect(e.sets[1]!.loadReason).toMatchObject({ source: { side: first, w: 50, r: 6 }, selected: 45 })
+  changeSet(S, e, 0, 'r', 10, first)
+  expect(e.sets[1]!.loadReason).toMatchObject({ source: { w: 50, r: 10 }, selected: 50 })
+  expect(e.sets[1]!.loadReason).not.toHaveProperty('source.side')
+  expect(e.sets[1]!.sides?.L).not.toHaveProperty('loadReason')
+})
+
+it('keeps recommendations separate from manual corrections across reload, projection, copy and Finish', () => {
+  const { S, e } = open({ ...cfg, weight: 50 })
+  log(S, e, 0, 14)
+  const why = structuredClone(e.sets[1]!.loadReason)
+  expect(changeSet(S, e, 1, 'w', 53)).toBe(false)
+  changeSet(S, e, 1, 'w', 52.5)
+  changeSet(S, e, 1, 'w', 60)
+  log(S, e, 1, 10)
+  changeSet(S, e, 1, 'w', 57.5)
+  const savedState: State = JSON.parse(stateJson(S))
+  const a = savedState.active!
+  const row = a.entries[0]!.sets[1]!
+  expect(row).toMatchObject({ w: 57.5, weightOrigin: 'manual', loadReason: why })
+  expect(copyRowAt([row], 0)[1]).not.toHaveProperty('loadReason')
+  const finished = buildCompletedWorkout(a, { end: start + 60000 })
+  for (const value of [finished, outboundState(savedState), e.target, e.planned]) {
+    expect(JSON.stringify(value)).not.toMatch(/loadReason|loadBasis|openingReason/)
+  }
+  expect(finished.entries[0]!.sets[1]).toMatchObject({ w: 57.5, r: 10, workIndex: 1 })
+  expect(row.loadReason).toEqual(why)
+})
+
+it('retains the actual two previous suggestions and their separate equipment adjustments on one parent', () => {
+  const ex = { ...cfg, id: '0189', side: true, repsMin: 16, reps: 24, prog: 'off' }
+  const prior = saved([{ ...done(26, 20), sides: { L: done(22, 10), R: done(26, 10) } }], ex)
+  const { e } = open(ex, [prior], { startFrom: 'last' })
+  const row = e.sets[0]!
+  expect(row.sides).toMatchObject({ L: { w: 20 }, R: { w: 25 } })
+  expect(JSON.stringify(row.sides)).not.toContain('loadReason')
+  expect(row.loadReason).toMatchObject({ kind: 'last', left: { target: 22, selected: 20, choice: 'down' },
+    right: { target: 26, selected: 25, choice: 'down' } })
+  const text = loadExplanation(e, row, true).join(' ')
+  expect(text).toMatch(/Left.*22 kg.*20 kg.*Right.*26 kg.*25 kg/)
+  expect(text).not.toMatch(/Weaker|8–12|16–24/)
+})
+
+it('distinguishes assistance steps after Skip, calculated changes with mass and weighted added loads', () => {
+  for (const mass of [50, 70, 80]) {
+    const { S, e } = open(assisted, [], {}, mass)
+    expect(loadChoices(S, assisted).list!.at(-1)).toBe(mass - 5)
+    for (const w of [0, 12.5, mass, mass + 5]) expect(changeSet(S, e, 0, 'w', w)).toBe(false)
+    expect(e.loadBasis).toBe('assistance')
+  }
+  const p = saved([done(30, 10)], assisted)
+  const a = open(assisted, [p]).e.openingReason
+  expect(a).toMatchObject({ source: { w: 30 }, change: 0.04, target: 28, selected: 25 })
+  p.mass = null
+  const skipped = open(assisted, [p], {}, null).e.openingReason
+  expect(skipped).toMatchObject({ choice: 'step', selected: 25 })
+  expect(skipped).not.toHaveProperty('change')
+  const afterSkip = open(assisted, [p], {}, null).e
+  expect(loadExplanation(afterSkip, afterSkip.sets[0]!, false).join(' ')).toMatch(/Body weight unavailable.*One available step/)
+  for (const id of ['1027', '2749', '3235']) {
+    const other = { ...assisted, id }
+    const e = open(other, [saved([done(30, 11)], other, 1, null)], {}, null).e
+    const text = loadExplanation(e, e.sets[0]!, false).join(' ')
+    expect(text).toContain('One available step')
+    expect(text).not.toMatch(/Body weight|%/)
+  }
+  const belt = { ...cfg, id: '0841' }
+  expect(open(belt, [saved([done(20, 12)], belt)]).e.openingReason).toMatchObject({ target: 24 })
+  const zero = open(belt, [saved([done(0, 6)], belt)], { plates: { kg: { 1: 1, 1.25: 1 } } })
+  expect(loadChoices(zero.S, belt).list?.slice(0, 4)).toEqual([0, 1, 1.25, 2])
+  expect(zero.e.sets[0]).toMatchObject({ w: 0, loadReason: { choice: 'minimum', selected: 0 } })
+  expect(zero.e.openingReason).not.toHaveProperty('floorGoal')
+})
+
+it('replaces a provisional 75 kg after the late mass answer removes the last non-harder option', () => {
+  const p = saved([done(75, 12)], { ...cfg, id: '0017' }, 56)
+  const { e, S, active } = open(assisted, [p], {}, null)
+  expect(e.sets[0]!.loadReason).toMatchObject({ kind: 'fallback', selected: 75 })
+  active.mass = 75
+  refreshAfterMass(S, e)
+  expect(e.sets[0]).toMatchObject({ w: null, loadReason: { kind: 'fallback', selected: null, d: p.d } })
+  expect(e.openingReason).toEqual(e.sets[0]!.loadReason)
+  expect(e.sets[0]!.loadReason).not.toHaveProperty('change')
+})
+
+it('keeps a floor rep goal separate from a load change', () => {
+  const p = saved(Array.from({ length: 4 }, () => ({ ...done(5, 6), floor: 5 })), assisted)
+  const e = open(assisted, [p]).e
+  expect(e.sets[0]!.loadReason).toMatchObject({ kind: 'adp', selected: 5, floorGoal: 7, floorSets: 4 })
+  expect(e.target).toMatchObject({ weight: 5, reps: 7 })
+  expect(loadExplanation(e, e.sets[0]!, false).join(' ')).toMatch(/4 sets × 6 reps.*Every set met its goal.*4 sets × 7 reps/)
+  expect(loadExplanation(e, e.sets[0]!, true).join(' ')).not.toMatch(/4 sets|7 reps|6–10|%/)
+  p.entries[0]!.sets[2]!.r = 5
+  const held = open(assisted, [p]).e
+  expect(held.target?.reps).toBe(6)
+  expect(loadExplanation(held, held.sets[0]!, false).join(' ')).toContain('until every set meets its goal')
+  const capped = { ...assisted, reps: 6, sets: 6 }
+  const ceiling = open(capped, [saved(Array.from({ length: 6 }, () => ({ ...done(5, 6), floor: 5 })), capped)]).e
+  expect(loadExplanation(ceiling, ceiling.sets[0]!, false).join(' ')).toContain('harder variation')
+  expect(loadExplanation(ceiling, ceiling.sets[0]!, true).join(' ')).not.toMatch(/6 sets|variation|%/)
+})
+
+it('keeps late mass, two independent profiles and reopened evidence separate', () => {
+  const prior = saved([done(30, 10)], assisted)
+  const ex = { ...assisted, reps: 12 }
+  const first = open(ex, [prior], { hideSuggestedReps: true }, null)
+  const second = open(ex, [structuredClone(prior)], { hideSuggestedReps: false, stackWeights: { '0017': { weights: [10, 20, 30] } } }, 70)
+  const original = stateJson(first.S)
+  const row = first.e.sets[0]!
+  expect(row.loadReason).toMatchObject({ kind: 'fallback', massMissing: true, selected: 30 })
+  expect(loadExplanation(first.e, row, true).join(' ')).toContain('Body weight unavailable')
+  expect(second.e.sets[0]!.loadReason).toMatchObject({ kind: 'estimate', midpoint: 9, selected: 20 })
+  changeSet(second.S, second.e, 0, 'w', 10)
+  log(second.S, second.e, 0, 14)
+  expect(stateJson(first.S)).toEqual(original)
+  const restored: State = JSON.parse(original)
+  const e = restored.active!.entries[0]!
+  restored.active!.mass = 80
+  refreshAfterMass(restored, e)
+  expect(e.sets[0]!.loadReason).toMatchObject({ kind: 'estimate', selected: 30 })
+  expect(loadExplanation(e, e.sets[0]!, true).join(' ')).not.toMatch(/unavailable|9 reps|28.74/)
+  expect(row.loadReason).toMatchObject({ kind: 'fallback', massMissing: true })
+})
+
+it('keeps the rung calculation with the row through collapse, notes, rep edits and a new work reference', () => {
+  const { S, e } = open({ ...cfg, ...own, weight: 15 })
+  expect(e.sets[0]!.loadReason).toMatchObject({ kind: 'ramp', pct: 50, w: 15, target: 7.5, selected: 7.5 })
+  expect(e.sets[1]!.loadReason).toMatchObject({ pct: 75, target: 11.25, choice: 'down', selected: 10 })
+  e.sets[1]!.note = 'keep'
+  changeSet(S, e, 1, 'r', 4)
+  changeSet(S, e, 2, 'w', 7.5)
+  expect(e.sets[0]).toMatchObject({ note: 'keep', r: 4, w: 5, loadReason: { kind: 'ramp', w: 7.5, pct: 75, target: 5.63, selected: 5 } })
+  expect(e.sets[1]).toMatchObject({ w: 7.5, weightOrigin: 'manual', loadReason: { kind: 'plan', selected: 15 } })
+})
+
+it('keeps logged assisted warm-ups until Undo, then uses the new inverse percentage', () => {
+  const { e, S } = open({ ...assisted, ...own, weight: 30 })
+  const why = structuredClone(e.sets[0]!.loadReason)
+  expect(why).toMatchObject({ kind: 'ramp', w: 30, pct: 50, inverse: true, target: 45, selected: 45 })
+  expect(e.sets[1]!.loadReason).toMatchObject({ pct: 75, target: 37.5, selected: 40, choice: 'up' })
+  log(S, e, 0, 5)
+  changeSet(S, e, 2, 'w', 50)
+  expect(e.sets[0]!.loadReason).toEqual(why)
+  toggleLogged(S, e, 0)
+  expect(e.sets[0]!.loadReason).toMatchObject({ w: 50, pct: 50, target: 75, selected: 75 })
+})
+
+it.each([
+  { id: '0025', rung: { wb: true, r: 5 }, initial: 20, manual: 25, source: 'Bar only' },
+  { id: '0841', rung: { wp: 0, r: 5 }, initial: 0, manual: 5, source: 'No extra weight was prescribed.' },
+])('keeps the manual $id warm-up and its original source through completion and reopen', ({ id, rung, initial, manual, source }) => {
+  const { S, e } = open({ ...cfg, id, weight: 30, warmup: 'own', warmupRows: [rung] })
+  const reason = structuredClone(e.sets[0]!.loadReason)
+  expect(reason?.selected).toBe(initial)
+  const check = (ex: Entry, w: number) => {
+    const row = ex.sets[0]!
+    expect(row.w).toBe(w)
+    expect(row.loadReason).toEqual(reason)
+    for (const hide of [true, false]) {
+      const text = loadExplanation(ex, row, hide).join(' ')
+      expect(text).toContain('You entered ' + w + ' kg')
+      expect(text).toContain('The original suggestion was ' + initial + ' kg')
+      expect(text).toContain(source)
+    }
+  }
+  expect(changeSet(S, e, 0, 'w', manual)).toBe(true)
+  check(e, manual)
+  const corrected = manual + 2.5
+  expect(changeSet(S, e, 0, 'w', corrected)).toBe(true)
+  log(S, e, 0, 5)
+  check(e, corrected)
+  check(JSON.parse(stateJson(S)).active.entries[0], corrected)
+})
+
+it.each([45, 35])('limits an assisted count warm-up after logging %i kg and raising work to 50', from => {
+  const { S, e } = open({ ...assisted, weight: 30, warmupSets: 2 })
+  expect(e.sets[0]!.w).toBe(45)
+  if (from !== 45) expect(changeSet(S, e, 0, 'w', from)).toBe(true)
+  log(S, e, 0, 5)
+  expect(changeSet(S, e, 2, 'w', 50)).toBe(true)
+  expect(e.sets.slice(0, 3).map(row => row.w)).toEqual([from, 50, 50])
+  const reopened: Entry = JSON.parse(stateJson(S)).active.entries[0]
+  const row = reopened.sets[1]!
+  expect(row.loadReason).toMatchObject({ kind: 'ramp', from, inverse: true, workLimit: true, w: 50, target: 50, selected: 50 })
+  const text = loadExplanation(reopened, row, true).join(' ')
+  expect(text).not.toMatch(/Halfway|%/)
+  expect(text).toContain(from + ' kg of assistance')
+  expect(text).toMatch(/50 kg of assistance.*harder/)
+  // With the same previous warm-up, a lower working pin uses the real midpoint again.
+  expect(changeSet(S, e, 2, 'w', 30)).toBe(true)
+  const next = e.sets[1]!
+  expect(next.loadReason).not.toHaveProperty('workLimit')
+  expect(next.loadReason?.target).toBe((from + 30) / 2)
+  expect(loadExplanation(e, next, false).join(' ')).toMatch(/Halfway.*30 kg of assistance.*above the target/)
+})
+
+it.each(['adp', 'off'])('identifies the cleared source of an inherited %s load', prog => {
+  const { S, e } = open({ ...cfg, prog, weight: 50 })
+  expect(changeSet(S, e, 0, 'w', null)).toBe(true)
+  for (const row of e.sets.slice(1)) {
+    expect(row.w == null).toBe(true)
+    expect(row.loadReason).toEqual({ kind: 'inherit', set: 1, selected: null })
+    expect(loadExplanation(e, row, true)).toEqual(['The weight for set 1 is blank.'])
+  }
+  expect(changeSet(S, e, 0, 'w', 45)).toBe(true)
+  for (const row of e.sets.slice(1)) {
+    expect(row.w).toBe(45)
+    expect(loadExplanation(e, row, false).join(' ')).toMatch(/manual entry from set 1.*45 kg/)
+  }
+})
+
+it('keeps an unknown inherited source distinct from a failed equipment selection', () => {
+  const { e } = open()
+  const blank = { kind: 'inherit', set: 0, selected: null } as const
+  const blocked = { ...blank, set: 1, target: 20, choice: 'nearest' } as const
+  for (const loadReason of [blank, { ...blocked, choice: undefined }, { ...blocked, target: undefined }]) {
+    expect(loadExplanation(e, { loadReason }, false)).toEqual(['The reason for this weight is unavailable.'])
+  }
+  expect(loadExplanation(e, { loadReason: blocked }, false)).toEqual(['No suitable weight is available.'])
+})
+
+it('tracks the half-gap, fixed-bar minimum, plate conventions and replacement override', () => {
+  const { S, e } = open({ ...cfg, weight: 50, warmupSets: 2 })
+  expect(e.sets[1]!.loadReason).toMatchObject({ kind: 'ramp', w: 50, from: 25, selected: 37.5 })
+  goLighter(S, 'load')
+  expect(e.sets[2]!.loadReason).toMatchObject({ kind: 'lighter', w: 50, pct: -10, selected: 45 })
+  const bars = open({ ...cfg, ...own, id: '0025', weight: 30 }, [], { stackWeights: { '0025': { weights: [10, 15, 25, 30] } } })
+  expect(bars.e.sets[0]!.loadReason).toMatchObject({ w: 30, pct: 50, selected: 15 })
+  const bare = open({ ...cfg, ...own, warmupRows: [{ wb: true, r: 5 }], id: '0025', weight: 30 }, [],
+    { stackWeights: { '0025': { weights: [10, 15, 20, 25, 30] } } }).e
+  expect(loadExplanation(bare, bare.sets[0]!, false).join(' ')).toMatch(/Bar only.*20 kg/)
+  const smith = Object.values(EXIDX).find(x => x.eq === 'smith machine')!.id
+  expect(loadBasisFor({ barWeights: { [smith]: 0 } }, { id: smith })).toBe('plates')
+  expect(loadBasisFor({ barWeights: { '0025': 20 } }, { id: '0025' })).toBe('system')
+  expect(loadBasisFor({}, { id: '0294' })).toBe('each')
+  expect(loadBasisFor({}, cfg)).toBe('total')
+})
+
+it('distinguishes row-specific history, confirmed, session and weekly overrides', () => {
+  const p = saved([done(50, 10), done(45, 9)])
+  const last = open({ ...cfg, prog: 'off' }, [p]).e
+  expect(last.sets[1]!.loadReason).toMatchObject({ kind: 'last', set: 2, w: 45, d: p.d })
+  const confirmed = open({ ...cfg, prog: 'linear' }, [], { exWeights: { '2330': { w: 51 } } })
+  expect(confirmed.e.sets[0]!.loadReason).toMatchObject({ kind: 'confirmed', target: 51, selected: 50, choice: 'down' })
+  const target = { rid: 'r', d: '2026-11-16', unit: 'kg', ex: [{ id: '2330', rows: [{ w: 35, r: 10 }] }] }
+  const replacement = open(cfg, [p], { sessionTargets: { t: target } }).e
+  expect(replacement.sets[0]!.loadReason).toEqual({ kind: 'session', selected: 35 })
+  expect(replacement.openingReason).toBeUndefined()
+  const deload = open(cfg, [p], { weekStart: 1, deloadCycle: { extra: ['2026-11-16'] } }).e
+  expect(deload.deload).toBe(true)
+  expect(deload.sets[0]!.loadReason).toMatchObject({ kind: 'weekly', d: p.d, w: 50, selected: 50 })
+})
+
+it('records the native criterion that kept or moved the load without changing the prescription', () => {
+  for (const [prog, reps, rule, w] of [
+    ['linear', [12, 12], 'all', 52.5], ['linear', [12, 10], 'pending', 50], ['greyskull', [12, 24], 'double', 55],
+    ['double', [9, 10], 'reps', 50], ['steady', [9, 9], 'reps', 50], ['triple', [12, 12], 'sets', 50],
+    ['density', [12, 12], 'shorter', 50], ['ladder', [8, 8], 'ladder', 50], ['undulating', [10, 10], 'undulating', null],
+  ] as const) {
+    const ex = { ...cfg, prog, sets: 2, setsMax: 3, restSec: 90 }
+    const p = saved(reps.map(r => done(50, r)), ex)
+    const e = open(ex, [p]).e
+    expect(e.sets[0]!.loadReason, prog).toMatchObject({ kind: 'native', rule, policy: prog, d: p.d, w: 50, selected: e.sets[0]!.w })
+    if (w != null) expect(e.sets[0]!.w, prog).toBe(w)
+  }
+  const linear = { ...cfg, prog: 'linear', sets: 2, weight: 50 }
+  const misses = [3, 2, 1].map(d => saved([done(50, 6), done(50, 6)], linear, d))
+  expect(open(linear, misses).e.sets[0]!.loadReason).toMatchObject({ rule: 'epley', stalls: 3 })
+  expect(open({ ...linear, reps: 15 }, misses).e.sets[0]!.loadReason).toMatchObject({ rule: 'restart' })
+})
+
+it('identifies the last-row criterion in triple progression and the shortest successful density rest', () => {
+  const triple = { ...cfg, prog: 'triple', sets: 2, setsMax: 3, weight: 50 }
+  const p = saved([done(50, 12), done(50, 12), done(50, 9)], triple)
+  Object.assign(p.entries[0]!.target!, { rowReps: [12, 12, 8], sets: 3 })
+  const e = open(triple, [p]).e
+  expect(e.target?.rowReps).toEqual([12, 12, 10])
+  expect(loadExplanation(e, e.sets[2]!, false).join(' ')).toMatch(/Target 8 reps.*Last set.*9 reps.*10 reps on the last set/)
+  expect(loadExplanation(e, e.sets[2]!, true).join(' ')).not.toMatch(/8|9|10|12/)
+  for (const [reps, expected] of [
+    [[12, 12, 7], /Set 3.*7 reps.*Target 8 reps/],
+    [[12, 11, 8], /Set 2.*11 reps.*Target 12 reps/],
+  ] as const) {
+    p.entries[0]!.sets.forEach((s, i) => { s.r = reps[i] })
+    const held = open(triple, [p]).e
+    const visible = loadExplanation(held, held.sets[0]!, false).join(' ')
+    expect(visible).toMatch(expected)
+    expect(visible).toContain('until every set')
+    expect(loadExplanation(held, held.sets[0]!, true).join(' ')).not.toMatch(/7 reps|8 reps|11 reps|12 reps/)
+  }
+  const density = { ...cfg, prog: 'density', sets: 2, restSec: 90, restMin: 45 }
+  const last = saved([done(50, 12), done(50, 12)], density)
+  last.entries[0]!.target!.restSec = 45
+  const raised = open(density, [last]).e
+  expect(raised.target?.restSec).toBe(90)
+  expect(raised.sets[0]!.loadReason).toMatchObject({ rule: 'density', rest: 45, selected: 52.5 })
+  expect(loadExplanation(raised, raised.sets[0]!, false).join(' ')).toMatch(/shortest rest.*45 s.*52.5 kg/)
+})
+
+it('distinguishes an Epley fallback below one step from a real equipment minimum', () => {
+  const ex = { id: '2330', weight: 1, inc: 2.5, prog: 'linear', sets: 2, reps: 10 }
+  const { e } = open(ex, [3, 2, 1].map(d => saved([done(1, 7), done(1, 8)], ex, d)), { stackWeights: {} })
+  expect(e.sets[0]!.w).toBe(1)
+  const text = loadExplanation(e, e.sets[0]!, false).join(' ')
+  expect(text).toMatch(/No lighter step.*1 kg/)
+  expect(text).not.toContain('minimum')
+})
+
+it('explains the heavier Epley tiebreak only for equal errors and rep changes', () => {
+  const ex = { id: '2330', weight: 37.5, inc: 2.5, prog: 'linear', sets: 2, reps: 10 }
+  const misses = [3, 2, 1].map(d => saved([done(37.5, 7), done(37.5, 8)], ex, d))
+  const { e } = open(ex, misses)
+  const row = e.sets[0]!
+  expect(row.w).toBe(35)
+  expect(row.loadReason).toMatchObject({ rule: 'epley', max: 45, target: 33.75, choice: 'epley', selected: 35, tie: 32.5 })
+  expect(loadExplanation(e, row, false).join(' ')).toMatch(/33\.75 kg.*35 kg total gives the closest strength estimate.*32\.5 kg total was equally close. The heavier option won/)
+  expect(loadExplanation({ ...e, deload: false }, row, true).join(' ')).not.toMatch(/33\.75|32\.5|equally|heavier|10 reps/)
+})
+
+it('explains an Epley tie resolved by fewer rep changes before comparing weights', () => {
+  const ex = { ...cfg, weight: 52.5, prog: 'double', sets: 2 }
+  const { e } = open(ex, [3, 2, 1].map(d => saved([done(52.5, 6), done(52.5, 6)], ex, d)))
+  const row = e.sets[0]!
+  expect(row.w).toBe(47.5)
+  expect(row.loadReason).toMatchObject({ rule: 'epley', max: 66.2, reps: 12, tie: 52.5, tieReps: 8 })
+  const text = loadExplanation(e, row, false).join(' ')
+  expect(text).toMatch(/47\.5 kg total.*52\.5 kg total × 8 reps was equally close.*closer to the planned rep count/)
+  expect(text).not.toMatch(/heavier option|lower value/)
+  expect(loadExplanation({ ...e, deload: false }, row, true).join(' ')).not.toMatch(/equally close|8 reps|12 reps/)
+})
+
+it('explains the Greyskull ceiling and keeps a double change separate from the configured increment', () => {
+  const ex = { ...cfg, prog: 'greyskull', sets: 2 }
+  const { e } = open(ex, [saved([done(97.5, 12), done(97.5, 24)], ex)])
+  expect(e.sets[0]!.w).toBe(100)
+  expect(loadExplanation(e, e.sets[0]!, false).join(' ')).toMatch(/twice the target.*100 kg total is the maximum/)
+  expect(loadExplanation(e, e.sets[0]!, true).join(' ')).not.toMatch(/twice|double|12 reps|24 reps/)
+  const help = { ...ex, id: '0017', inc: 5 }
+  const next = open(help, [saved([done(30, 12), done(30, 24)], help)]).e
+  expect(loadExplanation(next, next.sets[0]!, false).join(' ')).toMatch(/20 kg of assistance.*Weight step.*5 kg.*10 kg less assistance/)
+})
+
+it('limits the triple deload comparison to strictly lighter choices', () => {
+  const ex = { ...cfg, prog: 'triple', sets: 2, setsMax: 3, weight: 50 }
+  const misses = [3, 2, 1].map(d => {
+    const p = saved([done(50, 6), done(50, 6)], ex, d)
+    Object.assign(p.entries[0]!.target!, { reps: 12, rowReps: [12, 12] })
+    return p
+  })
+  const { e } = open(ex, misses)
+  expect(e.sets[0]!.w).toBe(47.5)
+  expect(loadExplanation(e, e.sets[0]!, false).join(' ')).toMatch(/49\.74 kg.*47\.5 kg total is the closest lighter option/)
+})
+
+it('reports the actual opposite tiebreaks on a 33.75 kg deload', () => {
+  for (const [prog, w, label] of [['triple', 32.5, 'lower value'], ['greyskull', 35, 'heavier option']] as const) {
+    const ex = { ...cfg, prog, repsMin: 10, sets: 2, weight: 37.5 }
+    const { e } = open(ex, [3, 2, 1].map(d => saved([done(37.5, 6), done(37.5, 6)], ex, d)))
+    expect(e.sets[0]!.w).toBe(w)
+    expect(loadExplanation(e, e.sets[0]!, false).join(' ')).toContain('equally close. The ' + label + ' won.')
+  }
+})
+
+it('retains an optional paired timed load without claiming a duration increase chose it', () => {
+  const ex = { id: '0463', mode: 'time', sec: 30, sets: 2, prog: 'time', side: true }
+  const { S, e } = open(ex)
+  expect(e.sets[0]!.loadReason).toEqual({ kind: 'optional', selected: 0 })
+  expect(e.sets[1]!.loadReason).toBeUndefined()
+  changeSet(S, e, 1, 'w', 12.25)
+  expect(e.sets[2]!.loadReason).toEqual({ kind: 'inherit', set: 1, selected: 12.25 })
+  const p = saved(e.sets.map(row => ({ ...row, done: true })), ex)
+  const later = open(ex, [p], { startFrom: 'last' }).e
+  expect(later.sets[0]!.loadReason).toMatchObject({ kind: 'last', d: p.d, w: 12.25 })
+  expect(later.sets[1]!.loadReason).toBeUndefined()
+  expect(later.sets[0]!.sec).toBeGreaterThan(30)
+  refreshAdp(S, e)
+  expect(e.sets[0]!.w).toBe(12.25)
+})

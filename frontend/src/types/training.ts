@@ -114,6 +114,40 @@ export interface ExerciseCfg {
 /** What a routine's exercise asked for, as stamped on an entry (`entry.planned`, issue #275). */
 export type Resistance = 'external' | 'assisted' | 'unknownHelp' | 'body' | 'unweighted' | 'weighted' | 'unknown'
 
+export type LoadBasis = 'assistance' | 'each' | 'total' | 'side' | 'added' | 'plates' | 'system'
+export type Observation = { d?: string; set: number; w: number; r: number; side?: Side }
+export type LoadChoice = {
+  target?: number
+  choice?: 'nearest' | 'direction' | 'step' | 'down' | 'up' | 'minimum' | 'maximum' | 'grid' | 'lighter' | 'epley' | 'hold'
+  tie?: number
+  /** Reps on a tied Epley alternative when the rep change broke the tie. */
+  tieReps?: number
+  inc?: number
+  /** A count-based assisted warm-up stopped at working assistance before snapping. */
+  workLimit?: true
+}
+export type NativeRule = 'restart' | 'all' | 'double' | 'pending' | 'limit' | 'reps' | 'lastReps' | 'sets' |
+  'shorter' | 'longer' | 'density' | 'body' | 'ladder' | 'deload' | 'epley' | 'undulating'
+
+/** Only facts that supplied this row. Dates and ordinals identify evidence without retaining a workout. */
+export type LoadReason = Readonly<LoadChoice & { selected: number | null } & (
+  | { kind: 'plan' | 'session' | 'confirmed' | 'optional' | 'bar' | 'body' }
+  | { kind: 'missing'; cause: 'history' | 'equipment' | 'work' }
+  | { kind: 'last' | 'weekly'; d?: string; set?: number; w: number; r?: number;
+      left?: LoadChoice & { selected: number }; right?: LoadChoice & { selected: number } }
+  | ({ kind: 'fallback'; massMissing?: true } & Observation)
+  | { kind: 'inherit'; set: number }
+  | { kind: 'lighter'; w: number; pct: number }
+  | { kind: 'ramp'; w: number; pct?: number; from?: number; inverse?: boolean }
+  | { kind: 'estimate'; inputs: Observation[]; midpoint: number; estimate: number }
+  | { kind: 'adp'; source: Observation; min: number; max: number; change?: number; capped?: true; massMissing?: true;
+      floorGoal?: number; floorSets?: number; floorCheck?: { sets: number; goal: number; met: boolean }; harderVariation?: boolean }
+  | { kind: 'native'; rule: NativeRule; policy: string; d?: string; w: number; goal: number; low?: number; ok: boolean;
+      reps?: number; sets?: number; stalls?: number; last?: number; missed?: { set: number; r?: number };
+      rest?: number; before?: number; max?: number; factor?: number; base?: number }
+)>
+export type CaptureLoad = (reason: LoadReason) => void
+
 export interface Planned {
   first?: boolean
   policy?: string

@@ -11,7 +11,7 @@ import { modeOf, isPerSide } from './modes.ts'
 import { lastEntryFor } from './lookups.ts'
 import { insertWarmupRow } from './warmups.ts'
 import type { Drop, SetRow, State } from '../../types/model.ts'
-import type { DropGrid, ExerciseCfg, MaybeRow, Side } from '../../types/training.ts'
+import type { DropGrid, ExerciseCfg, LoadChoice, LoadReason, MaybeRow, Side } from '../../types/training.ts'
 import type { BuildOptions } from '../../types/history.ts'
 
 /** A planned exercise: its settings and the exercise it is for. */
@@ -126,6 +126,16 @@ function buildWorkSets(S: State, cfg: PlanCfg, options: BuildOptions = {}): SetR
   // once — kept opening at 15 while the routine still read "2 × 10" (#275). Freestyle has no
   // plan to own anything and keeps reproducing what you did (preferLast).
   const planReps = !!options.planReps && !preferLast && cfg.reps! > 0
+  const reasonFor = (prev: MaybeRow, w: number | null | undefined, selected = w, pick: LoadChoice = {}): LoadReason => {
+    const load = { selected: selected ?? null, ...pick }
+    if (w == null) return { kind: 'missing', cause: 'history', ...load }
+    if (prev && last) {
+      const ordinal = prev.workIndex ?? last.sets.indexOf(prev)
+      const set = mode === 'time' && isPerSide(cfg) ? Math.floor(ordinal / 2) + 1 : ordinal + 1
+      return { kind: 'last', d: last.d, set, w, ...(prev.r ? { r: prev.r } : {}), ...load }
+    }
+    return { kind: w === 0 ? 'optional' : 'plan', ...load }
+  }
 
   if (mode === 'cardio') {
     for (let i = 0; i < n; i++) {
@@ -142,7 +152,8 @@ function buildWorkSets(S: State, cfg: PlanCfg, options: BuildOptions = {}): SetR
     for (let i = 0; i < n; i++) {
       const prev = prevAt(i)
       const carried = prev && prev.m! > 0 ? prev : null
-      sets.push({ m: carried ? carried.m : (cfg.m || 20), w: carried ? (carried.w || 0) : (cfg.weight || 0), done: false })
+      const w = carried ? (carried.w || 0) : (cfg.weight || 0)
+      sets.push({ m: carried ? carried.m : (cfg.m || 20), w, done: false, ...(options.suggested ? { loadReason: reasonFor(carried, w) } : {}) })
     }
     return sets
   }
@@ -164,6 +175,7 @@ function buildWorkSets(S: State, cfg: PlanCfg, options: BuildOptions = {}): SetR
         // Last time may contain only one completed side of an earlier hold.
         if (row.side === 'R') row.w = sets[i - 1]!.w
       }
+      if (options.suggested && row.side !== 'R') row.loadReason = reasonFor(carried, row.w)
       sets.push(row)
     }
     return sets
@@ -179,10 +191,13 @@ function buildWorkSets(S: State, cfg: PlanCfg, options: BuildOptions = {}): SetR
     // A deload uses the routine's target weight; a routine that never set one (weight 0) falls
     // back to the last regular load rather than prescribing an empty bar.
     const lastRegular = last ? (last.sets[i] || last.sets[last.sets.length - 1]) : null
-    const w = 'openingLoad' in options ? options.openingLoad : useTarget
-      ? (cfg.weight! > 0 ? cfg.weight : (lastRegular && lastRegular.r! > 0 ? lastRegular.w : cfg.weight))
-      : usable ? usable.w : (conf && conf.w! > 0 ? conf.w : cfg.weight)
-    const row: SetRow = { w: w != null && options.suggested ? options.suggested(w) : w, r: planReps || !usable ? cfg.reps : usable.r, done: false }
+    const previous = useTarget ? (!(cfg.weight! > 0) && lastRegular && lastRegular.r! > 0 ? lastRegular : null) : usable
+    const confirmed = !useTarget && !previous && conf && conf.w! > 0
+    const w = 'openingLoad' in options ? options.openingLoad : previous ? previous.w : confirmed ? conf.w : cfg.weight
+    const pick: LoadChoice = {}
+    const row: SetRow = { w: w != null && options.suggested ? options.suggested(w, pick) : w, r: planReps || !usable ? cfg.reps : usable.r, done: false }
+    if (options.suggested) row.loadReason = options.openingReason ?? (confirmed
+      ? { kind: 'confirmed', selected: row.w ?? null, ...pick } : reasonFor(previous, w, row.w, pick))
     // Pyramid sets: the plan owns each set's own target; a max set opens at what you managed
     // in that same set last time, so the number to beat is already there.
     if (isPyramid(cfg)) {
@@ -219,7 +234,10 @@ function seedSideFromLast(row: SetRow, prev: SetRow, planReps: boolean): SetRow 
   const base = makeSideSet(row)
   if (!isSideSet(prev)) return base
   const carry = (s: SetRow | null | undefined, key: Side) => ({ w: Number(s?.w) || 0, r: planReps ? base.sides![key]!.r : Number(s?.r) || 0, done: false })
-  return syncSideAggregate({ ...base, sides: { L: carry(prev.sides.L, 'L'), R: carry(prev.sides.R, 'R') } })
+  const sides = { L: carry(prev.sides.L, 'L'), R: carry(prev.sides.R, 'R') }
+  if (base.loadReason?.kind === 'last' && sides.L.w !== sides.R.w)
+    base.loadReason = { ...base.loadReason, left: { selected: sides.L.w }, right: { selected: sides.R.w } }
+  return syncSideAggregate({ ...base, sides })
 }
 
 /**

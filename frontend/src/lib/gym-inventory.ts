@@ -406,7 +406,9 @@ export function reRoundOpenSets(S: GymDoc | null | undefined): number {
     for (const [i, row] of e.sets.entries()) {
       if (row.w == null || loads.valid(row.w) || keep(row)) continue
       if (row.side && weightLocked(e, i)) continue
-      row.w = loads.suggested(row.w)
+      const pick = {}
+      row.w = loads.suggested(row.w, pick)
+      if (row.loadReason) row.loadReason = { ...row.loadReason, ...pick, selected: row.w }
       if (isSideSet(row)) row.sides.L.w = row.sides.R.w = row.w
     }
     if (mode === 'reps') {
