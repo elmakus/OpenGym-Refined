@@ -6,7 +6,7 @@ import { refreshAdp } from './adp.ts'
 import { barFloor } from './history/build-sets.ts'
 import { modeOf, repStep } from './history/modes.ts'
 import { cascadeWeight, setSpanAt } from './history/row-edit.ts'
-import { keepLiveWeight, liveReramp, rerampWarmups } from './history/warmups.ts'
+import { keepLiveWeight, liveReramp, rerampWarmups, withRungWeight } from './history/warmups.ts'
 import { forecast } from './nuzzo.ts'
 import { exView, shownWeight, viewTarget } from './ex-unit.js'
 import { loadChoices } from './plates.ts'
@@ -114,8 +114,13 @@ export function toggleLogged(S: State, e: Entry, i: number, side?: Side) {
   if (loads?.list) {
     // Only the withdrawn rung lost its protection. Other warmups keep their current state.
     const work = e.sets.find(ordinary)?.w
-    const ramp = work != null && loads.conservative(work) == null ? null : loads.ramp
-    e.sets = rerampWarmups(e.sets, ramp, 0, true, row => row !== logged)
+    if (work == null) {
+      // A mass answer can invalidate a logged pin after the working load was cleared.
+      if (!loads.valid(logged.w)) e.sets[i] = { ...withRungWeight(logged, null), loadReason: { kind: 'missing', cause: 'work', selected: null } }
+    } else {
+      const ramp = loads.conservative(work) == null ? null : loads.ramp
+      e.sets = rerampWarmups(e.sets, ramp, 0, true, row => row !== logged)
+    }
   }
   return true
 }

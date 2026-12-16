@@ -276,6 +276,36 @@ it('keeps logged assisted warm-ups until Undo, then uses the new inverse percent
   expect(e.sets[0]!.loadReason).toMatchObject({ w: 50, pct: 50, target: 75, selected: 75 })
 })
 
+it.each([false, true])('withdraws an illegal automatic pin with blank work only after the final Undo (paired %s)', side => {
+  const { e, S, active } = open({ ...assisted, ...own, side }, [], {}, null)
+  const limb = side ? 'R' : undefined
+  expect(changeSet(S, e, 0, 'w', 60, limb)).toBe(true)
+  expect(e.sets[0]).toMatchObject({ w: 90, loadReason: { pct: 50, target: 90, selected: 90 } })
+  log(S, e, 0, 9, limb)
+  if (side) log(S, e, 0, 7, 'L')
+  expect(changeSet(S, e, 1, 'w', 85, limb)).toBe(true)
+  log(S, e, 1, 6, limb)
+  expect(changeSet(S, e, 2, 'w', null, limb)).toBe(true)
+  active.mass = 80
+  refreshAfterMass(S, e)
+  expect(e.sets[0]).toMatchObject({ done: true, w: 90, loadReason: { selected: 90 } })
+  if (side) {
+    expect(toggleLogged(S, e, 0, 'L')).toBe(true)
+    expect(e.sets[0]!.sides!.R).toMatchObject({ done: true, w: 90, r: 9 })
+  }
+  expect(toggleLogged(S, e, 0, limb)).toBe(true)
+  const row = e.sets[0]!
+  expect(row).toMatchObject({ w: null, done: false })
+  expect(loadExplanation(e, row, true)).toEqual(['The working weight is missing.'])
+  if (side) expect(row.sides).toMatchObject({ L: { w: null, r: 7 }, R: { w: null, r: 9 } })
+  else expect(row.r).toBe(9)
+  expect(toggleLogged(S, e, 1, limb)).toBe(true)
+  expect(e.sets[1]).toMatchObject({ w: 85, weightOrigin: 'manual' })
+  expect(changeSet(S, e, 2, 'w', 50, limb)).toBe(true)
+  expect(e.sets[0]).toMatchObject({ w: 75, loadReason: { pct: 50, target: 75, selected: 75 } })
+  expect(e.sets[1]!.w).toBe(85)
+})
+
 it.each([
   { id: '0025', rung: { wb: true, r: 5 }, initial: 20, manual: 25, source: 'Bar only' },
   { id: '0841', rung: { wp: 0, r: 5 }, initial: 0, manual: 5, source: 'No extra weight was prescribed.' },
