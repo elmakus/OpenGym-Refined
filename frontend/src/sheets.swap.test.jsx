@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { swapActiveWorkoutExercise, swapActiveWorkoutToBackup } from './sheets.jsx'
 import { buildCombinedEntries } from './lib/session-merge.js'
+import { refreshAfterMass } from './lib/session-start.js'
 import { buildCompletedWorkout } from './lib/finish-workout.ts'
 import { EXDB } from './lib/exercises.ts'
 import { hiddenReps } from './lib/live-logging.ts'
@@ -325,6 +326,35 @@ describe('a free swap keeps the slot\'s sets, reps and rest (Discord)', () => {
       planned: { sets: 3, repsMin: 8, reps: 12, first: true, policy: 'adp' }, target: { restSec: 75 } })
     expect(after.active.entries[0].sets.map(s => s.w)).toEqual([expected, expected, expected])
     expect(after.routines).toEqual(S.routines)
+  })
+
+  it.each([[null, 40, 35, 25], [null, 80, 85, 35], [20, 40, 35, 20]])('keeps only the planned seed %s when swapping back before the mass answer (%i to %i)', (weight, mass, answer, expected) => {
+    const start = Date.now()
+    const slot = { id: '0017', sets: 2, repsMin: 6, reps: 10, prog: 'adp', weight, subs: ['2330'] }
+    const old = { id: 'before', ex: [{ ...slot, weight: null, repsMin: 8, reps: 12 }] }
+    const current = { id: 'today', ex: [slot] }
+    const S = { ...clone(DEF), routines: [old, current], stackWeights: { '0017': { weights: Array.from({ length: 20 }, (_, i) => 5 + i * 5) } } }
+    const prior = start - 35 * 86400000
+    const past = { id: 'past', start: prior, exposureStart: prior, mass, routineIds: [old.id] }
+    const { entries } = buildCombinedEntries(S, past.routineIds)
+    entries[0].sets = [{ w: 30, r: 8, done: true }]
+    S.workouts = [buildCompletedWorkout({ ...past, entries }, { end: past.start + 60000 })]
+    S.active = { id: 'live', start, exposureStart: start, mass: null, routineIds: [current.id], cur: 0 }
+    S.active.entries = buildCombinedEntries(S, S.active.routineIds).entries
+    useStore.setState({ S })
+    const live = () => useStore.getState().S.active.entries[0]
+    expect(live().sets[0].w).toBe(weight ?? 30)
+    swapActiveWorkoutToBackup(0, '2330')
+    expect(live().id).toBe('2330')
+    swapActiveWorkoutToBackup(0, '0017')
+    expect(live().id).toBe('0017')
+    useStore.getState().update(s => {
+      s.active.mass = answer
+      refreshAfterMass(s, s.active.entries[0])
+    })
+    expect(live().sets.map(row => row.w)).toEqual([expected, expected])
+    expect(live().openingReason.kind).toBe(weight ? 'plan' : 'estimate')
+    expect(useStore.getState().S.workouts).toEqual(S.workouts)
   })
 
   it('leaves the cursor, timer and entry untouched when 501 per side would require 1002', () => {

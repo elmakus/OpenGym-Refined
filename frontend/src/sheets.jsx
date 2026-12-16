@@ -2372,6 +2372,8 @@ export function swapActiveWorkoutToBackup(index, backupId, expected = S().active
 function swapConfig(st, current, id) {
   const slot = { ...plannedConfigOf(current), id: current.id }
   const past = pastLog(st.active)
+  // The backup must not turn a provisional assistance pin into an explicit plan seed.
+  if (!past && current.planned?.resistance === 'assisted' && current.plan?.kind === 'first' && current.plan.policy === 'adp') slot.weight = current.planned.weight
   if (slot.subs?.includes(id)) return backupSlotConfig(slot, id, st, current.rid, key => !!EXIDX[key], !past)
   return freeSwapConfig(slot, id, st) || (past ? pickedExerciseConfig(id, undefined, st) : null)
 }
