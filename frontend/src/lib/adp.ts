@@ -81,7 +81,7 @@ export function refreshAdp(S: State, e: Entry, loads?: ReturnType<typeof loadCho
     : e.openingReason && { ...e.openingReason, selected: weight, ...pick }
   const step = repStep(e.target)
   const atFloor = weight != null && weight === loads.floor
-  const hint = atFloor && original !== weight ? originalBounds(e)![0] * step
+  const hint = atFloor && (original !== weight || (result && result.anchor.w !== weight)) ? originalBounds(e)![0] * step
     : result && !atFloor ? result.hint * step : Number(e.target?.reps)
   for (const row of e.sets) {
     if (!ordinary(row) || hasCompletedWork(row)) continue

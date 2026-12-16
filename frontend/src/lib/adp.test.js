@@ -230,6 +230,27 @@ it('keeps the floor goal when a later actual recovers the first regression', () 
   expect(train(S, atFloor(4, 7)).target.reps).toBe(8)
 })
 
+it('resets the live floor goal after a heavier assistance pin, matching Finish and Start', () => {
+  const S = state([], { stackWeights: withStack({}, help.id, stackFromStep(5, 5, 20, true)), routines: [{ id: 'r', ex: [help] }] })
+  const e = train(S, atFloor(4, 6))
+  expect(e.target).toMatchObject({ weight: 5, reps: 7 })
+  changeSet(S, e, 0, 'w', 10)
+  changeSet(S, e, 0, 'r', 11)
+  expect(toggleLogged(S, e, 0)).toBe(true)
+  expect(e.sets.map(s => [s.w, s.r])).toEqual([[10, 11], [5, 6], [5, 6], [5, 6]])
+  changeSet(S, e, 1, 'r', 9, undefined, 'revealed')
+  changeSet(S, e, 0, 'w', 5)
+  expect(e.sets.map(s => s.r)).toEqual([11, 9, 7, 7])
+  changeSet(S, e, 0, 'w', 10)
+  expect(e.sets.map(s => s.r)).toEqual([11, 9, 6, 6])
+  const next = train(S, e.sets)
+  const saved = { ...S.workouts.at(-1), routineId: 'r' }
+  expect(finishCompare({ ...S, active: null }, saved)[0]).toMatchObject({
+    today: [{ w: 10, r: 11 }], next: { w: 5, r: 6, sets: 4, kind: 'up' },
+  })
+  expect(next.target).toMatchObject({ weight: 5, reps: 6, sets: 4 })
+})
+
 it('walks the minimum assistance goal on all prescribed rows only, then grows sets and caps at six', () => {
   const S = state([], pins)
   expect(result([row(30, 10)], help, S)).toMatchObject({ live: 30, next: 25 })
