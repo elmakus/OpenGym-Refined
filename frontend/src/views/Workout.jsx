@@ -211,13 +211,13 @@ function Technique({ ex, inEx }) {
 }
 
 // The set menu closes before this opens. A second sheet would defer an automatic count-in.
-function WeightMenu({ menu, owner, entry, row, hide, unit, heading, draft, ...button }) {
+function WeightMenu({ menu, owner, cur, entry, row, hide, unit, heading, draft, ...button }) {
   const [opened, show] = useState(null)
   const id = useId()
   const trigger = useRef(null)
   const close = useRef(null)
   const sheet = useUI(s => s.sheets.length > 0)
-  const open = !!opened && opened === owner && !sheet
+  const open = !!opened && opened.owner === owner && opened.cur === cur && !sheet
   if (opened && !open) show(null)
 
   useLayoutEffect(() => {
@@ -235,7 +235,7 @@ function WeightMenu({ menu, owner, entry, row, hide, unit, heading, draft, ...bu
   }
   useLayoutEffect(() => {
     if (!open) {
-      // The menu closed without opening the explanation. Resume the native blur commit.
+      // Cancelling the menu or advancing to another member releases the pending native blur.
       if (!sheet && draft.current?.button === trigger.current) {
         const { field } = draft.current
         draft.current = null
@@ -264,7 +264,7 @@ function WeightMenu({ menu, owner, entry, row, hide, unit, heading, draft, ...bu
         const field = document.activeElement
         if (field?.matches('.setrow input')) draft.current = { field, button: trigger.current }
         menu({ icon: 'info', label, onClick: () => {
-          if (trigger.current && owner === useStore.getState().ownerSession()) show(owner)
+          if (trigger.current && owner === useStore.getState().ownerSession()) show({ owner, cur })
         } })
       }} />
     {open && createPortal(<div className="load-backdrop" onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
@@ -810,8 +810,8 @@ function ExerciseBlock({ entryIdx, showTechnique, whyOwner, menuDraft, compact, 
     const menu = action => openSetMenu(s, i, action)
     if (!whyOwner || !showTechnique || timed || cardio || bandsHere || isDropSet(s) || isRestPauseSet(s) || S.active.massPrompt === 'pending')
       return <button {...props} disabled={locked(i)} onClick={() => menu()} />
-    return <WeightMenu {...props} key={[S.active.id, S.active.cur, entryIdx, entry.id, entry.rid, entry.sg, entry.swapFrom, s.wp, s.wb].join('|')}
-      owner={whyOwner} menu={menu} heading={inEx(title)} draft={menuDraft} entry={entry} row={s} unit={S.unit} hide={S.hideSuggestedReps} />
+    return <WeightMenu {...props} key={[S.active.id, entryIdx, entry.id, entry.rid, entry.sg, entry.swapFrom, s.wp, s.wb].join('|')}
+      owner={whyOwner} cur={S.active.cur} menu={menu} heading={inEx(title)} draft={menuDraft} entry={entry} row={s} unit={S.unit} hide={S.hideSuggestedReps} />
   }
   const openSetMenu = (s, i, why) => {
     const warm = isWarmupRow(s)

@@ -11,6 +11,7 @@ import Modals from '../components/Modals.jsx'
 import RestTimer from '../components/RestTimer.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
+import { finishWorkoutNow } from '../sheets.jsx'
 import { overlayTakesBack } from '../lib/back.js'
 import { buildCompletedWorkout, savedIntervals } from '../lib/finish-workout.ts'
 import { outboundState } from '../lib/state-json.js'
@@ -319,6 +320,55 @@ describe('Why this weight on live Android Cards', () => {
     act(() => field.blur())
     expect(sets().find(r => !r.warmup).w).toBe(17.5)
   })
+
+  it.each([[55, true, 55], [53, true, 50], [55, false, 55]])(
+    'validates the partner’s %i kg draft when a hold advances Cards (Why %s)', (draft, why, expected) => {
+      vi.useFakeTimers()
+      try {
+        vi.setSystemTime(new Date('2026-10-09T12:00:00Z'))
+        const pair = { sg: 'pair', sets: 2, sgGap: 5, sgRest: 60 }
+        const ex = [{ ...timed, ...pair, sec: 7, side: false, weight: 0 }, { ...single, ...pair, weight: 0 }]
+        const entries = buildSessionEntries(DEF, { id: 'press', ex })
+        entries[1].sets[0] = { w: 50, r: 10, done: true }
+        const d = '2026-10-08', at = Date.parse(d)
+        const history = buildCompletedWorkout({ id: 'last', d, start: at, exposureStart: at, routineId: 'press', entries }, { end: at + 60000 })
+        const weights = Array.from({ length: 39 }, (_, i) => 5 + i * 2.5)
+        start(ex, {
+          autoHolds: false, timedSetOvertime: false, workouts: [history], stackWeights: { '2330': { weights } },
+        })
+        const ui = useUI.getState
+        const active = () => useStore.getState().S.active
+        expect(weight(2).value).toBe('50')
+        type(reps(2), '10')
+        act(() => rows()[0].querySelector('.setgo').click())
+        const { endsAt } = ui().work
+        enter(weight(2), String(draft))
+        if (why) open(2)
+        act(() => { vi.advanceTimersByTime(6999) })
+        expect(ui()).toMatchObject({ work: { endsAt }, timer: null, countIn: null })
+        expect(active().entries[1].sets[0]).toMatchObject({ w: 50, done: false })
+        expect(weight(2).value).toBe(String(draft))
+        if (why) expect(popup().textContent).toContain('50 kg')
+        act(() => { vi.advanceTimersByTime(1) })
+        expect(popup()).toBeNull()
+        expect(active().cur).toBe(1)
+        expect(ui()).toMatchObject({ work: null, countIn: null, timer: { total: 5, endsAt: endsAt + 5000 } })
+        expect(weight(2).value).toBe(String(expected))
+        if (draft !== expected) expect(ui().toastMsg).toBe('Enter an available weight.')
+        const done = rows()[2].querySelector('[role=checkbox]')
+        act(() => done.dispatchEvent(new Event('pointerdown', { bubbles: true })))
+        tick(2)
+        expect(weight(2).value).toBe(String(expected))
+        expect(active().entries[1].sets[0]).toMatchObject({ done: true, w: expected, r: 10 })
+        expect(ui()).toMatchObject({ work: null, countIn: null, timer: { total: 60 } })
+        act(() => finishWorkoutNow())
+        const saved = useStore.getState().S.workouts.find(w => w.id === 'db-test')
+        expect(saved.entries.map(e => e.sets.filter(s => s.done))).toMatchObject([[{ sec: 7 }], [{ w: expected, r: 10 }]])
+      } finally {
+        vi.clearAllTimers()
+        vi.useRealTimers()
+      }
+    })
 
   it.each([[34, 15], [1, 14.5]])('keeps the count-in waiting through a %i s explanation until the timed weight commits', (seconds, w) => {
     vi.useFakeTimers()
