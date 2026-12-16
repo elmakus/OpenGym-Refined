@@ -87,6 +87,8 @@ export interface Entry {
   /** Only in the active session. ADP may return to its opening after Undo. */
   openingReason?: LoadReason
   loadBasis?: LoadBasis
+  /** Latest consumed superset round whose closing row was swapped away after Undo. */
+  swappedThroughRound?: number
   group?: PerformedGroup
   sessionOnly?: boolean
   id: string

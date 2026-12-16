@@ -33,7 +33,7 @@ export function outboundState(S) {
   if (!Array.isArray(S?.active?.entries)) return S
   const entries = S.active.entries.map(e => {
     if (!e || typeof e !== 'object') return e
-    const { loadBasis, openingReason, ...entry } = e
+    const { loadBasis, openingReason, swappedThroughRound, ...entry } = e
     if (Array.isArray(e.sets)) entry.sets = e.sets.map(publicRow)
     return entry
   })

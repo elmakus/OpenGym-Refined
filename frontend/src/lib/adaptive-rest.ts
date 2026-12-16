@@ -19,7 +19,9 @@ export function recordRound(entries: Entry[], head: SetRow, flow: Flow) {
   if (!flow.step || head.restRound != null || head.rechecked) return
   let closed = 0
   for (const idx of flow.unit) {
-    for (const row of entries[idx]!.sets) {
+    const { sets, swappedThroughRound } = entries[idx]!
+    if (Number.isSafeInteger(swappedThroughRound)) closed = Math.max(closed, swappedThroughRound!)
+    for (const row of sets) {
       if (row.closesRound && Number.isSafeInteger(row.restRound)) closed = Math.max(closed, row.restRound!)
     }
   }

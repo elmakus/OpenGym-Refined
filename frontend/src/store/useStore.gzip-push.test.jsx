@@ -25,7 +25,7 @@ function running() {
   const active = { id: 'run', entries: [{ id: '2330', sets: [{ w: 20, r: 9, done: true, plannedRest: 60 }] }] }
   const local = clone(active)
   const openingReason = { kind: 'plan', selected: 20 }
-  Object.assign(local.entries[0], { loadBasis: 'total', openingReason })
+  Object.assign(local.entries[0], { loadBasis: 'total', openingReason, swappedThroughRound: 1 })
   Object.assign(local.entries[0].sets[0], { loadReason: openingReason, restRound: 1, closesRound: true, prescribedReps: 10 })
   useStore.setState({ S: { ...useStore.getState().S, active: clone(local) } })
   return () => {

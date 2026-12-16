@@ -496,6 +496,17 @@ describe('Why this weight on live Android Cards', () => {
 })
 
 describe('live Cards', () => {
+  function swap(index, id) {
+    const ui = useUI.getState
+    const sheet = () => ui().sheets.at(-1).render(() => {}).props
+    act(() => container.querySelectorAll('.exhd [title=More]')[index].click())
+    const action = sheet().sections[0].items.find(x => x?.label === 'Swap exercise')
+    act(() => ui().closeAll())
+    act(() => action.onClick())
+    act(() => sheet().onPick(EXIDX[id], true))
+    expect(useStore.getState().S.active.entries[index].id).toBe(id)
+  }
+
   it('compares a scheduled swap with the replacement range and keeps each row’s rest', () => {
     const routine = { id: 'r', ex: [{ id: BENCH, sets: 3, repsMin: 8, reps: 12, restSec: 60 }] }
     const rows = [75, 45, 30].map(rest => ({ w: 15, r: 6, rest }))
@@ -505,12 +516,7 @@ describe('live Cards', () => {
     expect(source.sets[0]).toMatchObject({ prescribedReps: 6, restSec: 75 })
     mount([{ ...source, rid: 'r' }], S, 'r')
     const ui = useUI.getState
-    const sheet = () => ui().sheets.at(-1).render(() => {}).props
-    act(() => container.querySelector('.exhd [title=More]').click())
-    const swap = sheet().sections[0].items.find(x => x?.label === 'Swap exercise')
-    act(() => ui().closeAll())
-    act(() => swap.onClick())
-    act(() => sheet().onPick(EXIDX['2330'], true))
+    swap(0, '2330')
     expect(useStore.getState().S.active.entries[0]).toMatchObject({ id: '2330', planned: { repsMin: 8, reps: 12 } })
     type(weight(0), '20')
     type(reps(0), '7')
@@ -522,6 +528,43 @@ describe('live Cards', () => {
     tick(1)
     expect(ui().timer.total).toBe(45)
   })
+
+  it.each([[7, 8, 60, false], [8, 7, 90, true]])(
+    'keeps rounds separate across Undo and swap after %i then %i reps',
+    (first, second, rest, reopen) => {
+      const group = { sg: 'pair', sgRest: 60, sgGap: 5, sets: 3, weight: 15, repsMin: 8, reps: 12 }
+      const routine = { id: 'pair', ex: [{ ...group, id: '2330' }, { ...group, id: '0294' }] }
+      const S = { ...clone(DEF), routines: [routine], workoutView: 'cards' }
+      mount(buildSessionEntries(S, routine), S, routine.id)
+      const ui = useUI.getState
+      type(reps(0), String(first))
+      tick(0)
+      type(reps(3), '10')
+      tick(3)
+      expect(ui().timer.total).toBe(first < 8 ? 90 : 60)
+      type(reps(1), String(second))
+      tick(1)
+      const gap = ui().timer
+      expect(gap.total).toBe(5)
+      tick(3)
+      swap(1, BENCH)
+      expect(ui().timer).toBe(gap)
+      act(() => ui().skipRest())
+      if (reopen) {
+        const saved = clone(useStore.getState().S)
+        act(() => root.render(null))
+        useStore.setState({ S: saved })
+        act(() => root.render(<MemoryRouter><Workout /><RestTimer /></MemoryRouter>))
+      }
+      type(weight(3), '15')
+      type(reps(3), '10')
+      tick(3)
+      expect(ui().timer.total).toBe(rest)
+      const active = useStore.getState().S.active
+      expect(active.entries[1].sets[0]).toMatchObject({ restRound: 2, closesRound: true, plannedRest: 60 })
+      expect(sets().slice(0, 2).map(s => [s.restRound, s.r])).toEqual([[1, first], [2, second]])
+      expect(JSON.stringify(buildCompletedWorkout(active))).not.toMatch(/swappedThroughRound|restRound|closesRound/)
+    })
 
   it.each([[2, 3, 'adp'], [3, 2, 'linear']])('logs side row %i first, then %i, without confusing copy, Forecast and direct entry (%s)', (first, second, prog) => {
     vi.useFakeTimers({ toFake: ['Date'] })

@@ -64,6 +64,13 @@ export function swapActiveExercise(active, index, replacement, {
     const metadata = Object.fromEntries(Object.entries(current).filter(([key]) => (
       !['id', 'target', 'plan', 'planned', 'deload', 'carried', 'sets', 'sg', 'openingReason', 'loadBasis'].includes(key)
     )))
+    // An undone closing row can disappear here. Keep the consumed boundary on
+    // its slot without assigning any of its results or rounds to the new rows.
+    if (current.sg) for (const row of current.sets) {
+      if (row.closesRound && Number.isSafeInteger(row.restRound) && row.restRound > (metadata.swappedThroughRound ?? 0)) {
+        metadata.swappedThroughRound = row.restRound
+      }
+    }
     active.entries[index] = {
       ...metadata, ...replacement, ...(current.sg ? { sg: current.sg } : {}),
       // What the slot was before, kept to the end of the session and into the saved workout: the

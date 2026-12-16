@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Entry, SetRow, Workout } from '../types/model.ts'
 import { adaptiveRestSeconds } from './adaptive-rest.ts'
+import { swapActiveExercise } from './active-exercise-swap.js'
 import { recordCompletion } from './supersetFlow.js'
 import { outboundState, stateJson } from './state-json.js'
 import { copyRowAt } from './history/row-edit.ts'
@@ -176,6 +177,23 @@ it('a recheck stays in its original round and cannot borrow a later miss', () =>
   expect(tick(a, 1)).toBe(60)
   expect(tick(a, 1, 1)).toBe(90)
   expect(a.entries[1]!.sets.map(s => s.restRound)).toEqual([1, 2, undefined])
+})
+
+it('remembers a consumed boundary across repeated swaps before the next round starts', () => {
+  const a = workout(member('2330', [row(), row(10), row()]), member('0294', [row(10), row()]),
+    entry(), { ...member('0189', [row()]), swappedThroughRound: 9 })
+  tick(a)
+  expect(tick(a, 1)).toBe(90)
+  tick(a, 1)
+  for (const id of ['0289', '0025']) {
+    expect(swapActiveExercise(a, 1, member(id, [row(10), row()]))).toMatchObject({ inserted: false })
+    expect(a.entries[1]!.sets[0]).not.toHaveProperty('restRound')
+  }
+  const reopened = JSON.parse(stateJson({ active: a })).active as Workout
+  expect(tick(reopened, 0, 1)).toBe(5)
+  expect(tick(reopened, 1)).toBe(60)
+  expect(reopened.entries[1]!.sets[0]!.restRound).toBe(2)
+  expect(JSON.stringify(outboundState({ active: reopened }))).not.toContain('swappedThroughRound')
 })
 
 it('does not extend from an absent or ambiguous round in a partially restored workout', () => {
