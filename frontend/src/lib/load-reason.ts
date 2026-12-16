@@ -167,7 +167,8 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
     case 'estimate':
       if (!Array.isArray(r.inputs) || !r.inputs.length || r.inputs.length > 3 || !(r.midpoint > 0) ||
           !r.inputs.every(usable)) return [...lines, unavailable]
-      previous = r.inputs.every(a => a.w === r.inputs[0]!.w) ? r.inputs[0]!.w : undefined
+      // Only a pin below the lowest contributing pin reduces assistance for every input.
+      previous = Math.min(...r.inputs.map(a => a.w))
       lines.push(...r.inputs.map(a => evidence(a)), join(r.inputs.length > 1 && t('Median'), hidden ? join(t('Estimate'), selected) :
         t('Estimated {0} for the middle of the range ({1}).', raw, reps(r.midpoint))))
       break
@@ -229,7 +230,11 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
       else lines.push(t('{0} was equally close. The lower value won.', other))
     }
   }
-  if (entry.loadBasis === 'assistance' && previous != null && r.selected! < previous)
-    lines.push(t('{0} less assistance makes this set harder.', amount(previous - r.selected!, undefined, unit)))
+  if (entry.loadBasis === 'assistance' && previous != null && r.selected! < previous) {
+    const high = r.kind === 'estimate' ? Math.max(...r.inputs.map(a => a.w)) : previous
+    const reduction = high === previous ? amount(previous - r.selected!, undefined, unit)
+      : isoRun(fmtPlate(previous - r.selected!) + '–' + fmtPlate(high - r.selected!) + ' ' + unit)
+    lines.push(t('{0} less assistance makes this set harder.', reduction))
+  }
   return lines.filter(Boolean)
 }

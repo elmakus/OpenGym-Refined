@@ -222,6 +222,27 @@ it('distinguishes assistance steps after Skip, calculated changes with mass and 
   expect(zero.e.openingReason).not.toHaveProperty('floorGoal')
 })
 
+it('shows a reduction range only when the estimate uses less assistance than every pin', () => {
+  const prior = { ...assisted, repsMin: 8, reps: 12 }
+  const { e } = open(assisted, [saved([done(35, 16)], prior, 2), saved([done(30, 15)], prior)])
+  const row = e.sets[0]!
+  expect(row).toMatchObject({ w: 20, loadReason: { kind: 'estimate', target: 21.2, selected: 20 } })
+  for (const hide of [false, true]) {
+    const text = loadExplanation(e, row, hide).join(' ')
+    expect(text).toMatch(/30 kg of assistance.*35 kg of assistance.*20 kg of assistance.*10–15 kg less assistance makes this set harder/)
+    if (hide) expect(text).not.toMatch(/middle|6–10|8 reps|21\.2/)
+    else expect(text).toContain('21.2 kg of assistance')
+  }
+})
+
+it('makes no harder claim when the selected pin lies between the contributing pins', () => {
+  const prior = { ...assisted, repsMin: 8, reps: 12 }
+  const { e } = open(assisted, [saved([done(35, 8)], prior, 2), saved([done(20, 8)], prior)])
+  const row = e.sets[0]!
+  expect(row).toMatchObject({ w: 25, loadReason: { kind: 'estimate', target: 27.5, selected: 25, tie: 30 } })
+  for (const hide of [false, true]) expect(loadExplanation(e, row, hide).join(' ')).not.toContain('harder')
+})
+
 it('compares an estimate only with assistance shared by its contributing sets', () => {
   const prior = { ...assisted, repsMin: 8, reps: 12 }
   const history = [2, 1].map(days => saved([done(30, 14)], prior, days))
