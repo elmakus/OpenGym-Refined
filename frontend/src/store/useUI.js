@@ -975,8 +975,8 @@ const saveWork = wk => {
   try {
     if (!wk?.owner) ls.removeItem(WORK_KEY)
     else {
-      const rechecked = ownerSet(useStore.getState(), wk.owner)?.rechecked
-      ls.setItem(WORK_KEY, JSON.stringify({ endsAt: wk.endsAt, total: wk.total, label: wk.label || '', overtime: !!wk.overtime, alerted: !!wk.alerted, owner: wk.owner, rechecked, ...(wk.paused ? { paused: true, left: wk.left } : {}), ...(wk.auto ? { auto: true } : {}) }))
+      const holdUndo = ownerSet(useStore.getState(), wk.owner)?.holdUndo
+      ls.setItem(WORK_KEY, JSON.stringify({ endsAt: wk.endsAt, total: wk.total, label: wk.label || '', overtime: !!wk.overtime, alerted: !!wk.alerted, owner: wk.owner, holdUndo, ...(wk.paused ? { paused: true, left: wk.left } : {}), ...(wk.auto ? { auto: true } : {}) }))
     }
   } catch { /* the hold just does not outlive a reload */ }
 }
@@ -989,7 +989,7 @@ export function restoreWork(now = Date.now()) {
   const drop = () => { try { ls.removeItem(WORK_KEY) } catch { /* nothing to drop */ } return false }
   const owner = restoredOwner(saved.owner)
   const row = ownerSet(useStore.getState(), owner)
-  if (!(total > 0) || !(saved.endsAt > 0) || !row || row.rechecked !== saved.rechecked) return drop()
+  if (!(total > 0) || !(saved.endsAt > 0) || !row || row.holdUndo !== saved.holdUndo) return drop()
   const wk = { left: total, total, endsAt: saved.endsAt, label: saved.label || '', overtime: !!saved.overtime, ...(saved.alerted ? { alerted: true } : {}), ...(saved.auto ? { auto: true } : MOBILE ? { booked: true } : {}), owner }
   // A hold paused before the reload stays paused at the seconds it held.
   if (saved.paused && saved.left > 0) {

@@ -75,6 +75,19 @@ it('preserves original links and rest through live corrections, recreation and s
   expect(intervals(saved)).toEqual(expected)
 })
 
+it('keeps the first real pair interval when an unpaired hold was undone', () => {
+  const S = state(entry('2330', [row()], { restSec: 30 }),
+    entry('10565', ['L', 'R'].map(side => ({ side, sec: 30 })), { mode: 'time', side: true }))
+  tick(S, 0, 0, 10000)
+  tick(S, 1, 1, 40000)
+  tick(S, 1, 1, 41000)
+  tick(S, 1, 1, 71000)
+  tick(S, 1, 0, 111000)
+  const w = finish(S)
+  expect(intervals(w)).toEqual([['10565', 101, 71]])
+  expect(w.entries[1].sets[1]).not.toHaveProperty('holdUndo')
+})
+
 it.each([0, 15])('uses the %i second gap inside a superset and the round break only after the last member', gap => {
   const S = state(...['a','b'].map(id => entry(id, [row(), row()], { sgGap: gap, sgRest: 95 }, 'g')))
   tick(S, 0, 0, 10000)

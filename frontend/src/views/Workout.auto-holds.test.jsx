@@ -284,6 +284,42 @@ describe('holds that start by themselves', () => {
     } finally { useStore.setState({ ready }) }
   })
 
+  it.each([['0463', 2, 'stale'], ['0463', 3, 'stale'], ['0715', 2, 'current'], ['10565', 3, 'new Play']])(
+    'restores only deliberate work after Undo of one timed side (%s, row %i, %s)', async (id, i, copy) => {
+      const routine = { id: 'r', ex: [{ id, mode: 'time', sets: 2, side: true, sec: 30, restSec: 30 }] }
+      const ready = useStore.getState().ready
+      await renderCards(buildSessionEntries(DEF, routine), { routines: [routine], autoHolds: false, timedSetOvertime: false })
+      const tick = n => act(() => container.querySelectorAll('.setrow [role=checkbox]')[n].click())
+      const play = () => act(() => container.querySelectorAll('.setgo')[i].click())
+      tapStart()
+      wait(14000)
+      tick(0)
+      wait(25000)
+      tick(1)
+      play()
+      const stale = localStorage.getItem(WORK_KEY)
+      expect(JSON.parse(stale)).toMatchObject({ owner: { id, i }, total: 30 })
+      wait(30000)
+      expect(doneOf()[i]).toBe(true)
+      tick(i)
+      expect(doneOf()).toEqual([true, true, false, false])
+      if (copy === 'new Play') play()
+      const saved = copy === 'stale' ? stale : localStorage.getItem(WORK_KEY)
+      act(() => root.render(null))
+      useUI.getState().stopWork()
+      useStore.setState({ ready: false })
+      if (saved) localStorage.setItem(WORK_KEY, saved)
+      vi.setSystemTime(Date.now() + 31000)
+      try {
+        useStore.setState({ ready: true, S: clone(useStore.getState().S) })
+        expect(localStorage.getItem(WORK_KEY)).toBeNull()
+        expect.soft(doneOf()[i]).toBe(copy === 'new Play')
+        finishWorkoutNow()
+        const rows = useStore.getState().S.workouts[0].entries[0].sets
+        expect(rows.filter(s => s.done).map(s => s.sec)).toEqual(copy === 'new Play' ? [14, 15, 30] : [14, 15])
+      } finally { useStore.setState({ ready }) }
+    })
+
   it.each([[1, false], [0, false], [1, true]])('keeps the other hold’s expiry through late delivery (first row %i, Undo %s)', async (first, undo) => {
     const routine = { id: 'r', ex: [
       { id: '0662', sets: 3, reps: 8, bodyweight: true, restSec: 30 },

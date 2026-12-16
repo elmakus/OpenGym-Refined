@@ -34,8 +34,8 @@ function finishedRow(set: SetRow): SetRow {
   if (!set) return set
   const sideMarked = isSideSet(set) && (set.sides.L.weightOrigin != null || set.sides.R.weightOrigin != null || set.sides.L.repOrigin || set.sides.R.repOrigin)
   // A set's own rest (#609) was for this session only, so it isn't kept with the workout.
-  if (!set.rechecked && set.held == null && set.planSec == null && set.weightOrigin == null && !set.repOrigin && set.restSec === undefined && !sideMarked) return set
-  const { planSec, held, weightOrigin, repOrigin, repSeed, rechecked, restSec: _ownRest, ...rest } = set
+  if (!set.rechecked && set.holdUndo == null && set.held == null && set.planSec == null && set.weightOrigin == null && !set.repOrigin && set.restSec === undefined && !sideMarked) return set
+  const { planSec, held, holdUndo, weightOrigin, repOrigin, repSeed, rechecked, restSec: _ownRest, ...rest } = set
   if (sideMarked) {
     const side = ({ weightOrigin: _, repOrigin, repSeed, ...kept }: SetRow) => kept
     rest.sides = { ...rest.sides, L: side(rest.sides!.L!), R: side(rest.sides!.R!) }

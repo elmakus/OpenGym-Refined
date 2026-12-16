@@ -1,6 +1,7 @@
 import { supersetMeta } from './superset-meta.js'
 // Pure decisions for the active-workout superset flow. Keeping these independent of React and
 // the stores makes the uneven-round and re-check rules explicit and directly testable.
+import { isTimed } from './history/modes.ts'
 import { setSpanAt } from './history/row-edit.ts'
 import { supersetUnits } from './history/supersets.ts'
 import { pyramidRestFor } from './pyramid.js'
@@ -283,10 +284,11 @@ export function recordCompletion(S, idx, i, side, at = Date.now()) {
   if (!(side ? row.sides[side].done : row.done)) {
     const rows = sets.slice(start, start + span)
     const wasComplete = side ? partner.done : rows.every(r => r === row || r.done)
+    // Undo invalidates this hold's saved Play even before the pair has an interval.
+    if (!A.editingWorkoutId && isTimed(A.entries[idx].target)) row.holdUndo = (row.holdUndo ?? 0) + 1
     if (!A.editingWorkoutId && wasComplete && rows.every(r => Number.isFinite(r.at))) {
       (A.undoneAt ??= []).push(Math.max(...rows.map(r => r.at)))
-      // A persisted hold must belong to the latest Play after this row's last Undo.
-      row.rechecked = row.sec != null ? A.undoneAt.length : true
+      row.rechecked = true
     }
     for (const r of rows) {
       delete r.plannedRest
