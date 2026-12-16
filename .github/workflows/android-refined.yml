@@ -25,9 +25,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21.0.7'
-      - name: Install pinned Android SDK packages
+      - name: Verify pinned Android SDK packages
         shell: bash
-        run: sdkmanager "platforms;$ANDROID_PLATFORM" "build-tools;$ANDROID_BUILD_TOOLS"
+        run: |
+          test -f "$ANDROID_HOME/platforms/$ANDROID_PLATFORM/android.jar"
+          test -x "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt"
       - run: bash scripts/refined-release/build-android.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -45,9 +47,11 @@ jobs:
         with:
           name: refined-unsigned-${{ github.sha }}
           path: untrusted
-      - name: Install pinned signing tools (without signing secrets)
+      - name: Verify pinned signing tools (without signing secrets)
         shell: bash
-        run: sdkmanager "build-tools;$ANDROID_BUILD_TOOLS"
+        run: |
+          tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+          test -x "$tools/aapt" && test -x "$tools/zipalign" && test -x "$tools/apksigner"
       - name: Verify package and sign with dedicated Refined certificate
         shell: bash
         env:
