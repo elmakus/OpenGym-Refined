@@ -2393,7 +2393,7 @@ function ActiveWorkout() {
     const progress = setProgressHighWater(fresh.entries[idx], progressHighWater.current[idx] || 0)
     progressHighWater.current[idx] = progress.highWater
     const rest = () => startRest(seconds, idx, { forSet: i, rest: kind })
-    if (!progress.isNew) {
+    if (flow.rechecked || !progress.isNew) {
       const timer = useUI.getState().timer
       if (restOnRecheck({ timerRunning: !!(timer && !timer.ready), unitDone, lastUnit: workoutDone, roundDone: !step || step.roundDone })) rest()
       return true

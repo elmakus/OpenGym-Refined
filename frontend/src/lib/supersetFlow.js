@@ -280,9 +280,9 @@ function completionRest(S, idx, i) {
 export function recordCompletion(S, idx, i, side, at = Date.now()) {
   const A = S.active, sets = A.entries[idx].sets, row = sets[i]
   const [start, span] = setSpanAt(sets, i)
+  const rows = sets.slice(start, start + span)
   const partner = side && row.sides[side === 'L' ? 'R' : 'L']
   if (!(side ? row.sides[side].done : row.done)) {
-    const rows = sets.slice(start, start + span)
     const wasComplete = side ? partner.done : rows.every(r => r === row || r.done)
     // Undo invalidates this hold's saved Play even before the pair has an interval.
     if (!A.editingWorkoutId && isTimed(A.entries[idx].target)) row.holdUndo = (row.holdUndo ?? 0) + 1
@@ -307,6 +307,8 @@ export function recordCompletion(S, idx, i, side, at = Date.now()) {
   if (side) row.sides[side].at = at
   row.at = partner?.done ? Math.max(partner.at, at) : at
   const flow = completionRest(S, idx, i)
+  // The row remembers an earlier completion across a remount of the workout screen.
+  if (rows.some(r => r.rechecked)) flow.rechecked = true
   if (!flow.switching && !A.backfill) {
     const last = span === 2 && sets[start].at > sets[start + 1].at ? sets[start] : span === 2 ? sets[start + 1] : row
     last.plannedRest = flow.seconds
