@@ -138,7 +138,7 @@ export type LoadReason = Readonly<LoadChoice & { selected: number | null } & (
   | ({ kind: 'fallback'; massMissing?: true } & Observation)
   | { kind: 'inherit'; set: number }
   | { kind: 'lighter'; w: number; pct: number }
-  | { kind: 'ramp'; w: number; pct?: number; from?: number; inverse?: boolean; loggedFrom?: true }
+  | { kind: 'ramp'; w: number; pct?: number; from?: number; inverse?: boolean; loggedFrom?: number }
   | { kind: 'estimate'; inputs: Observation[]; midpoint: number; estimate: number }
   | { kind: 'adp'; source: Observation; min: number; max: number; change?: number; capped?: true; massMissing?: true;
       floorGoal?: number; floorSets?: number; floorCheck?: { sets: number; goal: number; met: boolean }; harderVariation?: boolean }

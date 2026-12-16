@@ -35,12 +35,12 @@ export function warmupReason(row: SetRow, work: number, selected: number | null,
   return { kind: 'ramp', w: work, ...input, ...(assisted ? { inverse: true } : {}), selected, ...pick }
 }
 
-// A count ramp can start at twice the working assistance or at an unlogged pin.
-// Only a completed matching rung gives a real comparison for the next suggestion.
+// The pin actually logged can change independently of the original ramp calculation.
 export function confirmRampSource(prev: MaybeRow, row: MaybeRow) {
   const r = row?.loadReason
-  if (prev?.done && row && r?.kind === 'ramp' && r.inverse && r.from && r.from === prev.w &&
-      !hasCompletedWork(row) && row.weightOrigin !== 'manual') row.loadReason = { ...r, loggedFrom: true }
+  if (!row || r?.kind !== 'ramp' || !r.inverse || hasCompletedWork(row) || row.weightOrigin === 'manual') return
+  const loggedFrom = prev?.done ? prev.w ?? undefined : undefined
+  if (loggedFrom !== r.loggedFrom) row.loadReason = { ...r, loggedFrom }
 }
 
 export function withRungWeight(row: SetRow, w: number | null): SetRow {

@@ -157,6 +157,7 @@ export function changeSet(S: State, e: Entry, i: number, field: string, v: numbe
       }
     }
     e.sets = cascadeWeight(e.sets, past ? i : start + count - 1, v, past ? side : null, Number(e.target?.backoffStep) || 0, { prev, live: !past })
+    if (!past && isWarmupRow(row)) confirmRampSource(e.sets[i], e.sets[i + 1])
     if (!past && !isWarmupRow(row) && i === e.sets.findIndex(x => !isWarmupRow(x)) && modeOf(cfg) === 'reps') {
       const floor = barFloor(S, e.id)
       const assisted = helps(meaningOf(e))

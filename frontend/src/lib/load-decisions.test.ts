@@ -256,6 +256,31 @@ it('compares count warm-ups with logged assistance only and freezes the decision
   expect(JSON.stringify(outboundState(S))).not.toContain('loggedFrom')
 })
 
+it.each([{ warmupSets: 2 }, own])('compares the next assisted warm-up with the corrected pin (%j)', ramp => {
+  const { S, e } = open({ ...assisted, ...ramp, weight: 40 })
+  const why = (hide: boolean) => loadExplanation(e, e.sets[1]!, hide).join(' ')
+  expect(e.sets.slice(0, 3).map(s => s.w)).toEqual([60, 50, 40])
+  expect(why(false)).not.toContain('harder')
+  log(S, e, 0, 5)
+  expect(why(false)).toContain('10 kg less assistance makes this set harder')
+  expect(changeSet(S, e, 0, 'w', 45)).toBe(true)
+  for (const hide of [true, false]) {
+    expect(why(hide)).toMatch(/Previous set.*45 kg of assistance.*50 kg of assistance/)
+    expect(why(hide)).not.toMatch(/less assistance|harder/)
+  }
+  expect(changeSet(S, e, 0, 'w', 55)).toBe(true)
+  expect(why(true)).toMatch(/55 kg of assistance.*5 kg less assistance makes this set harder/)
+  expect(toggleLogged(S, e, 0)).toBe(true)
+  expect(why(true)).not.toMatch(/Previous set|harder/)
+  log(S, e, 0, 5)
+  log(S, e, 1, 5)
+  const frozen = why(false)
+  expect(changeSet(S, e, 0, 'w', 45)).toBe(true)
+  const reopened: Entry = JSON.parse(stateJson(S)).active.entries[0]
+  expect(reopened.sets.slice(0, 3).map(s => s.w)).toEqual([45, 50, 40])
+  expect(loadExplanation(reopened, reopened.sets[1]!, false).join(' ')).toBe(frozen)
+})
+
 it('replaces a provisional 75 kg after the late mass answer removes the last non-harder option', () => {
   const p = saved([done(75, 12)], { ...cfg, id: '0017' }, 56)
   const { e, S, active } = open(assisted, [p], {}, null)
@@ -417,6 +442,11 @@ it.each([45, 35])('limits an assisted count warm-up after logging %i kg and rais
   expect(text).not.toMatch(/Halfway|%/)
   expect(text).toContain(from + ' kg of assistance')
   expect(text).toMatch(/50 kg of assistance.*harder/)
+  expect(changeSet(S, e, 0, 'w', 60)).toBe(true)
+  const corrected = loadExplanation(e, e.sets[1]!, true).join(' ')
+  expect(corrected).toMatch(/Previous set.*60 kg of assistance.*50 kg of assistance.*10 kg less assistance/)
+  expect(corrected).not.toContain('last warm-up used')
+  expect(changeSet(S, e, 0, 'w', from)).toBe(true)
   // With the same previous warm-up, a lower working pin uses the real midpoint again.
   expect(changeSet(S, e, 2, 'w', 30)).toBe(true)
   const next = e.sets[1]!

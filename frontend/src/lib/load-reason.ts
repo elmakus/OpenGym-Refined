@@ -146,9 +146,11 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
       lines.push(join(t('Lighter workout'), weight(r.w), signed(r.pct), t('Target {0}', raw)))
       break
     case 'ramp':
-      previous = r.loggedFrom ? r.from : undefined
+      previous = r.loggedFrom
+      if (previous != null && previous !== r.from) lines.push(join(t('Previous set'), weight(previous)))
       if (r.workLimit && r.from != null && Number.isFinite(r.from)) {
-        lines.push(t('The last warm-up used {0}. Match the work sets at {1} to avoid a harder warm-up.', weight(r.from), weight(r.w)))
+        if (r.inverse && previous !== r.from) lines.push(join(t('Work sets'), weight(r.w)))
+        else lines.push(t('The last warm-up used {0}. Match the work sets at {1} to avoid a harder warm-up.', weight(r.from), weight(r.w)))
         break
       }
       if (r.pct != null && Number.isFinite(r.pct)) lines.push(r.inverse
