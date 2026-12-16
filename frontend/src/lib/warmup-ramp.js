@@ -193,7 +193,7 @@ export function warmupBlock(S, cfg, rows, { grid, floor = 0, unit = 'kg' } = {})
   return rungRows(rungs, { work, grid, floor, perSide })
 }
 
-const sameRung = (a, b) => a.wp === b.wp && a.wb === b.wb
+export const sameRung = (a, b) => a.wp === b.wp && a.wb === b.wb
 
 // A ramp can grow or shrink on blur. Work retains its ordinal, a warm-up its rung.
 export function rowAfterRamp(before, after, i) {

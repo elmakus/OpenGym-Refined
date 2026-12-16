@@ -3,6 +3,7 @@ import { activeIssue, conflictMessage, planIssue } from '../lib/exercise-groups.
 import { uid } from '../lib/format.ts'
 import { beep, chime, vibrate, alertBuzz } from '../lib/sound.js'
 import { recordCompletion } from '../lib/supersetFlow.js'
+import { sameRung } from '../lib/warmup-ramp.js'
 import { completion, keepHeld, toggleLogged } from '../lib/live-logging.ts'
 import { restSoundOf } from '../lib/rest-sounds.js'
 import { toneFor, REST_KINDS } from '../lib/user-sounds.js'
@@ -256,13 +257,15 @@ const stopWorkTicking = () => {
 const timerOwner = (idx, i) => {
   const { S: { active }, ownerSession } = useStore.getState()
   const e = active?.entries?.[idx]
-  return { workout: active?.id, session: ownerSession(), id: e?.id, side: e?.sets?.[i]?.side }
+  const { side, wp, wb } = e?.sets?.[i] ?? {}
+  return { workout: active?.id, session: ownerSession(), id: e?.id, side, ...(e?.target?.warmup === 'own' ? { wp, wb } : {}) }
 }
 const restOwned = tm => {
   const store = useStore.getState(), o = tm.owner
   if (!o) return true
   const e = store.S.active?.entries?.[tm.forIdx]
-  return ownsTimer(store, o) && (tm.forSet == null || (e?.id === o.id && e?.sets?.[tm.forSet]?.side === o.side))
+  const row = e?.sets?.[tm.forSet]
+  return ownsTimer(store, o) && (tm.forSet == null || (row && e.id === o.id && row.side === o.side))
 }
 const ownHold = o => o.session ? o : { ...timerOwner(o.idx, o.i), ...o }
 const validHold = (o, mode = 'play') => {
@@ -928,6 +931,12 @@ export function restoreRest(now = Date.now()) {
   if (!saved || useUI.getState().timer || !useStore.getState().ready) return false
   const total = Math.round(Number(saved.total))
   const owner = restoredOwner(saved.owner)
+  // The workout can contain a newer Own ramp than the separately saved clock.
+  if (owner?.wp != null || owner?.wb) {
+    const sets = useStore.getState().S.active?.entries?.[saved.forIdx]?.sets
+    const row = sets?.[saved.forSet]
+    if (!row || !sameRung(row, owner)) saved.forSet = sets?.findIndex(r => sameRung(r, owner)) ?? -1
+  }
   const ok = owner && useStore.getState().S?.active && restOwned({ ...saved, owner }) && total > 0 && (saved.paused ? saved.left > 0 : saved.endsAt > now)
   if (!ok) { try { ss.removeItem(REST_KEY) } catch { /* nothing to drop */ } return false }
   const nextHold = restoredOwner(saved.nextHold)

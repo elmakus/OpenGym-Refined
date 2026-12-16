@@ -138,6 +138,61 @@ describe('completion feedback follows publication', () => {
 })
 
 describe('holds that start by themselves', () => {
+  it.each(['current', 'stale', 'refused', 'retry'])('restores a switch to its Own rung after an insertion (%s rest)', async copy => {
+    const routine = { id: 'r', ex: [{ id: '0189', sets: 2, side: true, sideRestSec: 15, reps: 20, prog: 'adp', weight: 15,
+      warmup: 'own', warmupRows: [50, 60, 75, 90].map(wp => ({ wp, r: 5 })) }] }
+    const S = { ...clone(DEF), routines: [routine], workoutView: 'cards',
+      stackWeights: { '0189': { weights: Array.from({ length: 39 }, (_, i) => 5 + i * 2.5) } } }
+    const ready = useStore.getState().ready
+    await renderCards(buildSessionEntries(S, routine), S)
+    const sets = () => entriesNow()[0].sets
+    const rungs = () => sets().filter(s => s.warmup).map(s => s.wp)
+    const tick = i => act(() => container.querySelectorAll('.setrow.side [role=checkbox]')[2 * i].click())
+    expect(rungs()).toEqual([50, 75, 90])
+    tick(1)
+    tick(2)
+    const before = clone(sets().slice(1, 3))
+    const stale = localStorage.getItem(REST_KEY)
+    const { endsAt } = JSON.parse(stale)
+    expect(useUI.getState().timer).toMatchObject({ kind: 'switch', endsAt, forSet: 2 })
+    const setItem = localStorage.setItem.bind(localStorage)
+    let refused = 0
+    const spy = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key === REST_KEY && (copy === 'refused' || (copy === 'retry' && !refused))) {
+        refused++
+        throw new Error('rest write refused')
+      }
+      setItem(key, value)
+    })
+    try {
+      enter(container.querySelectorAll('.setrow.side .w input')[6], '17.5', true)
+      expect(rungs()).toEqual([50, 60, 75, 90])
+      expect(sets().slice(2, 4)).toEqual(before)
+      expect(useUI.getState().timer).toMatchObject({ endsAt, forSet: 3 })
+      if (copy === 'retry' || copy === 'refused') expect(localStorage.getItem(REST_KEY)).toBe(stale)
+      wait(1000)
+    } finally { spy.mockRestore() }
+    if (copy === 'retry') expect(refused).toBe(1)
+    if (copy === 'refused') expect(refused).toBeGreaterThan(1)
+    const current = localStorage.getItem(REST_KEY)
+    expect(JSON.parse(current).forSet).toBe(copy === 'refused' ? 2 : 3)
+    act(() => root.render(null))
+    useUI.getState().stopRest()
+    useStore.setState({ ready: false })
+    localStorage.setItem(REST_KEY, copy === 'stale' ? stale : current)
+    try {
+      useStore.setState({ ready: true, S: clone(useStore.getState().S) })
+      await act(async () => root.render(<MemoryRouter><Workout /></MemoryRouter>))
+      expect(sets().slice(2, 4)).toEqual(before)
+      expect.soft(useUI.getState().timer).toMatchObject({ kind: 'switch', endsAt, forSet: 3 })
+      tick(2)
+      expect.soft(useUI.getState().timer).toMatchObject({ endsAt, forSet: 3 })
+      expect(sets()[3]).toEqual(before[1])
+      tick(3)
+      expect(useUI.getState().timer).toBeNull()
+    } finally { act(() => useStore.setState({ ready })) }
+  })
+
   it.each([[0, true, 15, false], [1, true, 15, false], [0, false, 15, false], [1, true, 22.5, false], [1, true, 15, true]])(
     'keeps the round rest on a paired recheck after an Own edit (side %i, auto %s, %s kg, next round %s)', async (first, autoHolds, weight, next) => {
       const pair = { sets: 2, sg: 'pair', sgGap: 5, sgRest: 60 }
