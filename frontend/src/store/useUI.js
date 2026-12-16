@@ -48,6 +48,7 @@ export function editPlan(mut, owner) {
 // workout screen nothing starts by itself: a rest ends the way it always did.
 //   peek()                   the next hold that starts by itself, { idx, i, id, plan, label }, or null
 //   focus(owner)             makes its exercise the current one, when the chain moves on to it
+//   editing()                a set editor lent focus to the read-only explanation
 //   startHold(owner, at)     starts that hold as if its play button was tapped at `at`
 //   forecast(owner)          the holds after it, for the alerts a locked phone rings
 //   stop()                   "Stop auto": off for the rest of this workout
@@ -78,7 +79,7 @@ const autoWords = {
 // A hold never starts under a sheet, or while a field has the keyboard (lib/auto-holds.js shouldWait).
 const autoMustWait = () => {
   const a = typeof document !== 'undefined' ? document.activeElement : null
-  return shouldWait({ sheets: useUI.getState().sheets.length, activeTag: a?.tagName || '', editable: !!a?.isContentEditable })
+  return shouldWait({ sheets: useUI.getState().sheets.length, activeTag: a?.tagName || '', editable: !!a?.isContentEditable || !!autoHooks?.editing?.() })
 }
 
 // Fire-and-forget: lets the server push a "rest over" alert if this tab gets suspended

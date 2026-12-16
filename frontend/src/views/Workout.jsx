@@ -2362,6 +2362,7 @@ function ActiveWorkout() {
     startTimed(tm.forIdx, j, undefined, { startedAt })
   }
   useEffect(() => useUI.getState().bindAuto?.({
+    editing: () => !!menuDraft.current?.field.isConnected,
     peek: () => {
       const live = useStore.getState().S
       const next = nextAutoHold(live, timedAt)

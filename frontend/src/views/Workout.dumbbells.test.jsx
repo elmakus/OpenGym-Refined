@@ -13,6 +13,7 @@ import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { overlayTakesBack } from '../lib/back.js'
 import { buildCompletedWorkout, savedIntervals } from '../lib/finish-workout.ts'
+import { outboundState } from '../lib/state-json.js'
 import { buildSessionEntries } from '../lib/session-start.js'
 import { goLighter } from '../lib/daily-form.js'
 import { finishCompare } from '../lib/finish-compare.js'
@@ -21,7 +22,7 @@ import { _setLangState, _setDetails } from '../lib/i18n-core.ts'
 import pl from '../locales/pl.js'
 import { EXIDX, registerCustom } from '../lib/exercises.ts'
 
-vi.mock('../lib/sound.js', () => ({ prepareAudio: vi.fn(), beep: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn(), unlock: vi.fn(), restOver: vi.fn() }))
+vi.mock('../lib/sound.js', () => ({ prepareAudio: vi.fn(), beep: vi.fn(), chime: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn(), unlock: vi.fn(), restOver: vi.fn() }))
 vi.mock('../lib/api.js', () => ({ api: vi.fn(() => Promise.resolve({})) }))
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -316,6 +317,47 @@ describe('Why this weight on live Android Cards', () => {
     }
     act(() => field.blur())
     expect(sets().find(r => !r.warmup).w).toBe(17.5)
+  })
+
+  it.each([[34, 15], [1, 14.5]])('keeps the count-in waiting through a %i s explanation until the timed weight commits', (seconds, w) => {
+    vi.useFakeTimers()
+    try {
+      const group = { sg: 'pair', sgRest: 60, sgGap: 5, sets: 2 }
+      start([{ ...single, ...group }, { ...timed, ...group, side: false }], { autoHolds: true, timedSetOvertime: false })
+      const wait = ms => act(() => { vi.advanceTimersByTime(ms) })
+      const ui = useUI.getState
+      type(reps(0), '7')
+      tick(0)
+      const field = reps(2) // The timed row has weight in its second column.
+      enter(field, '15')
+      wait(5000)
+      const pending = ui().countIn
+      expect(pending).toMatchObject({ waiting: true, paused: true, left: 3, owner: { id: '0463', i: 0 } })
+      open(0)
+      wait(seconds * 1000)
+      expect(ui().countIn).toBe(pending)
+      back()
+      expect(document.activeElement).toBe(field)
+      expect(field.value).toBe('15')
+      if (w !== 15) enter(field, String(w))
+      wait(4000)
+      expect(ui().countIn).toBe(pending)
+      expect(ui().work).toBeNull()
+      expect(useStore.getState().S.active.entries[1].sets[0]).toMatchObject({ w: 12.25, done: false })
+      act(() => field.blur())
+      wait(3000)
+      expect(ui().work).toMatchObject({ total: 30, owner: { id: '0463', i: 0 } })
+      wait(30000)
+      expect(ui().timer.total).toBe(90)
+      const { S } = useStore.getState()
+      for (const workout of [buildCompletedWorkout(S.active), outboundState(S).active]) {
+        expect(workout.entries[1].sets.filter(s => s.done)).toMatchObject([{ sec: 30, w, plannedRest: 60 }])
+      }
+    } finally {
+      act(() => useUI.getState().stopCountIn())
+      vi.clearAllTimers()
+      vi.useRealTimers()
+    }
   })
 
   it('opens one explanation per pair including a partial and future set, preserving timed actions in the superset', () => {
