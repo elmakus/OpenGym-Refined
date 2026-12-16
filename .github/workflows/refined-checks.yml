@@ -1,0 +1,58 @@
+name: OpenGym Refined Linux checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: refined-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: ${{ matrix.package }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [frontend, api, mcp]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '26.15.0'
+      - name: Verify Node 26 full ICU
+        run: node -e 'if(process.version!=="v26.15.0" || Intl.NumberFormat("de-DE").format(1234.5) !== "1.234,5" || new TextDecoder("shift_jis").encoding !== "shift_jis") process.exit(1)'
+      - name: Install test dependencies
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if [ "$PACKAGE" = mcp ]; then
+            npm ci --prefix api --omit=optional --no-audit --no-fund
+          fi
+          if [ "$PACKAGE" = frontend ]; then
+            npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
+          elif [ "$PACKAGE" = api ]; then
+            npm ci --prefix api --omit=optional --no-audit --no-fund
+          else
+            npm ci --prefix mcp --no-audit --no-fund
+          fi
+      - name: Run tests
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: npm --prefix "$PACKAGE" test
+      - name: Typecheck web and verify MCP starts with bare Node
+        if: always()
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          case "$PACKAGE" in
+            frontend) npm --prefix frontend run typecheck ;;
+            mcp) npm --prefix mcp run check:node-loadable ;;
+          esac
