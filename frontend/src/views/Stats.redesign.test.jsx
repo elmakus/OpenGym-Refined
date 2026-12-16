@@ -10,6 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MUSCLES, loadOfWeeklyPlan } from '../lib/muscles.ts'
 import { TARGET_MUSCLES, DEFAULT_TARGETS } from '../lib/muscle-targets.js'
 import { buildDemoState } from '../lib/demoSeed.js'
+import { buildSessionEntries } from '../lib/session-start.js'
+import { changeSet, toggleLogged } from '../lib/live-logging.ts'
+import { buildCompletedWorkout } from '../lib/finish-workout.ts'
 import { DEF } from '../store/useStore.js'
 import Stats from './Stats.jsx'
 import { pickFrom, pickerOptions } from './stats-pick.test-util.js'
@@ -140,6 +143,33 @@ it('classifies before rounding and selects the disjoint windows from valid leap-
   expect(show(pairs.slice(0, 4))).not.toMatch(/Left|Right/)
   // The two increases are 2.368% and 2.361%, both displayed as +2.4%.
   expect(show([5, 5, 5, 6, 6].map(l => pair(l, l + 1))).match(/%/g)).toHaveLength(1)
+})
+
+it.each([
+  [40, 41.5, 'Rising +3.8%'], [20, 20.75, 'Rising +3.8%'], [40, 38.5, 'Falling -3.8%'],
+  [40, 41.49, 'Rising +3.7%'], [40, 39.98, 'Stable -0.1%'],
+])('shows one correctly rounded change for both sides from %s to %s kg', (from, to, expected) => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 2, 31, 15))
+  const routine = { id: 'r', ex: [{ id: '0189', side: true, sets: 1, repsMin: 12, reps: 20, prog: 'adp' }] }
+  const S = small({ routines: [routine] })
+  for (const [i, w] of [from, from, to, to].entries()) {
+    const d = '2026-03-0' + (i + 1), start = Date.parse(d + 'T12:00:00')
+    S.active = { id: d, d, routineId: routine.id, start, exposureStart: start }
+    S.active.entries = buildSessionEntries(S, routine)
+    const [e] = S.active.entries
+    expect(changeSet(S, e, 0, 'w', w, 'L')).toBe(true)
+    for (const [side, reps] of [['L', 6], ['R', 7]]) {
+      changeSet(S, e, 0, 'r', reps, side)
+      expect(toggleLogged(S, e, 0, side)).toBe(true)
+    }
+    S.workouts.push(clone(buildCompletedWorkout(S.active, { end: start + 60000 })))
+  }
+  S.active = null
+  mount(S)
+  const result = card('[data-strength-trends] details button').textContent
+  expect(result).toContain(expected)
+  expect(result).not.toMatch(/Left|Right/)
 })
 
 it('a deferred period choice belongs to the profile that opened it', () => {

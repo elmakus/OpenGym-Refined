@@ -611,7 +611,11 @@ function StrengthTrends({ S }) {
     incomplete: t('No complete work set'), range: t('Reps outside the model range'),
     shape: t('Different load or side setup'), excluded: t('Excluded or non-rep work'),
   }
-  const display = change => isoRun(percent.format(change) + '%')
+  const display = change => {
+    // Allow for rounding error in 100 × (ratio − 1) at a decimal tie, in either direction.
+    const epsilon = 8 * Number.EPSILON * (100 + Math.abs(change))
+    return isoRun(percent.format(change + Math.sign(change) * epsilon) + '%')
+  }
   const result = change => labels[trendDirection(change)] + ' ' + display(change)
   return <div className="card" data-strength-trends>
     <h2>{t('Strength trends')}</h2>
