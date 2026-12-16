@@ -138,6 +138,49 @@ describe('completion feedback follows publication', () => {
 })
 
 describe('holds that start by themselves', () => {
+  async function reloadRest(rest = localStorage.getItem(REST_KEY)) {
+    act(() => root.render(null))
+    useUI.getState().stopRest()
+    useStore.setState({ ready: false })
+    if (rest) localStorage.setItem(REST_KEY, rest)
+    useStore.setState({ ready: true, S: clone(useStore.getState().S) })
+    await act(async () => root.render(<MemoryRouter><Workout /></MemoryRouter>))
+  }
+
+  it.each([[0, true, 'stale'], [1, true, 'stale'], [1, false, 'stale'], [0, true, 'current'],
+    [1, true, 'valid'], [0, false, 'valid'], [1, true, 'replaced'], [0, true, 'new switch']])(
+    'restores a timed switch only from a logged side (row %i, auto %s, %s)', async (i, autoHolds, copy) => {
+      const routine = { id: 'r', ex: [{ id: '0715', mode: 'time', sets: 1, side: true, sec: 30, sideRestSec: 10 }] }
+      const ready = useStore.getState().ready
+      await renderCards(buildSessionEntries(DEF, routine), { routines: [routine], autoHolds, timedSetOvertime: false })
+      act(() => container.querySelectorAll('.setgo')[i].click())
+      wait(30000)
+      const rest = localStorage.getItem(REST_KEY)
+      const { endsAt } = JSON.parse(rest)
+      expect(useUI.getState().timer).toMatchObject({ kind: 'switch', total: 10, forSet: i })
+      const recheck = copy === 'replaced' || copy === 'new switch'
+      const valid = copy === 'valid' || copy === 'new switch'
+      const tick = () => act(() => container.querySelectorAll('.setrow [role=checkbox]')[i].click())
+      if (copy !== 'valid') {
+        tick()
+        expect(useUI.getState().timer).toBeNull()
+        expect(doneOf()).toEqual([false, false])
+        if (recheck) { wait(1000); tick() }
+      }
+      try {
+        await reloadRest(copy === 'stale' || copy === 'replaced' ? rest : undefined)
+        if (valid) expect(useUI.getState().timer).toMatchObject({ endsAt: recheck ? endsAt + 1000 : endsAt, forSet: i })
+        else {
+          expect.soft(useUI.getState().timer).toBeNull()
+          expect.soft(localStorage.getItem(REST_KEY)).toBeNull()
+        }
+        await act(async () => { await vi.advanceTimersByTimeAsync(44000) })
+        expect(doneOf()[i]).toBe(valid || recheck)
+        expect(doneOf()[1 - i]).toBe(valid)
+        expect(useUI.getState()).toMatchObject({ countIn: null, work: null })
+      } finally { act(() => useStore.setState({ ready })) }
+    })
+
   it.each(['current', 'stale', 'refused', 'retry'])('restores a switch to its Own rung after an insertion (%s rest)', async copy => {
     const routine = { id: 'r', ex: [{ id: '0189', sets: 2, side: true, sideRestSec: 15, reps: 20, prog: 'adp', weight: 15,
       warmup: 'own', warmupRows: [50, 60, 75, 90].map(wp => ({ wp, r: 5 })) }] }

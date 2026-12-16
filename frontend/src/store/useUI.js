@@ -4,6 +4,7 @@ import { uid } from '../lib/format.ts'
 import { beep, chime, vibrate, alertBuzz } from '../lib/sound.js'
 import { recordCompletion } from '../lib/supersetFlow.js'
 import { sameRung } from '../lib/warmup-ramp.js'
+import { hasCompletedWork } from '../lib/workout-model.ts'
 import { completion, keepHeld, toggleLogged } from '../lib/live-logging.ts'
 import { restSoundOf } from '../lib/rest-sounds.js'
 import { toneFor, REST_KINDS } from '../lib/user-sounds.js'
@@ -257,15 +258,18 @@ const stopWorkTicking = () => {
 const timerOwner = (idx, i) => {
   const { S: { active }, ownerSession } = useStore.getState()
   const e = active?.entries?.[idx]
-  const { side, wp, wb } = e?.sets?.[i] ?? {}
-  return { workout: active?.id, session: ownerSession(), id: e?.id, side, ...(e?.target?.warmup === 'own' ? { wp, wb } : {}) }
+  const { side, holdUndo, wp, wb } = e?.sets?.[i] ?? {}
+  return { workout: active?.id, session: ownerSession(), id: e?.id, side, holdUndo, ...(e?.target?.warmup === 'own' ? { wp, wb } : {}) }
 }
 const restOwned = tm => {
   const store = useStore.getState(), o = tm.owner
   if (!o) return true
+  if (!ownsTimer(store, o)) return false
+  if (tm.forSet == null) return true
   const e = store.S.active?.entries?.[tm.forIdx]
   const row = e?.sets?.[tm.forSet]
-  return ownsTimer(store, o) && (tm.forSet == null || (row && e.id === o.id && row.side === o.side))
+  if (!row || e.id !== o.id || row.side !== o.side) return false
+  return tm.kind !== 'switch' || (hasCompletedWork(row) && row.holdUndo === o.holdUndo)
 }
 const ownHold = o => o.session ? o : { ...timerOwner(o.idx, o.i), ...o }
 const validHold = (o, mode = 'play') => {
