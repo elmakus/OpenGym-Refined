@@ -450,6 +450,24 @@ describe('Why this weight on live Android Cards', () => {
     expect(useStore.getState().S).toBe(before)
   })
 
+  it.each([['0662', '0283'], ['0725', undefined]])('explains whether skill ladder %s has a next exercise', (id, next) => {
+    const cfg = { id, bodyweight: true, sets: 2, reps: 12, prog: 'ladder' }
+    const previous = { id, target: cfg, sets: [0, 1].map(() => ({ w: 0, r: 12, done: true })) }
+    const workouts = [{ id: 'p', d: '2026-09-21', routineId: 'press', entries: [previous] }]
+    start([cfg], { workouts, hideSuggestedReps: true })
+    const plan = useStore.getState().S.active.entries[0].plan
+    expect(plan.kind).toBe(next ? 'ladder' : 'hold')
+    expect(plan.next).toBe(next)
+    for (const hide of [true, false]) {
+      if (!hide) change(s => { s.hideSuggestedReps = false })
+      open(0)
+      expect(popup().textContent).toContain(next ? 'ready for the next rung' : 'No higher rung is available.')
+      if (hide) expect(popup().outerHTML).not.toMatch(/12 reps|Target|loadReason/i)
+      back()
+      expect(sets()[0]).toMatchObject({ w: 0, done: false })
+    }
+  })
+
   it('shows the absence of a suggestion, then the accepted manual value without a phantom recommendation', () => {
     start([{ ...single, weight: 0 }])
     open(0)

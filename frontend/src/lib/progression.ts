@@ -668,7 +668,10 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
   const rangeS = steady ? normalizeRepRange(cfg.reps || last?.goal || 10, cfg.repsMin, repStep(cfg)) : null
   if (policy === 'ladder' && mode === 'reps') {
     const p = ladderPrescription(S, cfg, last, policy)
-    if (last && (p.weight != null || !cfg.weight)) note('ladder', p.weight ?? 0, { reps: p.reps })
+    if (last && (p.weight != null || !cfg.weight)) {
+      const rule = p.next ? 'ladderNext' : last.ok && p.kind === 'hold' ? 'ladderTop' : 'ladder'
+      note(rule, p.weight ?? 0, { reps: p.reps })
+    }
     return p
   }
   if (policy === 'undulating' && mode === 'reps') {
