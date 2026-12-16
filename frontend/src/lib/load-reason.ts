@@ -95,8 +95,9 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
     a.side && join(t('Weaker side'), a.side === 'L' ? t('Left') : t('Right')), weight(a.w) + ' × ' + reps(a.r))
   const hidden = hide && (r.kind === 'adp' || r.kind === 'native' || r.kind === 'estimate')
   const raw = hidden || r.target == null ? selected : weight(r.target)
+  // Estimate inputs are stored newest first, even when the estimate uses a median.
   const previous = r.kind === 'adp' ? r.source?.w : 'w' in r ? r.w :
-    r.kind === 'estimate' ? r.inputs?.length === 1 ? r.inputs[0]?.w : undefined : r.target
+    r.kind === 'estimate' ? r.inputs?.[0]?.w : r.target
   if (r.kind === 'last' && (r.left || r.right)) {
     if (!r.left || !r.right || !validChoice(r.left) || !validChoice(r.right) ||
         r.left.selected == null || r.right.selected == null) return [...lines, unavailable]

@@ -203,6 +203,22 @@ it('distinguishes assistance steps after Skip, calculated changes with mass and 
   expect(zero.e.openingReason).not.toHaveProperty('floorGoal')
 })
 
+it('compares a multi-session estimate with the latest contributing assistance pin', () => {
+  const prior = { ...assisted, repsMin: 8, reps: 12 }
+  const history = [2, 1].map(days => saved([done(30, 14)], prior, days))
+  const { e } = open(assisted, history)
+  const row = e.sets[0]!
+  expect(row).toMatchObject({ w: 20, loadReason: { kind: 'estimate', inputs: [{ w: 30 }, { w: 30 }] } })
+  for (const hide of [true, false]) {
+    const text = loadExplanation(e, row, hide).join(' ')
+    expect(text).toMatch(/30 kg of assistance.*30 kg of assistance.*20 kg of assistance.*10 kg less assistance makes this set harder/)
+    if (hide) expect(text).not.toMatch(/middle|6–10|8 reps|%/)
+  }
+  const varied = open(assisted, [history[0]!, saved([done(20, 8)], prior)]).e
+  expect(varied.sets[0]!.w).toBe(20)
+  expect(loadExplanation(varied, varied.sets[0]!, true).join(' ')).not.toContain('harder')
+})
+
 it('replaces a provisional 75 kg after the late mass answer removes the last non-harder option', () => {
   const p = saved([done(75, 12)], { ...cfg, id: '0017' }, 56)
   const { e, S, active } = open(assisted, [p], {}, null)
