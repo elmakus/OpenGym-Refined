@@ -203,7 +203,7 @@ it('distinguishes assistance steps after Skip, calculated changes with mass and 
   expect(zero.e.openingReason).not.toHaveProperty('floorGoal')
 })
 
-it('compares a multi-session estimate with the latest contributing assistance pin', () => {
+it('compares an estimate only with assistance shared by its contributing sets', () => {
   const prior = { ...assisted, repsMin: 8, reps: 12 }
   const history = [2, 1].map(days => saved([done(30, 14)], prior, days))
   const { e } = open(assisted, history)
@@ -217,6 +217,43 @@ it('compares a multi-session estimate with the latest contributing assistance pi
   const varied = open(assisted, [history[0]!, saved([done(20, 8)], prior)]).e
   expect(varied.sets[0]!.w).toBe(20)
   expect(loadExplanation(varied, varied.sets[0]!, true).join(' ')).not.toContain('harder')
+  const newerHigh = open(assisted, [saved([done(20, 8)], prior, 2), history[1]!]).e
+  expect(newerHigh.sets[0]).toMatchObject({ w: 20, loadReason: { kind: 'estimate', inputs: [{ w: 30 }, { w: 20 }] } })
+  expect(loadExplanation(newerHigh, newerHigh.sets[0]!, false).join(' ')).not.toContain('harder')
+})
+
+it.each([2, 3])('retains a common assistance reference from %i workouts through override and reopen', n => {
+  const prior = { ...assisted, repsMin: 8, reps: 12 }
+  const history = Array.from({ length: n }, (_, i) => saved([done(30, 15)], prior, n - i))
+  const { S, e } = open(assisted, history)
+  expect(e.sets[0]).toMatchObject({ w: 20, loadReason: { kind: 'estimate', target: 19.05, selected: 20 } })
+  expect(changeSet(S, e, 0, 'w', 25)).toBe(true)
+  log(S, e, 0, 9)
+  const reopened: Entry = JSON.parse(stateJson(S)).active.entries[0]
+  for (const hide of [true, false]) {
+    const text = loadExplanation(reopened, reopened.sets[0]!, hide).join(' ')
+    expect(text).toMatch(/25 kg of assistance manually.*original suggestion was 20 kg.*10 kg less assistance makes this set harder/)
+    expect(text.match(/30 kg of assistance/g)).toHaveLength(n)
+    if (hide) expect(text).not.toMatch(/19\.05|middle|8 reps|6–10|%/)
+  }
+})
+
+it('compares count warm-ups with logged assistance only and freezes the decision on manual entry', () => {
+  const { S, e } = open({ ...assisted, weight: 30, warmupSets: 2 })
+  const why = (entry: Entry, i: number, hide = false) => loadExplanation(entry, entry.sets[i]!, hide).join(' ')
+  expect(why(e, 0)).not.toContain('harder') // The 60 kg starting point is virtual.
+  expect(why(e, 1)).not.toContain('harder')
+  log(S, e, 0, 5)
+  expect(e.sets[1]).toMatchObject({ w: 40, loadReason: { from: 45, w: 30, target: 37.5, selected: 40 } })
+  for (const hide of [true, false]) expect(why(e, 1, hide)).toMatch(/45 kg.*30 kg.*37\.5 kg.*40 kg.*5 kg less assistance makes this set harder/)
+  expect(changeSet(S, e, 1, 'w', 35)).toBe(true)
+  log(S, e, 1, 5)
+  expect(toggleLogged(S, e, 0)).toBe(true)
+  expect(changeSet(S, e, 0, 'w', 55)).toBe(true)
+  log(S, e, 0, 6)
+  const reopened: Entry = JSON.parse(stateJson(S)).active.entries[0]
+  expect(why(reopened, 1, true)).toMatch(/35 kg of assistance manually.*original suggestion was 40 kg.*5 kg less assistance makes this set harder/)
+  expect(JSON.stringify(outboundState(S))).not.toContain('loggedFrom')
 })
 
 it('replaces a provisional 75 kg after the late mass answer removes the last non-harder option', () => {
@@ -386,6 +423,7 @@ it.each([45, 35])('limits an assisted count warm-up after logging %i kg and rais
   expect(next.loadReason).not.toHaveProperty('workLimit')
   expect(next.loadReason?.target).toBe((from + 30) / 2)
   expect(loadExplanation(e, next, false).join(' ')).toMatch(/Halfway.*30 kg of assistance.*above the target/)
+  expect(loadExplanation(e, next, true).join(' ').includes('5 kg less assistance')).toBe(from === 45)
 })
 
 it.each(['adp', 'off'])('identifies the cleared source of an inherited %s load', prog => {

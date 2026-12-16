@@ -6,7 +6,7 @@ import { refreshAdp } from './adp.ts'
 import { barFloor } from './history/build-sets.ts'
 import { modeOf, repStep } from './history/modes.ts'
 import { cascadeWeight, setSpanAt } from './history/row-edit.ts'
-import { keepLiveWeight, liveReramp, rerampWarmups, withRungWeight } from './history/warmups.ts'
+import { confirmRampSource, keepLiveWeight, liveReramp, rerampWarmups, withRungWeight } from './history/warmups.ts'
 import { forecast } from './nuzzo.ts'
 import { exView, shownWeight, viewTarget } from './ex-unit.js'
 import { loadChoices } from './plates.ts'
@@ -101,6 +101,7 @@ export function toggleLogged(S: State, e: Entry, i: number, side?: Side) {
   const active = S.active!
   if (active.editingWorkoutId) return true
   const logged = e.sets[i]!, kind = meaningOf(e)
+  if (isWarmupRow(logged)) confirmRampSource(logged, e.sets[i + 1])
   if (ordinary(logged) && helps(kind)) {
     if (hasCompletedWork(logged)) logged.floor ??= loadChoices(S, shapeOf(e)).floor
     else delete logged.floor

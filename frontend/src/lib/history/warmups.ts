@@ -35,6 +35,14 @@ export function warmupReason(row: SetRow, work: number, selected: number | null,
   return { kind: 'ramp', w: work, ...input, ...(assisted ? { inverse: true } : {}), selected, ...pick }
 }
 
+// A count ramp can start at twice the working assistance or at an unlogged pin.
+// Only a completed matching rung gives a real comparison for the next suggestion.
+export function confirmRampSource(prev: MaybeRow, row: MaybeRow) {
+  const r = row?.loadReason
+  if (prev?.done && row && r?.kind === 'ramp' && r.inverse && r.from && r.from === prev.w &&
+      !hasCompletedWork(row) && row.weightOrigin !== 'manual') row.loadReason = { ...r, loggedFrom: true }
+}
+
 export function withRungWeight(row: SetRow, w: number | null): SetRow {
   return isSideSet(row)
     ? syncSideAggregate({ ...row, sides: { L: { ...row.sides.L, w }, R: { ...row.sides.R, w } } })
@@ -73,6 +81,7 @@ export function rerampWarmups(rows: SetRow[], step: WarmupStep | null = 2.5, flo
       : nextRung(from, target, step, floor, assisted, pick)
     const row = withRungWeight(out[i]!, w)
     if (row.loadReason || rows[firstWork]!.loadReason) row.loadReason = warmupReason(row, target, w, pick, assisted, from)
+    confirmRampSource(out[i - 1], row)
     out[i] = row
     from = w ?? 0
   }
@@ -151,6 +160,7 @@ export function insertWarmupRow(rows: SetRow[], mode: string, target: ExerciseCf
   if (work?.loadReason) warmRow.loadReason = work.w == null
     ? { kind: 'missing', cause: 'work', selected: null }
     : warmupReason(warmRow, work.w, warmRow.w ?? null, pick, isAssisted(target), prev?.w || 0)
+  confirmRampSource(prev, warmRow)
   const next = rows.slice()
   next.splice(at, 0, warmRow)
   return next

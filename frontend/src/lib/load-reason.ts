@@ -100,9 +100,7 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
   const hidden = hide && (r.kind === 'adp' || r.kind === 'native' || r.kind === 'estimate')
   const limit = r.choice === 'minimum' || r.choice === 'maximum'
   const raw = hidden || r.target == null ? selected : weight(r.target)
-  // Estimate inputs are stored newest first, even when the estimate uses a median.
-  const previous = r.kind === 'adp' ? r.source?.w : 'w' in r ? r.w :
-    r.kind === 'estimate' ? r.inputs?.[0]?.w : r.target
+  let previous = r.kind === 'adp' ? r.source?.w : 'w' in r ? r.w : r.target
   if (r.kind === 'last' && (r.left || r.right)) {
     if (!r.left || !r.right || !validChoice(r.left) || !validChoice(r.right) ||
         r.left.selected == null || r.right.selected == null) return [...lines, unavailable]
@@ -148,6 +146,7 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
       lines.push(join(t('Lighter workout'), weight(r.w), signed(r.pct), t('Target {0}', raw)))
       break
     case 'ramp':
+      previous = r.loggedFrom ? r.from : undefined
       if (r.workLimit && r.from != null && Number.isFinite(r.from)) {
         lines.push(t('The last warm-up used {0}. Match the work sets at {1} to avoid a harder warm-up.', weight(r.from), weight(r.w)))
         break
@@ -163,6 +162,7 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
     case 'estimate':
       if (!Array.isArray(r.inputs) || !r.inputs.length || r.inputs.length > 3 || !(r.midpoint > 0) ||
           !r.inputs.every(usable)) return [...lines, unavailable]
+      previous = r.inputs.every(a => a.w === r.inputs[0]!.w) ? r.inputs[0]!.w : undefined
       lines.push(...r.inputs.map(a => evidence(a)), join(r.inputs.length > 1 && t('Median'), hidden ? join(t('Estimate'), selected) :
         t('Estimated {0} for the middle of the range ({1}).', raw, reps(r.midpoint))))
       break
@@ -224,7 +224,7 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
       else lines.push(t('{0} was equally close. The lower value won.', other))
     }
   }
-  if (entry.loadBasis === 'assistance' && previous != null && r.selected! < previous && r.kind !== 'ramp')
+  if (entry.loadBasis === 'assistance' && previous != null && r.selected! < previous)
     lines.push(t('{0} less assistance makes this set harder.', amount(previous - r.selected!, undefined, unit)))
   return lines.filter(Boolean)
 }
