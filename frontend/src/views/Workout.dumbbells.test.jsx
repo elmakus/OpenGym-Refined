@@ -360,10 +360,14 @@ describe('live Cards', () => {
     ['0841', 72, 2.5, 3, 7, 0, 'down'],
     ['2330', 80, 1, 38.1, 7, 37, 'down'],
     ['2330', 80, 1, 37.9, 13, 39, 'up'],
-  ])('uses the nearest native step in Live, Finish and Start for %s at mass %i, step %s and actual %s', async (id, mass, inc, w, r, expected, kind) => {
-    const routine = { id: 'r', ex: [{ id, sets: 2, repsMin: id === '0017' ? 6 : 8, reps: id === '0017' ? 10 : 12, inc, prog: 'adp' }] }
+    // 81.25 × 70% = 56.875, rounded to 56.88 before selecting the step.
+    ['2330', 80, 1.25, 81.25, 2, 57.5, 'down', 10],
+    ['2330', 80, 1.25, 81.25, 2, 57.5, 'down', 10, [56.25, 57.5, 81.25]],
+  ])('uses the nearest native step or pin in Live, Finish and Start for %s at mass %i, step %s and actual %s (#%#)', async (id, mass, inc, w, r, expected, kind, repsMin = id === '0017' ? 6 : 8, weights) => {
+    const routine = { id: 'r', ex: [{ id, sets: 2, repsMin, reps: id === '0017' ? 10 : 12, inc, prog: 'adp' }] }
     const S = { ...clone(DEF), workoutView: 'cards', routines: [routine],
       bodyweight: [{ d: todayISO(), ins: [{ w: mass, at: '00:00', id: 'b' }] }] }
+    if (weights) S.stackWeights = { [id]: { weights } }
     await act(async () => mount(buildSessionEntries(S, routine), S, routine.id))
     act(() => useStore.getState().update(s => { s.active.mass = mass; s.active.d = todayISO() }))
     type(weight(0), String(w))

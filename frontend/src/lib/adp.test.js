@@ -439,6 +439,8 @@ it.each([
   ['0017', 50, 77.9, 49, 6, 6, 9, { stackWeights: withStack({}, '0017', [45, 49, 50]) }],
   ['2330', 85.7, 80, 86.7, 6, 5, 8, { stackWeights: withStack({}, '2330', [85.7, 86.7]) }],
   ['2330', 86.7, 80, 86.7, 6, 5, 8, { stackWeights: withStack({}, '2330', [85.71, 86.7]) }],
+  // 87.12 × 1911/1936 = 85.995, exactly halfway to the legal 86 kg endpoint.
+  ['2330', 86, 80, 87.12, 4, 4, 5, { stackWeights: withStack({}, '2330', [86, 87.12]) }],
 ])('checks the final midpoint estimate against stock for %s, opening at %s kg', (id, expected, mass, w, r, repsMin, reps, stock) => {
   const source = { ...cfg, id, sets: 3, repsMin: r, reps: r + 4 }
   const saved = prior(work([row(w, r)], source), 1000, mass)

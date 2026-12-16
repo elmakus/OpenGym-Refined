@@ -9,8 +9,8 @@ import { repStep } from './history/modes.ts'
 import { hasCompletedWork, isSideSet, syncSideAggregate } from './workout-model.ts'
 import { withMeaning } from './dumbbells.ts'
 
-// Round only the final recommendation, after converting back from effective resistance.
-const recommendation = (S: State, w: number) => S.unit === 'lb' ? w : roundToStep(w, 0.01)
+// A computed kg midpoint can land just below the tie (81.25 × 0.7 → 56.87499999999999).
+const recommendation = (S: State, w: number) => S.unit === 'lb' ? w : roundToStep(w + 1e-11, 0.01)
 
 export function adpResults(S: State, e: Entry, workout: Workout, loads = loadChoices(S, shapeOf(e))) {
   const bounds = originalBounds(e)
