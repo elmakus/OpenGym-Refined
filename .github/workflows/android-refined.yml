@@ -1,0 +1,87 @@
+name: OpenGym Refined Android APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: refined-android-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  ANDROID_BUILD_TOOLS: 36.0.0
+  ANDROID_PLATFORM: android-36
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 used upstream
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 used upstream
+        with:
+          node-version: '26.15.0'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0 used upstream
+        with:
+          distribution: temurin
+          java-version: '21.0.7'
+      - name: Install pinned Android SDK packages
+        shell: bash
+        run: sdkmanager "platforms;$ANDROID_PLATFORM" "build-tools;$ANDROID_BUILD_TOOLS"
+      - run: bash scripts/refined-release/build-android.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: refined-unsigned-${{ github.sha }}
+          path: artifact/unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: android-release
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: refined-unsigned-${{ github.sha }}
+          path: untrusted
+      - name: Install pinned signing tools (without signing secrets)
+        shell: bash
+        run: sdkmanager "build-tools;$ANDROID_BUILD_TOOLS"
+      - name: Verify package and sign with dedicated Refined certificate
+        shell: bash
+        env:
+          REFINED_KEYSTORE_B64: ${{ secrets.REFINED_KEYSTORE_B64 }}
+          REFINED_STORE_PASSWORD: ${{ secrets.REFINED_STORE_PASSWORD }}
+          REFINED_KEY_PASSWORD: ${{ secrets.REFINED_KEY_PASSWORD }}
+          REFINED_CERT_SHA256: ${{ vars.REFINED_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+          [[ "$REFINED_CERT_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          : "${REFINED_KEYSTORE_B64:?dedicated keystore required}"
+          : "${REFINED_STORE_PASSWORD:?store password required}"
+          : "${REFINED_KEY_PASSWORD:?key password required}"
+          test -f untrusted/unsigned.apk && test ! -L untrusted/unsigned.apk
+          "$tools/aapt" dump badging untrusted/unsigned.apk > "$RUNNER_TEMP/refined-unsigned-package.txt"
+          grep -q "^package: name='ch.duartesantos.opengym.refined' " "$RUNNER_TEMP/refined-unsigned-package.txt"
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s' "$REFINED_KEYSTORE_B64" | base64 --decode > "$key"
+          unset REFINED_KEYSTORE_B64
+          mkdir -p artifact
+          "$tools/zipalign" -P 16 -f 4 untrusted/unsigned.apk "$RUNNER_TEMP/refined-aligned.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias refined \
+            --ks-pass env:REFINED_STORE_PASSWORD --key-pass env:REFINED_KEY_PASSWORD \
+            --out artifact/OpenGym-Refined.apk "$RUNNER_TEMP/refined-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs artifact/OpenGym-Refined.apk | tee artifact/signature.txt
+          grep -Fx "Signer #1 certificate SHA-256 digest: $REFINED_CERT_SHA256" artifact/signature.txt
+          "$tools/aapt" dump badging artifact/OpenGym-Refined.apk | grep -E "^package:|^sdkVersion:|^targetSdkVersion:|^native-code:" > artifact/package.txt
+          printf '%s\n' "$GITHUB_SHA" > artifact/source-commit.txt
+          (cd artifact; sha256sum OpenGym-Refined.apk > OpenGym-Refined.apk.sha256)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: OpenGym-Refined-Android-${{ github.sha }}
+          path: artifact/
+          if-no-files-found: error
