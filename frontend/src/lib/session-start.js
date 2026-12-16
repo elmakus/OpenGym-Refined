@@ -114,7 +114,7 @@ export function buildPlannedEntry(stored, cfg, routine, opts) {
 export function refreshAfterMass(S, e) {
   const { plan, planned, sets } = e
   const touched = row => hasCompletedWork(row) || row.rechecked || row.edited || row.note || row.tag || row.media ||
-    row.restSec != null || row.weightOrigin || row.repOrigin || row.sides?.L?.repOrigin || row.sides?.R?.repOrigin
+    (isWarmupRow(row) && row.restSec != null) || row.weightOrigin || row.repOrigin || row.sides?.L?.repOrigin || row.sides?.R?.repOrigin
   const kind = planned?.resistance
   if (S.active.mass == null || plan?.policy !== 'adp' || plan.kind !== 'first' ||
       !(kind === 'weighted' || (kind === 'assisted' && stackOf(S, e.id).length)) ||

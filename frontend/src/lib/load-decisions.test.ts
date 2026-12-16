@@ -300,6 +300,20 @@ it.each([{ warmupSets: 2 }, own])('compares the next assisted warm-up with the c
   expect(loadExplanation(reopened, reopened.sets[1]!, false).join(' ')).toBe(frozen)
 })
 
+it.each([0, 45])('retains a work rest override of %i while applying the late mass to untouched assistance', restSec => {
+  const prior = saved([done(55, 8)], { ...cfg, id: '0017' }, 35)
+  const ex = { ...assisted, sets: 2, warmup: 'own', warmupRows: [50, 75, 90].map(wp => ({ wp, r: 5 })) }
+  const { S, e, active } = open(ex, [prior], {}, null)
+  expect(e.sets[3]!.w).toBe(55)
+  e.sets[3]!.restSec = restSec
+  active.mass = 70
+  refreshAfterMass(S, e)
+  const restored: Entry = JSON.parse(stateJson(S)).active.entries[0]
+  expect(restored.sets.map(s => s.w)).toEqual([65, 60, 50, 45, 45])
+  expect(restored.sets[3]).toMatchObject({ restSec, loadReason: { kind: 'estimate', selected: 45 } })
+  expect(loadExplanation(restored, restored.sets[3]!, false).join(' ')).not.toContain('Body weight unavailable')
+})
+
 it('replaces a provisional 75 kg after the late mass answer removes the last non-harder option', () => {
   const p = saved([done(75, 12)], { ...cfg, id: '0017' }, 56)
   const { e, S, active } = open(assisted, [p], {}, null)
