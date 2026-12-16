@@ -181,7 +181,7 @@ describe('holds that start by themselves', () => {
       } finally { act(() => useStore.setState({ ready })) }
     })
 
-  it.each(['current', 'stale', 'refused', 'retry'])('restores a switch to its Own rung after an insertion (%s rest)', async copy => {
+  async function checkSwitchAfterInsertion(copy, work) {
     const routine = { id: 'r', ex: [{ id: '0189', sets: 2, side: true, sideRestSec: 15, reps: 20, prog: 'adp', weight: 15,
       warmup: 'own', warmupRows: [50, 60, 75, 90].map(wp => ({ wp, r: 5 })) }] }
     const S = { ...clone(DEF), routines: [routine], workoutView: 'cards',
@@ -190,14 +190,25 @@ describe('holds that start by themselves', () => {
     await renderCards(buildSessionEntries(S, routine), S)
     const sets = () => entriesNow()[0].sets
     const rungs = () => sets().filter(s => s.warmup).map(s => s.wp)
-    const tick = i => act(() => container.querySelectorAll('.setrow.side [role=checkbox]')[2 * i].click())
+    const tick = (i, side = 0) => act(() => container.querySelectorAll('.setrow.side [role=checkbox]')[2 * i + side].click())
     expect(rungs()).toEqual([50, 75, 90])
-    tick(1)
-    tick(2)
-    const before = clone(sets().slice(1, 3))
+    const from = work ? 4 : 2, to = from + 1
+    if (work) {
+      tick(3)
+      tick(3, 1)
+      tick(4)
+      tick(3, 1)
+      tick(3)
+    } else {
+      tick(1)
+      tick(2)
+    }
+    const recorded = i => work ? [sets()[i]] : sets().slice(i - 1, i + 1)
+    const before = clone(recorded(from))
+    expect(before.at(-1).sides).toMatchObject({ L: { done: true }, R: { done: false } })
     const stale = localStorage.getItem(REST_KEY)
     const { endsAt } = JSON.parse(stale)
-    expect(useUI.getState().timer).toMatchObject({ kind: 'switch', endsAt, forSet: 2 })
+    expect(useUI.getState().timer).toMatchObject({ kind: 'switch', total: 15, endsAt, forSet: from })
     const setItem = localStorage.setItem.bind(localStorage)
     let refused = 0
     const spy = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
@@ -210,31 +221,33 @@ describe('holds that start by themselves', () => {
     try {
       enter(container.querySelectorAll('.setrow.side .w input')[6], '17.5', true)
       expect(rungs()).toEqual([50, 60, 75, 90])
-      expect(sets().slice(2, 4)).toEqual(before)
-      expect(useUI.getState().timer).toMatchObject({ endsAt, forSet: 3 })
+      expect(recorded(to)).toEqual(before)
+      expect(useUI.getState().timer).toMatchObject({ endsAt, forSet: to })
       if (copy === 'retry' || copy === 'refused') expect(localStorage.getItem(REST_KEY)).toBe(stale)
       wait(1000)
     } finally { spy.mockRestore() }
     if (copy === 'retry') expect(refused).toBe(1)
     if (copy === 'refused') expect(refused).toBeGreaterThan(1)
     const current = localStorage.getItem(REST_KEY)
-    expect(JSON.parse(current).forSet).toBe(copy === 'refused' ? 2 : 3)
-    act(() => root.render(null))
-    useUI.getState().stopRest()
-    useStore.setState({ ready: false })
-    localStorage.setItem(REST_KEY, copy === 'stale' ? stale : current)
+    expect(JSON.parse(current).forSet).toBe(copy === 'refused' ? from : to)
     try {
-      useStore.setState({ ready: true, S: clone(useStore.getState().S) })
-      await act(async () => root.render(<MemoryRouter><Workout /></MemoryRouter>))
-      expect(sets().slice(2, 4)).toEqual(before)
-      expect.soft(useUI.getState().timer).toMatchObject({ kind: 'switch', endsAt, forSet: 3 })
-      tick(2)
-      expect.soft(useUI.getState().timer).toMatchObject({ endsAt, forSet: 3 })
-      expect(sets()[3]).toEqual(before[1])
-      tick(3)
+      await reloadRest(copy === 'stale' ? stale : current)
+      expect(recorded(to)).toEqual(before)
+      expect.soft(useUI.getState().timer).toMatchObject({ kind: 'switch', endsAt, forSet: to })
+      if (!work) {
+        tick(to - 1)
+        expect.soft(useUI.getState().timer).toMatchObject({ endsAt, forSet: to })
+      }
+      expect(sets()[to]).toEqual(before.at(-1))
+      tick(to)
+      expect(sets()[to].sides.L.done).toBe(false)
       expect(useUI.getState().timer).toBeNull()
     } finally { act(() => useStore.setState({ ready })) }
-  })
+  }
+
+  const copies = ['current', 'stale', 'refused', 'retry']
+  it.each(copies)('restores a switch to its Own rung after an insertion (%s rest)', copy => checkSwitchAfterInsertion(copy, false))
+  it.each(copies)('restores a switch to its work pair after an Own insertion (%s rest)', copy => checkSwitchAfterInsertion(copy, true))
 
   async function checkRoundRest(first, autoHolds, weight, next, { reload, sideRestSec } = {}) {
     const pair = { sets: 2, sg: 'pair', sgGap: 5, sgRest: 60 }

@@ -4,6 +4,7 @@ import { uid } from '../lib/format.ts'
 import { beep, chime, vibrate, alertBuzz } from '../lib/sound.js'
 import { recordCompletion } from '../lib/supersetFlow.js'
 import { sameRung } from '../lib/warmup-ramp.js'
+import { ordinary } from '../lib/work-evidence.ts'
 import { hasCompletedWork } from '../lib/workout-model.ts'
 import { completion, keepHeld, toggleLogged } from '../lib/live-logging.ts'
 import { restSoundOf } from '../lib/rest-sounds.js'
@@ -258,8 +259,12 @@ const stopWorkTicking = () => {
 const timerOwner = (idx, i) => {
   const { S: { active }, ownerSession } = useStore.getState()
   const e = active?.entries?.[idx]
-  const { side, holdUndo, wp, wb } = e?.sets?.[i] ?? {}
-  return { workout: active?.id, session: ownerSession(), id: e?.id, side, holdUndo, ...(e?.target?.warmup === 'own' ? { wp, wb } : {}) }
+  const row = e?.sets?.[i]
+  const owner = { workout: active?.id, session: ownerSession(), id: e?.id, side: row?.side, holdUndo: row?.holdUndo }
+  if (!row || e.target?.warmup !== 'own') return owner
+  return ordinary(row)
+    ? { ...owner, workIndex: e.sets.filter(ordinary).indexOf(row) }
+    : { ...owner, wp: row.wp, wb: row.wb }
 }
 const restOwned = tm => {
   const store = useStore.getState(), o = tm.owner
@@ -936,8 +941,11 @@ export function restoreRest(now = Date.now()) {
   const total = Math.round(Number(saved.total))
   const owner = restoredOwner(saved.owner)
   // The workout can contain a newer Own ramp than the separately saved clock.
-  if (owner?.wp != null || owner?.wb) {
-    const sets = useStore.getState().S.active?.entries?.[saved.forIdx]?.sets
+  const sets = useStore.getState().S.active?.entries?.[saved.forIdx]?.sets
+  if (Number.isInteger(owner?.workIndex)) {
+    const row = sets?.filter(ordinary)[owner.workIndex]
+    saved.forSet = row ? sets.indexOf(row) : -1
+  } else if (owner?.wp != null || owner?.wb) {
     const row = sets?.[saved.forSet]
     if (!row || !sameRung(row, owner)) saved.forSet = sets?.findIndex(r => sameRung(r, owner)) ?? -1
   }
