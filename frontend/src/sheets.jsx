@@ -125,8 +125,7 @@ import { warmupModeOf, ownRowsOf } from './lib/warmup-ramp.js'
 import { useSheetKeyboard, useRevealActiveChip, tappable } from './lib/use-sheet-keyboard.js'
 import { useAutoMore } from './lib/use-auto-more.js'
 import { isFav, toggleFav, sortFavouritesFirst, sortYoursFirst } from './lib/favourites.js'
-import { refreshAdp } from './lib/adp.ts'
-import { buildSessionEntries, buildPlannedEntry, buildSessionEntry, plannedConfigOf, startsFromLast } from './lib/session-start.js'
+import { buildSessionEntries, buildPlannedEntry, buildSessionEntry, plannedConfigOf, refreshAfterMass, startsFromLast } from './lib/session-start.js'
 import { finishCompare, finishCardio } from './lib/finish-compare.js'
 import { workoutFit, fitFileName } from './lib/fit-export.js'
 import { joinSessionNoProg } from './lib/session-noprog.js'
@@ -438,7 +437,7 @@ function BwSheet({ required, onDone, close, initial, edit, approxFor }) {
       if (mass != null) addWeighIn(s, { d: todayISO(), at: timeOf(Date.now()), w: mass })
       s.active.mass = mass
       s.active.massPrompt = 'answered'
-      for (const e of s.active.entries) refreshAdp(s, e)
+      for (const e of s.active.entries) refreshAfterMass(s, e)
     }, true, undefined, approxFor.id)
     if (!saved) toast(t('Your workout is still open. Check the profile and available storage.'))
   }

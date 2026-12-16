@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client'
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App, { widgetLinkDeps } from './App.jsx'
 import { buildSessionEntries } from './lib/session-start.js'
+import { buildCompletedWorkout } from './lib/finish-workout.ts'
+import { dayOf } from './lib/weigh-ins.js'
 import { runWidgetLink } from './lib/widget-links.js'
 import { discardWorkoutNow, finishWorkoutNow, finishWorkoutSheet } from './sheets.jsx'
 import { massAt } from './lib/work-evidence.ts'
@@ -200,6 +202,44 @@ it.each([
   expect(sets().slice(0, 3)).toMatchObject([
     { w: pin, r: 9, done: true }, { w: pin, r: 5, done: true }, { w: work, r: 8, done: true },
   ])
+})
+
+it.each([false, true])('uses the Start initializer for untouched assistance after a superset mass answer (compatible %s)', async compatible => {
+  const trigger = { id: '0841', sg: 'pair', sets: 2, reps: 10, repsMin: 6, prog: 'adp' }
+  const help = { ...trigger, id: '0017', warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] }
+  const routine = { id: 'r', ex: [trigger, help] }
+  useStore.getState().update(s => {
+    s.stackWeights = { '0017': { weights: Array.from({ length: 20 }, (_, i) => 5 * (i + 1)) } }
+    s.workoutView = s.active.workoutView = 'cards'
+    const start = s.active.start - 56 * 86400000
+    const old = { id: 'previous', d: dayOf(start), start, exposureStart: start, mass: 80, routineId: 'r' }
+    old.entries = buildSessionEntries({ ...s, active: old }, { id: 'r', ex: [
+      trigger, compatible ? help : { ...help, repsMin: 8, reps: 12 },
+    ] })
+    Object.assign(old.entries[1].sets[0], { w: 75, r: 9, done: true })
+    s.workouts = [buildCompletedWorkout(old, { end: start + 60000 })]
+    s.routines = [routine]
+    s.active.mass = null
+    s.active.d = dayOf(s.active.start)
+    s.active.exposureStart = s.active.start
+    s.active.routineId = routine.id
+    s.active.entries = buildSessionEntries(s, routine)
+  })
+  await act(async () => root.render(<App />))
+  const before = useStore.getState().S
+  expect(active().entries[1].sets.map(r => r.w)).toEqual([100, 75, 75])
+  const known = buildSessionEntries({ ...before, active: { ...active(), mass: 75 } }, routine)[1]
+  expect(known.sets.map(r => r.w)).toEqual(compatible ? [70, 70, 70] : [null, null])
+  type(host.querySelector('.setrow .w input'), '5')
+  act(() => host.querySelector('.setrow [role=checkbox]').click())
+  expect(active().massPrompt).toBe('pending')
+  type(dialog().querySelector('input'), '75')
+  click('Save')
+  expect(active().entries[1].sets).toMatchObject(known.sets)
+  if (!compatible) expect(active().entries[1].target.weight).toBeNull()
+  const workIds = e => e.sets.filter(r => !r.warmup).map(r => r.sid)
+  expect(workIds(active().entries[1])).toEqual(workIds(before.active.entries[1]))
+  expect(useStore.getState().S.workouts).toEqual(before.workouts)
 })
 
 it('keeps performed assistance at the newly supplied mass without awarding progression', async () => {

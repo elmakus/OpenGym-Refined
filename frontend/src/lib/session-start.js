@@ -4,20 +4,21 @@
 // Imports both history.js and progression.js (which itself imports history.js); nothing in
 // either imports this file, so there is no cycle.
 import { materialize } from './exercise-groups.ts'
-import { originalBounds, resistanceOf, unweighted } from './work-evidence.ts'
+import { canProgress, originalBounds, resistanceOf, unweighted } from './work-evidence.ts'
+import { refreshAdp } from './adp.ts'
 import { buildSets, applyIntensifierPlan, modeOf, barFloor, isBw, isPerSide, lastEntryFor, insertWarmupRow, bandClimbReps } from './history.ts'
-import { isWarmupRow, isSideSet, syncSideAggregate } from './workout-model.ts'
+import { hasCompletedWork, isWarmupRow, isSideSet, syncSideAggregate } from './workout-model.ts'
 import { nextPrescription, applyPrescription, defaultIncrement, weightIncrement, plannedOf, deloadTo, DELOAD_FACTOR, sessionsFor } from './progression.ts'
 import { dropGrid, loadChoices } from './plates.ts'
 import { backoffStepOf, applyBackoff, backoffPctOf, backoffRepsOf, applyBackoffReps } from './backoff.js'
-import { dbLoadFor, dbLoadOf, historyAs, ownedWeightsFor, rowsOnOwned, withMeaning } from './dumbbells.ts'
+import { dbLoadFor, dbLoadOf, historyAs, ownedWeightsFor, rowsOnOwned, stackOf, withMeaning } from './dumbbells.ts'
 import { isAssisted } from './exercises.ts'
 import { sessionHistory } from './backfill.js'
 import { programmeSlot, pctWeight, programmeStatus } from './programmes.js'
 import { isDeloadDay, deloadSets } from './deload-cycle.js'
 import { todayISO } from './format.ts'
 import { exConverted, exView, viewTarget, storedTarget, storedRow } from './ex-unit.js'
-import { warmupSource, warmupModeOf, withWarmupBlock } from './warmup-ramp.js'
+import { rowAfterRamp, warmupSource, warmupModeOf, withWarmupBlock } from './warmup-ramp.js'
 import { withSessionTarget } from './session-targets.js'
 import { isTmPolicy } from './training-max.ts'
 
@@ -102,6 +103,22 @@ function carriedWarmups(st, cfg, routine, noProg) {
  */
 export function buildPlannedEntry(stored, cfg, routine, opts) {
   return inExUnit(stored, cfg, (st, c) => planEntry(st, c, routine, opts))
+}
+
+// A first load picked before the mass answer is only a suggestion, never a plan seed.
+export function refreshAfterMass(S, e) {
+  const { plan, planned, sets } = e
+  const touched = row => hasCompletedWork(row) || row.rechecked || row.edited || row.note || row.tag || row.media ||
+    row.restSec != null || row.weightOrigin || row.repOrigin || row.sides?.L?.repOrigin || row.sides?.R?.repOrigin
+  if (S.active.mass == null || planned?.resistance !== 'assisted' || plan?.policy !== 'adp' || plan.kind !== 'first' ||
+      !canProgress(S.active, e) || sets.some(touched) || !stackOf(S, e.id).length) return refreshAdp(S, e)
+
+  const cfg = { ...plannedConfigOf(e), id: e.id, prog: planned.policy, weight: planned.weight }
+  const fresh = buildPlannedEntry(S, cfg, null, { first: planned.first })
+  e.plan = fresh.plan
+  e.target.weight = fresh.target.weight
+  e.target.reps = fresh.target.reps
+  e.sets = fresh.sets.map((row, i) => ({ ...sets[rowAfterRamp(fresh.sets, sets, i)], ...row }))
 }
 
 function planEntry(stored, cfg, routine, { noProg = false, first = routine?.ex?.[0]?.id === cfg.id } = {}) {
