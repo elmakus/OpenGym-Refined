@@ -11,6 +11,7 @@ import { goLighter } from './daily-form.js'
 import { outboundState, stateJson } from './state-json.js'
 import { copyRowAt } from './history/row-edit.ts'
 import { loadExplanation } from './load-reason.ts'
+import { recordCompletion } from './supersetFlow.js'
 
 const day = 86400000
 const start = Date.parse('2026-11-16T12:00:00Z')
@@ -599,6 +600,22 @@ it('records the native criterion that kept or moved the load without changing th
   const misses = [3, 2, 1].map(d => saved([done(50, 6), done(50, 6)], linear, d))
   expect(open(linear, misses).e.sets[0]!.loadReason).toMatchObject({ rule: 'epley', stalls: 3 })
   expect(open({ ...linear, reps: 15 }, misses).e.sets[0]!.loadReason).toMatchObject({ rule: 'restart' })
+})
+
+it.each([true, false])('explains the effective density rest without changing the prescription (Off %s)', off => {
+  const ex = { id: '2330', prog: 'density', reps: 10, sets: 2, weight: 50, ...(off ? { restOff: true } : { restSec: 75 }) }
+  const { S, e } = open(ex, [saved([done(50, 10), done(50, 10)], ex)], { restSec: 90 })
+  const row = e.sets[0]!
+  expect(row).toMatchObject({ w: 50, loadReason: { rule: 'shorter', rest: off ? 75 : 60 } })
+  expect(e.plan).toMatchObject({ rest: off ? 75 : 60, weight: 50 })
+  for (const hide of [true, false]) {
+    const text = loadExplanation(e, row, hide).join(' ')
+    expect(text).toContain(off ? 'Every set met its goal. · No timer' : '15s less rest: 60s')
+    expect(text).not.toContain(off ? '75s' : 'No timer')
+    if (hide) expect(text).not.toContain('10 reps')
+  }
+  row.done = true
+  expect(recordCompletion(S, 0, 0, null)?.seconds).toBe(off ? 0 : 60)
 })
 
 it('identifies the last-row criterion in triple progression and the shortest successful density rest', () => {

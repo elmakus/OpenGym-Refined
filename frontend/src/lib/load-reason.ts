@@ -4,6 +4,7 @@ import { t, tn, tnf } from './i18n-core.ts'
 import { fmtDate, fmtPlate } from './format.ts'
 import { isoRun } from './bidi.js'
 import { POLICY_NAME } from './progression.ts'
+import { ownExerciseRest } from './supersetFlow.js'
 import { WEIGHT_ORIGIN_MANUAL } from './workout-model.ts'
 
 const join = (...values: (string | undefined | false)[]) => values.filter(Boolean).join(' · ')
@@ -53,7 +54,9 @@ function nativeRule(r: Extract<LoadReason, { kind: 'native' }>, hide: boolean, e
     case 'double': return hide ? t('Every set met its goal.') : t('The last set reached twice the target and earned a double step.')
     case 'all': return t('Every set met its goal.')
     case 'density': return t('Every set met its goal at the shortest rest.')
-    case 'shorter': return r.before != null && r.rest != null && t('Every set clean. Same weight with {0}s less rest: {1}s.', r.before - r.rest, r.rest)
+    case 'shorter':
+      if (ownExerciseRest(entry.target) === 0) return join(t('Every set met its goal.'), t('No timer'))
+      return r.before != null && r.rest != null && t('Every set clean. Same weight with {0}s less rest: {1}s.', r.before - r.rest, r.rest)
     case 'longer': return r.stalls != null && r.rest != null && t('Stuck for {0} sessions. Same weight with more rest: {1}s.', r.stalls, r.rest)
     case 'lastReps': return hide || !r.reps ? t('Build reps at the same weight.') : t('Same weight, aim for {0} reps on the last set.', r.reps)
     case 'reps':
