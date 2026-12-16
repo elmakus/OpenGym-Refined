@@ -6,6 +6,8 @@ import React, { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { EXDB } from './lib/exercises.ts'
+import { buildSessionEntry } from './lib/session-start.js'
+import { freeSwapConfig } from './lib/swap-plan.ts'
 import { useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 import { exConfigSheet } from './sheets.jsx'
@@ -65,6 +67,25 @@ describe('exercise settings: training-max rules', () => {
     type(field(host, labels[1]), '9')
     act(() => button(host, 'Add to this workout').click())
     expect(saved(onSave)).toMatchObject({ ...seed, ...result })
+  })
+
+  it('starts live Steady bodyweight additions and swaps at four and keeps the six-rep cap', () => {
+    const ex = EXDB.find(e => e.id === '0652')
+    const routine = { id: 'r', prog: 'steady', ex: [] }
+    const onSave = vi.fn()
+    exConfigSheet(ex, null, onSave, null, routine, { sets: 2, reps: 10 }, null, 'Add', { liveAdd: true })
+    const host = render(useUI.getState().sheets.at(-1))
+    type(field(host, 'Reps from'), '4')
+    type(field(host, 'Reps up to'), '6')
+    act(() => button(host, 'Add').click())
+    const st = useStore.getState().S
+    const swap = freeSwapConfig({ id: bench.id, sets: 2, repsMin: 4, reps: 6 }, ex.id, st)
+    for (const cfg of [saved(onSave), swap]) {
+      const built = buildSessionEntry(st, ex.id, cfg, routine)
+      expect(built.plan.policy).toBe('steady')
+      expect(built.sets.map(s => s.r)).toEqual([4, 4])
+      expect(built.target).toMatchObject({ reps: 4, repsMax: 6 })
+    }
   })
 
   it('hands the normalized unsaved plan to Group without writing a standalone slot', () => {

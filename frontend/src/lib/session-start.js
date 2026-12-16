@@ -8,7 +8,8 @@ import { canProgress, originalBounds, resistanceOf, unweighted } from './work-ev
 import { refreshAdp } from './adp.ts'
 import { buildSets, applyIntensifierPlan, modeOf, barFloor, isBw, isPerSide, lastEntryFor, insertWarmupRow, bandClimbReps } from './history.ts'
 import { hasCompletedWork, isWarmupRow, isSideSet, syncSideAggregate } from './workout-model.ts'
-import { nextPrescription, applyPrescription, defaultIncrement, weightIncrement, plannedOf, deloadTo, DELOAD_FACTOR, sessionsFor } from './progression.ts'
+import { nextPrescription, applyPrescription, defaultIncrement, weightIncrement, plannedOf, deloadTo, DELOAD_FACTOR, sessionsFor, policyFor, profileRule } from './progression.ts'
+import { pastLog } from './active-exercise-swap.js'
 import { dropGrid, loadBasisFor, loadChoices } from './plates.ts'
 import { backoffStepOf, applyBackoff, backoffPctOf, backoffRepsOf, applyBackoffReps } from './backoff.js'
 import { dbLoadFor, dbLoadOf, historyAs, ownedWeightsFor, rowsOnOwned, stackOf, withMeaning } from './dumbbells.ts'
@@ -398,7 +399,14 @@ export const builtOutOfProgression = (entry, routine) => entry?.noProg === true 
 export function buildSessionEntry(st, id, cfg, routine, slot, first) {
   const full = { ...cfg, id }
   const past = sessionHistory(st)
-  if (routine) return buildPlannedEntry(past, full, routine, { noProg: builtOutOfProgression(slot, routine), first })
+  if (routine) {
+    const noProg = builtOutOfProgression(slot, routine)
+    // Live bodyweight bounds use reps as the start and repsMax as the cap.
+    // Steady reads its opening count from repsMin even for an unloaded lift.
+    if (!noProg && !pastLog(st.active) && isBw(full) && full.repsMax > 0 && !(full.weight > 0) &&
+        policyFor(full, routine, modeOf(full), profileRule(st)) === 'steady') full.repsMin = full.reps
+    return buildPlannedEntry(past, full, routine, { noProg, first })
+  }
   return inExUnit(st, full, v => freestyleEntry(v, id, viewTarget(st, id, cfg)))
 }
 
