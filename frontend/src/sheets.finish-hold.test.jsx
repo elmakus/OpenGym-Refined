@@ -382,7 +382,7 @@ describe('the Finish sheet', () => {
     }
     const summary = await topSheet()
     expect(summary.textContent).toContain('Today: 10')
-    expect(summary.textContent).toContain('Last time: 9')
+    expect(summary.textContent).toContain('Last time: 9 · ' + exerciseNameText(EXIDX['0652']))
     expect(summary.querySelector('[aria-label="Up on last time"]')).toBeTruthy()
     expect(summary.textContent).toContain('Next time: ' + exerciseNameText(EXIDX['2330']) + ' · Enter an available weight.')
     expect(summary.textContent).not.toContain('same again')
@@ -405,6 +405,7 @@ describe('the Finish sheet', () => {
     const summary = (await topSheet()).textContent
     expect(summary).toContain('Today: 5 kg × 9')
     expect(summary).toContain('Last time: ' + label)
+    expect(summary).not.toContain('Last time: ' + label + ' · ')
   })
 
   it('explicitly asks for a manual opening on a new loaded destination', async () => {
