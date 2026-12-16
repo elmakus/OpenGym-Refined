@@ -2,7 +2,7 @@
 // performed rows so that a correction or Undo can withdraw a previous increase.
 import type { Entry, SetRow, State, Workout } from '../types/model.ts'
 import type { ExerciseCfg, Prescription } from '../types/training.ts'
-import { actual, allRequired, canProgress, compatible, helps, indexedWork, massAt, meaningOf, ordinary, originalBounds, priorWork, resistanceOf, shapeOf, workFact } from './work-evidence.ts'
+import { actual, allRequired, canProgress, compatible, helps, indexedWork, massAt, meaningOf, ordinary, originalBounds, priorWork, resistanceOf, shapeOf, validLoad, workFact } from './work-evidence.ts'
 import { effectiveLoad, enteredLoad, initialLoad } from './nuzzo.ts'
 import { loadChoices, roundToStep } from './plates.ts'
 import { repStep } from './history/modes.ts'
@@ -87,8 +87,9 @@ function floorPlan(prior: Prior, floor: number, bounds: [number, number], cfg: E
     const first = indexedWork(entry.sets)[0]
     const a = actual(first)!
     const atFloor = a.w === floor && first?.floor === floor
+    const opening = entry.target?.weight
     // A manual return from a higher opening pin earns against the reset goal.
-    if (!atFloor || (entry.target?.weight ?? floor) > floor) {
+    if (!atFloor || (validLoad(opening) && opening > floor)) {
       goal = min; extra = 0; capped = false
     }
     if (!atFloor) continue
