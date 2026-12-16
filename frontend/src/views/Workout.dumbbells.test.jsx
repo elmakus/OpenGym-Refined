@@ -14,6 +14,7 @@ import { useUI } from '../store/useUI.js'
 import { overlayTakesBack } from '../lib/back.js'
 import { buildCompletedWorkout, savedIntervals } from '../lib/finish-workout.ts'
 import { buildSessionEntries } from '../lib/session-start.js'
+import { goLighter } from '../lib/daily-form.js'
 import { finishCompare } from '../lib/finish-compare.js'
 import { todayISO } from '../lib/format.ts'
 import { _setLangState, _setDetails } from '../lib/i18n-core.ts'
@@ -430,6 +431,24 @@ describe('Why this weight on live Android Cards', () => {
         expect(useUI.getState().timer).toBe(timer)
       }
     })
+
+  it.each([false, true])('checks the Go Lighter bar minimum against the fixed bars (20 kg listed %s)', listed => {
+    const weights = listed ? [10, 15, 20, 25, 30] : [10, 15, 25, 30]
+    start([{ ...single, id: '0025', weight: 25 }], { stackWeights: { '0025': { weights } }, hideSuggestedReps: true })
+    change(s => { goLighter(s, 'load') })
+    const before = useStore.getState().S
+    expect(before.active.lighter).toBe('load')
+    expect(sets()[0].w).toBe(20)
+    open(0)
+    const text = popup().textContent
+    expect(text).toMatch(/Lighter workout.*25 kg.*-10%.*22\.5 kg.*20 kg/)
+    if (listed) expect(text).toContain('next available value below')
+    else {
+      expect(text).toMatch(/bar minimum.*20 kg.*missing from your weight list/)
+      expect(text).not.toMatch(/available|8–12/)
+    }
+    expect(useStore.getState().S).toBe(before)
+  })
 
   it('shows the absence of a suggestion, then the accepted manual value without a phantom recommendation', () => {
     start([{ ...single, weight: 0 }])

@@ -30,6 +30,7 @@ export default {
   "Resistance change {0}": "Vastuksen muutos {0}",
   "The ladder changes reps or exercises, keeping the load.": "Tikasmallissa toistot tai liikkeet muuttuvat ja kuorma säilyy.",
   "The last set reached twice the target and earned a double step.": "Viimeisen sarjan tulos oli kaksinkertainen tavoitteeseen nähden ja ansaitsit kaksi askelta.",
+  "The bar minimum ({0}) is missing from your weight list.": "Tangon vähimmäispaino ({0}) puuttuu painoluettelostasi.",
   "The original suggestion was {0}.": "Alkuperäinen ehdotus oli {0}.",
   "The reason for this weight is unavailable.": "Tämän painon perustelu ei ole saatavilla.",
   "The weight step gives {0}.": "Painovälin perusteella tulos on {0}.",

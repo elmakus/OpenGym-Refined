@@ -30,6 +30,7 @@ export default {
   "Resistance change {0}": "Az ellenállás változása {0}",
   "The ladder changes reps or exercises, keeping the load.": "A létra az ismétléseket vagy a gyakorlatokat változtatja, a terhelés marad.",
   "The last set reached twice the target and earned a double step.": "Az utolsó sorozatban a cél kétszeresét érted el, így két lépést léphetsz előre.",
+  "The bar minimum ({0}) is missing from your weight list.": "A rúd minimális súlya ({0}) hiányzik a súlylistádról.",
   "The original suggestion was {0}.": "Az eredeti javaslat {0} volt.",
   "The reason for this weight is unavailable.": "Nem érhető el indoklás ehhez a súlyhoz.",
   "The weight step gives {0}.": "A súlylépcső alapján az eredmény {0}.",

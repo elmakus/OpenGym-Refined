@@ -30,6 +30,7 @@ export default {
   "Resistance change {0}": "Pasipriešinimo pokytis {0}",
   "The ladder changes reps or exercises, keeping the load.": "Kopėčių principu keičiasi pakartojimai arba pratimai, apkrova lieka ta pati.",
   "The last set reached twice the target and earned a double step.": "Paskutinės serijos rezultatas dvigubai viršijo tikslą, todėl skirti du žingsniai.",
+  "The bar minimum ({0}) is missing from your weight list.": "Mažiausio štangos svorio ({0}) nėra tavo svorių sąraše.",
   "The original suggestion was {0}.": "Pradinis pasiūlymas buvo {0}.",
   "The reason for this weight is unavailable.": "Šio svorio parinkimo priežastis nežinoma.",
   "The weight step gives {0}.": "Pagal svorio žingsnį gaunama {0}.",

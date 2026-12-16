@@ -30,6 +30,7 @@ export default {
   "Resistance change {0}": "แรงต้านเปลี่ยนไป {0}",
   "The ladder changes reps or exercises, keeping the load.": "แบบขั้นบันไดจะเปลี่ยนจำนวนครั้งหรือท่าฝึกโดยคงน้ำหนักเดิม",
   "The last set reached twice the target and earned a double step.": "เซตสุดท้ายทำได้สองเท่าของเป้าหมาย จึงได้เพิ่มสองขั้น",
+  "The bar minimum ({0}) is missing from your weight list.": "น้ำหนักขั้นต่ำของบาร์ ({0}) ไม่มีในรายการน้ำหนักของคุณ",
   "The original suggestion was {0}.": "คำแนะนำเดิมคือ {0}",
   "The reason for this weight is unavailable.": "ไม่มีข้อมูลเหตุผลที่เลือกน้ำหนักนี้",
   "The weight step gives {0}.": "เมื่อปรับตามขั้นน้ำหนักจะได้ {0}",

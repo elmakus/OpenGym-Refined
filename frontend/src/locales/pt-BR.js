@@ -34,6 +34,7 @@ export const PT_BR_OVERRIDES = {
   "Resistance change {0}": "Variação da resistência de {0}",
   "The ladder changes reps or exercises, keeping the load.": "A progressão em escada muda as repetições ou os exercícios e mantém a carga.",
   "The last set reached twice the target and earned a double step.": "Na última série, você atingiu o dobro da meta e ganhou um incremento duplo.",
+  "The bar minimum ({0}) is missing from your weight list.": "O peso mínimo da barra ({0}) não está na sua lista de pesos.",
   "The original suggestion was {0}.": "A sugestão original era {0}.",
   "The reason for this weight is unavailable.": "O motivo desse peso não está disponível.",
   "The weight step gives {0}.": "Com o incremento de peso, o resultado é {0}.",

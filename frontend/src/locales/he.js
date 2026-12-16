@@ -30,6 +30,7 @@ export default {
   "Resistance change {0}": "שינוי בהתנגדות של {0}",
   "The ladder changes reps or exercises, keeping the load.": "בשיטת הסולם משתנים התרגילים או החזרות והעומס נשמר.",
   "The last set reached twice the target and earned a double step.": "בסט האחרון הגעת ליעד כפול, ולכן לפי הכלל מגיעה לך התקדמות של שתי מדרגות.",
+  "The bar minimum ({0}) is missing from your weight list.": "משקל המוט המינימלי ({0}) חסר ברשימת המשקלים שלך.",
   "The original suggestion was {0}.": "ההצעה המקורית הייתה {0}.",
   "The reason for this weight is unavailable.": "הסיבה לבחירת המשקל הזה לא זמינה.",
   "The weight step gives {0}.": "לפי מדרגת המשקל מתקבל {0}.",

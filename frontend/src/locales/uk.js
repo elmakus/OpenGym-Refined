@@ -30,6 +30,7 @@ export default {
   "Resistance change {0}": "Зміна опору на {0}",
   "The ladder changes reps or exercises, keeping the load.": "У драбинці змінюються повторення або вправи, навантаження залишається.",
   "The last set reached twice the target and earned a double step.": "В останньому підході досягнуто подвійної цілі. За правилом належить подвійний крок.",
+  "The bar minimum ({0}) is missing from your weight list.": "Мінімальної ваги штанги ({0}) немає у вашому списку ваг.",
   "The original suggestion was {0}.": "Спочатку пропонувалося {0}.",
   "The reason for this weight is unavailable.": "Причина вибору цієї ваги невідома.",
   "The weight step gives {0}.": "З урахуванням кроку ваги виходить {0}.",

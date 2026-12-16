@@ -118,7 +118,7 @@ export type LoadBasis = 'assistance' | 'each' | 'total' | 'side' | 'added' | 'pl
 export type Observation = { d?: string; set: number; w: number; r: number; side?: Side }
 export type LoadChoice = {
   target?: number
-  choice?: 'nearest' | 'direction' | 'step' | 'down' | 'up' | 'minimum' | 'maximum' | 'grid' | 'lighter' | 'epley' | 'hold'
+  choice?: 'nearest' | 'direction' | 'step' | 'down' | 'up' | 'minimum' | 'maximum' | 'grid' | 'lighter' | 'epley' | 'hold' | 'unavailableBar'
   tie?: number
   /** Reps on a tied Epley alternative when the rep change broke the tie. */
   tieReps?: number

@@ -30,6 +30,7 @@ export default {
   "Resistance change {0}": "阻力变化 {0}",
   "The ladder changes reps or exercises, keeping the load.": "阶梯训练会改变次数或动作，保持负荷不变。",
   "The last set reached twice the target and earned a double step.": "最后一组达到了目标的两倍，按规则应提升两档。",
+  "The bar minimum ({0}) is missing from your weight list.": "你的重量列表中没有杠铃的最低重量（{0}）。",
   "The original suggestion was {0}.": "原建议为 {0}。",
   "The reason for this weight is unavailable.": "无法获取选择这个重量的原因。",
   "The weight step gives {0}.": "按重量增量计算为 {0}。",

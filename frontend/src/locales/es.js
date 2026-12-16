@@ -30,6 +30,7 @@ export default {
   "Resistance change {0}": "Cambio de resistencia de {0}",
   "The ladder changes reps or exercises, keeping the load.": "La escalera cambia las repeticiones o los ejercicios y mantiene la carga.",
   "The last set reached twice the target and earned a double step.": "En la última serie duplicaste el objetivo y ganaste un incremento doble.",
+  "The bar minimum ({0}) is missing from your weight list.": "El peso mínimo de la barra ({0}) no figura en tu lista de pesos.",
   "The original suggestion was {0}.": "La sugerencia inicial era de {0}.",
   "The reason for this weight is unavailable.": "No se conoce el motivo de este peso.",
   "The weight step gives {0}.": "Con el incremento de peso se obtienen {0}.",

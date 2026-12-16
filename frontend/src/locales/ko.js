@@ -30,6 +30,7 @@ export default {
   "Resistance change {0}": "저항 변화 {0}",
   "The ladder changes reps or exercises, keeping the load.": "사다리 방식은 부하를 유지하고 반복 횟수나 운동을 바꿉니다.",
   "The last set reached twice the target and earned a double step.": "마지막 세트에서 목표의 두 배를 달성해 규칙상 두 단계 올릴 수 있습니다.",
+  "The bar minimum ({0}) is missing from your weight list.": "바의 최소 무게({0})가 중량 목록에 없습니다.",
   "The original suggestion was {0}.": "원래 권장 값은 {0}이었습니다.",
   "The reason for this weight is unavailable.": "이 무게를 선택한 이유를 알 수 없습니다.",
   "The weight step gives {0}.": "무게 간격을 적용하면 {0}입니다.",

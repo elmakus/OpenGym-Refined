@@ -30,6 +30,7 @@ export default {
   "Resistance change {0}": "Perubahan resistansi {0}",
   "The ladder changes reps or exercises, keeping the load.": "Pola tangga mengubah repetisi atau latihan dan mempertahankan beban.",
   "The last set reached twice the target and earned a double step.": "Set terakhir mencapai dua kali target sehingga kamu mendapat kenaikan dua tingkat.",
+  "The bar minimum ({0}) is missing from your weight list.": "Berat minimum barbel ({0}) tidak ada di daftar bebanmu.",
   "The original suggestion was {0}.": "Saran awalnya {0}.",
   "The reason for this weight is unavailable.": "Alasan pemilihan beban ini tidak tersedia.",
   "The weight step gives {0}.": "Sesuai kelipatan beban, hasilnya {0}.",

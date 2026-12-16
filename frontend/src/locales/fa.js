@@ -30,6 +30,7 @@ export default {
   "Resistance change {0}": "تغییر مقاومت {0}",
   "The ladder changes reps or exercises, keeping the load.": "در روش نردبانی تکرارها یا حرکت‌ها عوض می‌شوند و بار ثابت می‌ماند.",
   "The last set reached twice the target and earned a double step.": "در ست آخر به دو برابر هدف رسیدید و طبق قاعده می‌توانید دو گام پیش بروید.",
+  "The bar minimum ({0}) is missing from your weight list.": "حداقل وزن میله ({0}) در فهرست وزنه‌های شما نیست.",
   "The original suggestion was {0}.": "پیشنهاد اولیه {0} بود.",
   "The reason for this weight is unavailable.": "دلیل انتخاب این وزنه در دسترس نیست.",
   "The weight step gives {0}.": "با در نظر گرفتن گام وزنه، نتیجه {0} است.",

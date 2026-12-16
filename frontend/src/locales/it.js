@@ -32,6 +32,7 @@ export default {
   "Resistance change {0}": "Variazione della resistenza di {0}",
   "The ladder changes reps or exercises, keeping the load.": "La progressione a scala cambia le ripetizioni o gli esercizi e mantiene il carico.",
   "The last set reached twice the target and earned a double step.": "Nell’ultima serie hai raggiunto il doppio dell’obiettivo e ottenuto un incremento doppio.",
+  "The bar minimum ({0}) is missing from your weight list.": "Il peso minimo del bilanciere ({0}) manca dal tuo elenco dei pesi.",
   "The original suggestion was {0}.": "Il suggerimento iniziale era di {0}.",
   "The reason for this weight is unavailable.": "Il motivo di questo peso non è disponibile.",
   "The weight step gives {0}.": "Con l’incremento di peso si ottengono {0}.",

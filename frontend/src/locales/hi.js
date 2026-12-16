@@ -30,6 +30,7 @@ export default {
   "Resistance change {0}": "प्रतिरोध में बदलाव {0}",
   "The ladder changes reps or exercises, keeping the load.": "लैडर में भार वही रहता है और रेप या व्यायाम बदलते हैं।",
   "The last set reached twice the target and earned a double step.": "आखिरी सेट में लक्ष्य का दोगुना पूरा हुआ, इसलिए दो स्तर की बढ़त मिली।",
+  "The bar minimum ({0}) is missing from your weight list.": "बार का न्यूनतम वज़न ({0}) आपकी वज़न सूची में नहीं है।",
   "The original suggestion was {0}.": "मूल सुझाव {0} था।",
   "The reason for this weight is unavailable.": "इस वज़न का कारण उपलब्ध नहीं है।",
   "The weight step gives {0}.": "वज़न के अंतराल के अनुसार {0} मिलता है।",

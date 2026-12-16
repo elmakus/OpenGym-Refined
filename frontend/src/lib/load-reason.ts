@@ -35,6 +35,7 @@ function adjustment(choice: LoadChoice['choice'], selected: string) {
     case 'nearest': return t('{0} is the closest available.', selected)
     case 'minimum': return t('{0} is the minimum available.', selected)
     case 'maximum': return t('{0} is the maximum available.', selected)
+    case 'unavailableBar': return t('The bar minimum ({0}) is missing from your weight list.', selected)
     case 'down': return t('{0} is the next available value below the target.', selected)
     case 'up': return t('{0} is the next available value above the target.', selected)
     case 'lighter': return t('{0} is the closest lighter option.', selected)
@@ -209,7 +210,7 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
   }
   if (!hidden) {
     if (r.inc && (raw !== selected || r.choice === 'step' || r.kind === 'native')) lines.push(join(t('Weight step'), amount(r.inc, undefined, unit)))
-    if (raw !== selected) lines.push(adjustment(r.choice, selected))
+    if (raw !== selected || r.choice === 'unavailableBar') lines.push(adjustment(r.choice, selected))
     if (r.tie != null && (raw !== selected || r.choice === 'epley')) {
       const other = weight(r.tie)
       if (r.choice === 'epley' && r.tieReps != null) {

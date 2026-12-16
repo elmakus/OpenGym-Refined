@@ -30,6 +30,7 @@ export default {
   "Resistance change {0}": "負荷の変化 {0}",
   "The ladder changes reps or exercises, keeping the load.": "ラダーでは負荷を保ったまま回数や種目を変えます。",
   "The last set reached twice the target and earned a double step.": "最終セットで目標の2倍を達成したため、ルール上は2段階進めます。",
+  "The bar minimum ({0}) is missing from your weight list.": "バーの最低重量（{0}）が重量リストにありません。",
   "The original suggestion was {0}.": "元の提案は {0} でした。",
   "The reason for this weight is unavailable.": "この重量を選んだ理由は不明です。",
   "The weight step gives {0}.": "重量の刻みを考慮すると {0} です。",

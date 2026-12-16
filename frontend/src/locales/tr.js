@@ -30,6 +30,7 @@ export default {
   "Resistance change {0}": "Direnç değişimi {0}",
   "The ladder changes reps or exercises, keeping the load.": "Merdiven yöntemi yükü koruyarak tekrarları veya hareketleri değiştirir.",
   "The last set reached twice the target and earned a double step.": "Son sette hedefin iki katına ulaşıp çift adım kazandın.",
+  "The bar minimum ({0}) is missing from your weight list.": "Barın minimum ağırlığı ({0}) ağırlık listende yok.",
   "The original suggestion was {0}.": "İlk öneri {0} idi.",
   "The reason for this weight is unavailable.": "Bu ağırlığın neden seçildiği bilinmiyor.",
   "The weight step gives {0}.": "Ağırlık aralığına göre sonuç {0}.",

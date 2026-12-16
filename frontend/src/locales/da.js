@@ -31,6 +31,7 @@ export default {
   "Resistance change {0}": "Ændring i modstand på {0}",
   "The ladder changes reps or exercises, keeping the load.": "Stigen ændrer gentagelser eller øvelser og bevarer belastningen.",
   "The last set reached twice the target and earned a double step.": "I sidste sæt nåede du det dobbelte af målet og optjente to trin.",
+  "The bar minimum ({0}) is missing from your weight list.": "Stangens minimumsvægt ({0}) mangler på din vægtliste.",
   "The original suggestion was {0}.": "Det oprindelige forslag var {0}.",
   "The reason for this weight is unavailable.": "Årsagen til denne vægt er ikke tilgængelig.",
   "The weight step gives {0}.": "Vægttrinnet giver {0}.",

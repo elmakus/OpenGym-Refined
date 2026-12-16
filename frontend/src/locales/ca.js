@@ -30,6 +30,7 @@ export default {
   "Resistance change {0}": "Canvi de resistència de {0}",
   "The ladder changes reps or exercises, keeping the load.": "L’escala canvia les repeticions o els exercicis i manté la càrrega.",
   "The last set reached twice the target and earned a double step.": "A l’última sèrie has doblat l’objectiu i has guanyat un increment doble.",
+  "The bar minimum ({0}) is missing from your weight list.": "El pes mínim de la barra ({0}) no figura a la teva llista de pesos.",
   "The original suggestion was {0}.": "El suggeriment inicial era de {0}.",
   "The reason for this weight is unavailable.": "No es disposa del motiu d’aquest pes.",
   "The weight step gives {0}.": "Amb l’increment de pes s’obtenen {0}.",

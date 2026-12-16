@@ -30,6 +30,7 @@ export default {
   "Resistance change {0}": "تغير المقاومة {0}",
   "The ladder changes reps or exercises, keeping the load.": "في نظام السلم تتغير التكرارات أو التمارين ويبقى الحمل ثابتًا.",
   "The last set reached twice the target and earned a double step.": "بلغت المجموعة الأخيرة ضعف الهدف فاستحقت زيادة بمقدار خطوتين.",
+  "The bar minimum ({0}) is missing from your weight list.": "الحد الأدنى لوزن البار ({0}) غير موجود في قائمة الأوزان لديك.",
   "The original suggestion was {0}.": "كان الاقتراح الأصلي {0}.",
   "The reason for this weight is unavailable.": "سبب اختيار هذا الوزن غير متاح.",
   "The weight step gives {0}.": "وفقًا لتدرج الوزن، تكون القيمة {0}.",

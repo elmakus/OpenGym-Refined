@@ -30,6 +30,7 @@ export default {
   "Resistance change {0}": "Změna odporu o {0}",
   "The ladder changes reps or exercises, keeping the load.": "Žebřík mění opakování nebo cviky a zachovává zátěž.",
   "The last set reached twice the target and earned a double step.": "V poslední sérii padl dvojnásobek cíle, což podle pravidla znamená nárok na dvojitý krok.",
+  "The bar minimum ({0}) is missing from your weight list.": "Minimální hmotnost osy ({0}) není ve tvém seznamu zátěží.",
   "The original suggestion was {0}.": "Původní návrh byl {0}.",
   "The reason for this weight is unavailable.": "Důvod této váhy není k dispozici.",
   "The weight step gives {0}.": "Podle odstupňování váhy vychází {0}.",

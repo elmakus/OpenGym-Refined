@@ -178,6 +178,7 @@ const HANDLERS = {
       const V = exView(s, e.id)
       const grid = dropGrid(V, cfg)
       const floor = barFloor(V, e.id)
+      const loads = loadChoices(V, cfg)
       const move = w => (w > 0 ? Math.max(floor, snapDown(w * factor, grid)) : w)
       for (const i of openWorkIdx(e)) {
         const row = e.sets[i]
@@ -186,11 +187,12 @@ const HANDLERS = {
           : { ...row, w: move(row.w) }
         if (row.loadReason && row.w > 0) {
           const target = row.w * factor, selected = e.sets[i].w
-          e.sets[i].loadReason = { kind: 'lighter', w: row.w, pct: c.pct, target, selected, choice: selected > target ? 'minimum' : 'down' }
+          const choice = selected === floor && !loads.valid(selected) ? 'unavailableBar' : selected > target ? 'minimum' : 'down'
+          e.sets[i].loadReason = { kind: 'lighter', w: row.w, pct: c.pct, target, selected, choice }
         }
       }
       // The open warm-ups follow the new work weight.
-      if (modeOf(cfg) === 'reps') e.sets = liveReramp(e.sets, loadChoices(V, cfg).ramp, floor, isAssisted(cfg))
+      if (modeOf(cfg) === 'reps') e.sets = liveReramp(e.sets, loads.ramp, floor, isAssisted(cfg))
     })
   },
   add(s, entry, c) {

@@ -30,6 +30,7 @@ export default {
   "Resistance change {0}": "Thay đổi lực cản {0}",
   "The ladder changes reps or exercises, keeping the load.": "Phương pháp bậc thang thay đổi số lần lặp hoặc bài tập và giữ nguyên mức tải.",
   "The last set reached twice the target and earned a double step.": "Hiệp cuối đạt gấp đôi mục tiêu nên bạn được tăng hai nấc.",
+  "The bar minimum ({0}) is missing from your weight list.": "Danh sách mức tạ của bạn không có mức tối thiểu của thanh đòn ({0}).",
   "The original suggestion was {0}.": "Đề xuất ban đầu là {0}.",
   "The reason for this weight is unavailable.": "Không có thông tin về lý do chọn mức tạ này.",
   "The weight step gives {0}.": "Theo bước tăng giảm tạ, kết quả là {0}.",
