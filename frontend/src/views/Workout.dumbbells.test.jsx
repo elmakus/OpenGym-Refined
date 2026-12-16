@@ -411,6 +411,26 @@ describe('Why this weight on live Android Cards', () => {
     expect(sets()[1].loadReason).toEqual(frozen)
   })
 
+  it.each([[100, 14, 'maximum'], [5, 7, 'minimum']])(
+    'keeps the %i kg limit visible after %i reps with and without Hide', (w, r, limit) => {
+      const weights = Array.from({ length: 39 }, (_, i) => 5 + 2.5 * i)
+      start([{ ...single, weight: w }], { stackWeights: { '2330': { weights } }, hideSuggestedReps: true })
+      type(reps(0), String(r))
+      tick(0)
+      const timer = useUI.getState().timer
+      expect(timer.total).toBe(r < 8 ? 90 : 60)
+      for (const hide of [true, false]) {
+        if (!hide) change(s => { s.hideSuggestedReps = false })
+        open(1)
+        expect(popup().textContent).toContain(w + ' kg total is the ' + limit + ' available.')
+        if (hide) expect(popup().outerHTML).not.toMatch(/8–12|108 kg|4\.8 kg|%|target|loadReason/i)
+        else expect(popup().textContent).toContain('8–12')
+        back()
+        expect(sets()[1].w).toBe(w)
+        expect(useUI.getState().timer).toBe(timer)
+      }
+    })
+
   it('shows the absence of a suggestion, then the accepted manual value without a phantom recommendation', () => {
     start([{ ...single, weight: 0 }])
     open(0)

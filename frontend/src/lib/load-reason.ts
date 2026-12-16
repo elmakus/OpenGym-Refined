@@ -94,6 +94,7 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
   const evidence = (a: Observation, live = false) => join(live ? t('This workout') : date(a.d), t('Set {0}', a.set),
     a.side && join(t('Weaker side'), a.side === 'L' ? t('Left') : t('Right')), weight(a.w) + ' × ' + reps(a.r))
   const hidden = hide && (r.kind === 'adp' || r.kind === 'native' || r.kind === 'estimate')
+  const limit = r.choice === 'minimum' || r.choice === 'maximum'
   const raw = hidden || r.target == null ? selected : weight(r.target)
   // Estimate inputs are stored newest first, even when the estimate uses a median.
   const previous = r.kind === 'adp' ? r.source?.w : 'w' in r ? r.w :
@@ -169,10 +170,10 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
       lines.push(evidence(a, a.d == null), join(below ? t('below range') : above ? t('above range') :
         !hidden && earned ? t('Top of the range') : t('in range'), !hidden && t('Target {0}', r.min === r.max ? reps(r.min) : isoRun(r.min + '–' + r.max))))
       if (r.massMissing) lines.push(t('Body weight unavailable'))
-      if (hidden) lines.push(t('Recommended {0}.', selected))
+      if (hidden) lines.push(adjustment(limit ? r.choice : undefined, selected))
       else if (r.change != null) lines.push(join(r.capped ? t('Change capped at {0}', signed(r.change * 100)) :
         t('Resistance change {0}', signed(r.change * 100)), t('Target {0}', raw)))
-      else if (r.choice === 'step' || r.choice === 'minimum' || r.choice === 'maximum') lines.push(adjustment(r.choice, selected))
+      else if (r.choice === 'step' || limit) lines.push(adjustment(r.choice, selected))
       else lines.push(t('Keep the same load of {0}.', raw))
       if (r.floorGoal && r.floorSets) {
         const check = r.floorCheck
@@ -199,7 +200,7 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
       if (!hidden && r.rule === 'sets' && r.sets) lines.push(join(tn('{0} set', '{0} sets', r.sets), r.policy === 'triple' && t('Last set'), r.reps != null && count(r.reps)))
       if (r.rule === 'density' && r.rest != null) lines.push(join(t('Rest'), isoRun(r.rest + ' s')))
       if (!hidden && r.factor && r.target != null) lines.push(join(signed((r.factor - 1) * 100), t('Target {0}', raw)))
-      else if (!hidden && (r.choice === 'minimum' || r.choice === 'maximum') && raw === selected) lines.push(adjustment(r.choice, selected))
+      else if (limit && raw === selected) lines.push(adjustment(r.choice, selected))
       else if (r.choice === 'step' && !hidden && r.rule !== 'double') lines.push(adjustment(r.choice, selected))
       else lines.push(!hidden && raw !== selected ? t('Target {0}', raw) : t('Recommended {0}.', selected))
       break
