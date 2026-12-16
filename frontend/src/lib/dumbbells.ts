@@ -44,6 +44,10 @@ const unitOf = (S: DbState): WeightUnit => (S?.unit === 'lb' ? 'lb' : 'kg')
 const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const tidy = (w: number) => Math.round(w * 1000) / 1000
 
+// Only computed recommendations. A kg midpoint can land just below the tie (81.25 × 0.7).
+export const roundRecommendation = (w: number, unit?: WeightUnit) =>
+  unit === 'lb' ? w : Math.round((w + 1e-11) * 100) / 100 + 0
+
 /** Equipment you hold one of in each hand. */
 export const BELL_EQ: Set<string | undefined> = new Set(['dumbbell', 'kettlebell'])
 /** Whether the meaning of the weight is worth asking about for this exercise (object or id). */

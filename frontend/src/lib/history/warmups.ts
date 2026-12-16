@@ -3,7 +3,7 @@
 // a row into a warm-up and back.
 import { isWarmupRow, isDropSet, isRestPauseSet, hasCompletedWork, makeSideSet, isSideSet, syncSideAggregate } from '../workout-model.ts'
 import { isAssisted } from '../exercises.ts'
-import { isRungRow, rungWeight, assistanceRung, snapRung } from '../warmup-snap.js'
+import { isRungRow, rungWeight, assistanceRung, snapRung, rampWeights } from '../warmup-snap.js'
 import { inclineFrom, levelFrom } from '../incline.js'
 import { isPerSide } from './modes.ts'
 import type { SetRow } from '../../types/model.ts'
@@ -74,7 +74,7 @@ export const keepLiveWeight = (assistedStack: boolean) => (row: SetRow) => {
  * logged, or one you set yourself, stays exactly as it is.
  */
 export const liveReramp = (rows: SetRow[], step: WarmupStep | null, floor: number = 0, assisted: boolean = false): SetRow[] =>
-  rerampWarmups(rows, step, floor, assisted, keepLiveWeight(assisted && Array.isArray(step)))
+  rerampWarmups(rows, step, floor, assisted, keepLiveWeight(assisted && !!rampWeights(step)))
 
 /**
  * Insert a warm-up row at the end of the warm-up block, ramping toward the working weight.

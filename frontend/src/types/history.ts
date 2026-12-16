@@ -1,6 +1,6 @@
 // Types for lib/history.ts and its modules (lib/history/*): the shapes they build beyond the
 // profile document in model.ts and the training types in training.ts.
-import type { ISODate, Routine, SetMode, SetRow, State, Workout } from './model.ts'
+import type { ISODate, Routine, SetMode, SetRow, State, WeightUnit, Workout } from './model.ts'
 
 /** The last counting session of an exercise (lib/history/lookups.ts lastEntryFor). */
 export interface LastEntry {
@@ -55,7 +55,7 @@ export interface BuildOptions {
 }
 
 /** A warm-up rung's grid: a step, the dumbbells owned, or a function onto the gym's plates. */
-export type WarmupStep = number | number[] | ((x: number) => number)
+export type WarmupStep = number | number[] | { weights: number[]; unit: WeightUnit } | ((x: number) => number)
 
 /** What reading an exercise's history needs of the profile (lib/history/lookups.ts lastEntryFor). */
 export type HistoryState = { workouts?: Workout[]; lastFrom?: string; [key: string]: unknown }

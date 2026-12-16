@@ -4,13 +4,10 @@ import type { Entry, SetRow, State, Workout } from '../types/model.ts'
 import type { ExerciseCfg, Prescription } from '../types/training.ts'
 import { actual, allRequired, canProgress, compatible, helps, indexedWork, massAt, meaningOf, ordinary, originalBounds, priorWork, resistanceOf, shapeOf, validLoad, workFact } from './work-evidence.ts'
 import { effectiveLoad, enteredLoad, initialLoad } from './nuzzo.ts'
-import { loadChoices, roundToStep } from './plates.ts'
+import { loadChoices } from './plates.ts'
 import { repStep } from './history/modes.ts'
 import { hasCompletedWork, isSideSet, syncSideAggregate } from './workout-model.ts'
-import { withMeaning } from './dumbbells.ts'
-
-// A computed kg midpoint can land just below the tie (81.25 × 0.7 → 56.87499999999999).
-const recommendation = (S: State, w: number) => S.unit === 'lb' ? w : roundToStep(w + 1e-11, 0.01)
+import { roundRecommendation, withMeaning } from './dumbbells.ts'
 
 export function adpResults(S: State, e: Entry, workout: Workout, loads = loadChoices(S, shapeOf(e))) {
   const bounds = originalBounds(e)
@@ -33,7 +30,7 @@ export function adpResults(S: State, e: Entry, workout: Workout, loads = loadCho
       const load = effectiveLoad(kind, w, mass)
       if (load == null) return loads.step(w, direction) ?? hold
       const raw = load * (1 + Math.max(-0.30, Math.min(0.30, 0.04 * deviation)))
-      return loads.nearest(recommendation(S, enteredLoad(kind, raw, mass)!), w, direction) ?? hold
+      return loads.nearest(roundRecommendation(enteredLoad(kind, raw, mass)!, S.unit), w, direction) ?? hold
     }
     const candidate = r < min ? correction(r - min) : r > max ? correction(r - max) : hold
     live = harder(live, candidate)
@@ -119,7 +116,7 @@ export function adpPrescription(S: State, cfg: ExerciseCfg, first: boolean, cap:
     else if (prior.length && bounds) {
       const estimate = initialLoad(S, e, prior, (bounds[0] + bounds[1]) / 2)
       if (estimate != null) {
-        const target = recommendation(S, estimate)
+        const target = roundRecommendation(estimate, S.unit)
         if (!loads.list || loads.conservative(target) != null) weight = loads.nearest(target)
       }
       if (weight == null) weight = loads.conservative(actual(indexedWork(prior[0]!.entry.sets)[0])!.w)

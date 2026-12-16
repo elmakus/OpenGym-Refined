@@ -134,6 +134,16 @@ it('keeps the native prescription and opening rows on the same legal plate load'
   expect(cfg.weight).toBe(77.5)
 })
 
+it.each([{ warmupSets: 1 }, { warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] }])('rounds the 9.995 kg warmup target before checking stock (%j)', ramp => {
+  const id = '2330'
+  const S = { ...stack([5, 10, 19.98, 19.99], id), unit: 'kg', workouts: [], active: { start: 1000 } }
+  const [e] = buildSessionEntries(S, { id: 'r', ex: [{ id, sets: 1, reps: 12, prog: 'adp', ...ramp }] })
+  expect(changeSet(S, e, e.sets.length - 1, 'w', 19.98)).toBe(true)
+  expect(e.sets.map(s => s.w)).toEqual([5, 19.98])
+  expect(changeSet(S, e, 1, 'w', 19.99)).toBe(true)
+  expect(e.sets.map(s => s.w)).toEqual([10, 19.99])
+})
+
 it('keeps native work and count warmups legal even when the assistance stack has no usable pin', () => {
   const open = (pins, weight) => buildSessionEntries({
     ...stack(pins), active: { mass: 80 }, workouts: [],

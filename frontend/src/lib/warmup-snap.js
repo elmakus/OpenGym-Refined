@@ -1,7 +1,7 @@
 // Where one warm-up rung lands on the bar. Kept apart from lib/warmup-ramp.js because history.js
 // needs it too (rerampWarmups re-aims a generated block when the work weight moves) and
 // warmup-ramp.js already imports history.js.
-import { ownedFloor } from './dumbbells.ts'
+import { ownedFloor, roundRecommendation } from './dumbbells.ts'
 
 const EPS = 1e-9
 const tidy = x => Math.round(x * 1000) / 1000
@@ -20,14 +20,23 @@ export function snapDown(x, grid) {
   return tidy(Math.floor(x / step + EPS) * step)
 }
 
+// Configured inventories carry their unit. Native steps and plate functions keep their own grid.
+export const rampWeights = grid => Array.isArray(grid) ? grid : grid?.weights
+
 // A fixed-bar rack can have a different lightest bar from the plate-loading default.
 export function snapRung(x, work, grid, floor) {
-  const bar = floor > 0 && Array.isArray(grid) && !grid.includes(floor) ? grid[0] ?? 0 : floor
-  return Math.min(work, Math.max(0, bar, snapDown(x, grid)))
+  const stock = rampWeights(grid)
+  const bar = floor > 0 && stock && !stock.includes(floor) ? stock[0] ?? 0 : floor
+  const target = stock ? roundRecommendation(x, grid.unit) : x
+  return Math.min(work, Math.max(0, bar, snapDown(target, stock ?? grid)))
 }
 
 export function assistanceRung(x, work, grid) {
-  if (Array.isArray(grid)) return grid.find(w => w > 0 && w >= x - EPS) ?? grid.at(-1) ?? work
+  const stock = rampWeights(grid)
+  if (stock) {
+    const target = roundRecommendation(x, grid.unit)
+    return stock.find(w => w > 0 && w >= target - EPS) ?? stock.at(-1) ?? work
+  }
   const up = typeof grid === 'function' ? grid(x) : tidy(Math.max(1, Math.ceil(x / grid - EPS)) * grid)
   return Math.max(work, up)
 }

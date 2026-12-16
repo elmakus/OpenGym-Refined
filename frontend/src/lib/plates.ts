@@ -418,7 +418,7 @@ export function loadChoices(S: PlateState, cfg: ExerciseCfg, mass?: number | nul
   }
   const conservative = (w: number) => valid(w) ? w : assisted ? ownedUp(list, w) : ownedDown(list, w)
   const suggested = (w: number) => conservative(w) ?? nearest(w)
-  const ramp = list ?? (limit === Infinity ? inc : (x: number) =>
+  const ramp = list ? { weights: list, unit: unitOf(S) } : (limit === Infinity ? inc : (x: number) =>
     roundToStep(Math.min(Math.ceil(limit / inc) - 1, Math.max(1, Math.ceil(x / inc - 1e-9))) * inc, inc))
   const floor = assisted ? list ? list[0] : 0 : undefined
   return { list, inc, ramp, floor, valid, error, step, nearest, conservative, suggested }

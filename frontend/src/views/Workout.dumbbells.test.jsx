@@ -584,6 +584,31 @@ describe('live Cards', () => {
     const S = { ...clone(DEF), routines: [r], workoutView: 'cards', stackWeights: { 2330: { weights } } }
     return act(async () => mount(buildSessionEntries(S, r), S, r.id))
   }
+  it.each(['2330', BENCH])('rounds the computed Own warmup before comparing %s stock on edits and Start', async id => {
+    const weights = [5, 10, 16.65, 16.66, 16.67]
+    const stock = id === BENCH ? { dumbbells: { kg: { weights } } } : { stackWeights: { [id]: { weights } } }
+    const routine = { id: 'r', ex: [{ id, sets: 2, repsMin: 8, reps: 12, prog: 'adp',
+      ...(id === BENCH ? { dbLoad: 'each' } : {}), warmup: 'own', warmupRows: [{ wp: 60, r: 5 }] }] }
+    const S = { ...clone(DEF), ...stock, unit: 'kg', workoutView: 'cards', routines: [routine] }
+    await act(async () => mount(buildSessionEntries(S, routine), S, routine.id))
+    const work = weight(0)
+    for (const [w, warm] of [[16.65, 5], [16.67, 10], [16.66, 10]]) {
+      type(work, String(w))
+      expect(sets().map(s => s.w)).toEqual([warm, w, w])
+    }
+    tick(0)
+    type(weight(0), '9.99')
+    expect(useUI.getState().toastMsg).toContain('Enter an available weight')
+    type(reps(1), '10')
+    tick(1)
+    const end = Date.now()
+    const saved = buildCompletedWorkout(useStore.getState().S.active, { end })
+    expect(saved.entries[0].sets.slice(0, 2)).toMatchObject([{ done: true, w: 10 }, { done: true, w: 16.66, r: 10 }])
+    const after = { ...S, workouts: [saved] }
+    expect(finishCompare(after, saved)[0].next.w).toBe(16.66)
+    const [start] = buildSessionEntries({ ...after, active: { start: end + 1 } }, routine)
+    expect(start.sets.map(s => s.w)).toEqual([10, 16.66, 16.66])
+  })
   it.each([
     [{ wp: 50 }, [10, 15, 25, 30], 30, 15],
     [{ wb: true }, [25, 35, 50], 50, 25],
