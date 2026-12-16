@@ -121,6 +121,25 @@ it('converts only the recent observations that actually contribute to the openin
   expect(open(next, logs).e.openingReason).toMatchObject({ kind: 'estimate', inputs: [{ d: logs[2].d }], selected: 55 })
 })
 
+it.each([[10, 15, 'Left'], [15, 10, 'Right'], [14, 14, null]] as const)(
+  'attributes a paired opening to reps only for an in-window estimate (L%i R%i)', (left, right, side) => {
+    const ex = { ...cfg, id: '0189', side: true, repsMin: 16, reps: 24 }
+    const pair = { ...done(50, left + right), sides: { L: done(50, left), R: done(50, right) } }
+    const load = (days: number) => open(ex, [saved([pair], { ...ex, repsMin: 18, reps: 30 }, days)]).e
+    const old = load(57), recent = load(17)
+    expect(old.openingReason).toMatchObject({ kind: 'fallback', set: 1, w: 50, selected: 50 })
+    expect(old.openingReason).not.toHaveProperty('side')
+    expect(recent.openingReason).toMatchObject({ kind: 'estimate', selected: side ? 50 : 55 })
+    for (const hide of [false, true]) {
+      const fallback = loadExplanation(old, old.sets[0]!, hide).join(' ')
+      expect(fallback).toMatch(/2026.*Set 1.*50 kg per side.*latest load/)
+      expect(fallback).not.toMatch(/Weaker|Left|Right|reps/)
+      const estimate = loadExplanation(recent, recent.sets[0]!, hide).join(' ')
+      if (side) expect(estimate).toContain('Weaker side · ' + side + ' · 50 kg per side × 10 reps')
+      else expect(estimate).not.toContain('Weaker side')
+    }
+  })
+
 it.each(['L', 'R'] as const)('protects the pair from the first completed %s limb and reports only a unique weaker side', first => {
   const other = first === 'L' ? 'R' : 'L'
   const { S, e } = open({ ...cfg, id: '0189', side: true, repsMin: 16, reps: 24, weight: 50 })

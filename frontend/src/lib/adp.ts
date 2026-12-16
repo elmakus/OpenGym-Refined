@@ -174,7 +174,7 @@ export function adpPrescription(S: State, cfg: ExerciseCfg, first: boolean, cap:
         const pick: LoadChoice = {}
         weight = loads.conservative(w, pick)
         const massMissing = inputs.length && estimate == null && massAt(S) == null
-        reason = { kind: 'fallback', ...observation(row, 1, w, r, latest.workout.d), selected: weight, ...pick,
+        reason = { kind: 'fallback', set: 1, w, r, d: latest.workout.d, selected: weight, ...pick,
           ...(massMissing ? { massMissing: true } : {}) }
       }
     }

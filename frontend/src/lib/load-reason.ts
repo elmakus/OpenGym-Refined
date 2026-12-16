@@ -95,8 +95,11 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
     if (!selected || (r.kind === 'optional' && r.selected === 0)) return lines
     if (r.kind !== 'last' || r.left == null || r.right == null) lines.push(t('The original suggestion was {0}.', selected))
   }
-  const evidence = (a: Observation, live = false) => join(live ? t('This workout') : date(a.d), t('Set {0}', a.set),
-    a.side && join(t('Weaker side'), a.side === 'L' ? t('Left') : t('Right')), weight(a.w) + ' × ' + reps(a.r))
+  const evidence = (a: Observation, live = false) => {
+    const source = join(live ? t('This workout') : date(a.d), t('Set {0}', a.set))
+    if (r.kind === 'fallback' && entry.target?.side) return join(source, weight(a.w))
+    return join(source, a.side && join(t('Weaker side'), a.side === 'L' ? t('Left') : t('Right')), weight(a.w) + ' × ' + reps(a.r))
+  }
   const hidden = hide && (r.kind === 'adp' || r.kind === 'native' || r.kind === 'estimate')
   const limit = r.choice === 'minimum' || r.choice === 'maximum'
   const raw = hidden || r.target == null ? selected : weight(r.target)
