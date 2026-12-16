@@ -128,6 +128,31 @@ it('does not prescribe harder or unavailable warm-ups after a change of stack or
   expect(recheck('2330', [40, 55])).toEqual([50, null, 30])
 })
 
+it.each([false, true])('refreshes automatic assistance only after the last warmup tick is undone (paired %s)', side => {
+  const S = { ...state(), stackWeights: withStack({}, '0017', Array.from({ length: 20 }, (_, i) => 5 * (i + 1))) }
+  S.active.mass = 80
+  const cfg = { id: '0017', side, sets: 2, reps: side ? 20 : 10, prog: 'adp',
+    warmup: 'own', warmupRows: [{ wp: 50, r: 8 }, { wp: 75, r: 5 }] }
+  const [e] = buildSessionEntries(S, { id: 'r', ex: [cfg] })
+  S.active.entries = [e]
+  const limb = side ? 'R' : undefined
+  expect(changeSet(S, e, 0, 'w', 30, limb)).toBe(true)
+  expect(changeSet(S, e, 0, 'r', 9, limb)).toBe(true)
+  expect(changeSet(S, e, 1, 'w', 55, limb)).toBe(true)
+  expect(toggleLogged(S, e, 0, limb)).toBe(true)
+  if (side) expect(toggleLogged(S, e, 0, 'L')).toBe(true)
+  expect(changeSet(S, e, 2, 'w', 50, limb)).toBe(true)
+  expect(e.sets[0]).toMatchObject({ w: 45, done: true })
+  if (side) {
+    expect(toggleLogged(S, e, 0, 'L')).toBe(true)
+    expect(e.sets[0].sides.R).toMatchObject({ w: 45, done: true, r: 9 })
+  }
+  expect(toggleLogged(S, e, 0, limb)).toBe(true)
+  expect(e.sets.map(s => s.w)).toEqual([75, 55, 50, 50])
+  if (side) expect(e.sets[0].sides).toMatchObject({ L: { w: 75, r: 8 }, R: { w: 75, r: 9 } })
+  else expect(e.sets[0].r).toBe(9)
+})
+
 it('keeps manual and partly logged assistance while a rep edit leaves the shared pin automatic', () => {
   const S = { ...state(), stackWeights: withStack({}, '0017', Array.from({ length: 20 }, (_, i) => 5 * (i + 1))) }
   const cfg = { id: '0017', side: true, sets: 2, repsMin: 16, reps: 24, prog: 'adp',
