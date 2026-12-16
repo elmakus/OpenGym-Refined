@@ -1391,6 +1391,23 @@ describe('live Cards', () => {
     expect(sets()[0].sides).toMatchObject({ R: { done: true, w: 45, r: 7 }, L: { done: false, w: 45, r: 7 } })
     expect(sets()[1].sides).toMatchObject({ R: { w: 25, r: 4 }, L: { w: 25, r: 4 } })
   })
+  it.each([[25, 75], [30, 5], [25, 27.5]])('checks a typed weight against %i kg when copying reps at %i kg', (last, typed) => {
+    const prior = { ...work(last), done: true }
+    const workouts = [{ id: 'prior', d: '2026-10-01', start: 1, entries: [entry('2330', [prior, prior])] }]
+    mount([entry('2330', [prior, { ...work(last), r: 39 }, work(last)])],
+      { workouts, workoutView: 'cards', hideSuggestedReps: true }, null, true)
+    type(weight(1), String(typed))
+    expect(reps(1).value).toBe('')
+    tick(1)
+    if (typed !== 27.5) {
+      expect(sets()[1].done).toBe(false)
+      expect(container.textContent).toContain('Weight: ' + typed + ' kg')
+      expect(container.textContent).not.toContain('39')
+      act(() => [...container.querySelectorAll('button')].find(b => b.textContent === 'Log as typed').click())
+    }
+    expect(sets()[1]).toMatchObject({ done: true, w: typed, r: 8, repOrigin: 'copied' })
+  })
+
   it('locks future work, reveals on minus, copies actual reps at a different load and relocks on Undo', () => {
     mount([entry('0294', [work(9), work(9), work(9)])], { workoutView: 'cards', hideSuggestedReps: true })
     expect(weight(1).disabled).toBe(true)

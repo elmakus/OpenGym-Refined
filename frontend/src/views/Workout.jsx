@@ -2435,7 +2435,7 @@ function ActiveWorkout() {
     const { error, copy } = completion(useStore.getState().S, e, i, side)
     if (error) { warn(error); return false }
     const m = modeAt(idx)
-    if (checkTypo && !editing && m === 'reps' && copy == null && confirmTypo(idx, i, side, onFocusProgress)) return
+    if (checkTypo && !editing && m === 'reps' && confirmTypo(idx, i, side, onFocusProgress, copy)) return
     const cardioEntry = m === 'cardio'
     let exJustDone = false, checked = false, flow
     const accepted = update(s => {
@@ -2511,16 +2511,16 @@ function ActiveWorkout() {
   // lib/typo-check.js) asks first: what you tick becomes last time, the next target and maybe a
   // PR. Fix it leaves the set unticked to correct; Log as typed ticks it. Only a tick by hand in
   // a live session: never an untick, a hold's timer, the watch, or a saved workout being edited.
-  const confirmTypo = (idx, i, side, onFocusProgress) => {
+  const confirmTypo = (idx, i, side, onFocusProgress, copy) => {
     // Held against the exercise's own numbers, in its own unit (#657).
     const st = exView(useStore.getState().S, A.entries[idx].id)
     const e = st.active.entries[idx]
     const row = side ? e.sets[i].sides[side] : e.sets[i]
-    if (row.done) return false
+    if (row.done || (copy != null && row.weightOrigin !== 'manual')) return false
     const last = lastEntryFor(st, e.id, e.rid)
     const odd = oddValues(row, bestsFor(st.workouts, e.id), {
       unit: st.unit, assisted: isAssisted(e.id), last: lastRowFor(last?.sets, e.sets, i, side),
-    })
+    }).filter(({ f }) => copy == null || f === 'w')
     if (!odd.length) return false
     const kg = v => fmtNum(v) + ' ' + st.unit
     const say = ({ f, typed, ref, low }) => f === 'w'
