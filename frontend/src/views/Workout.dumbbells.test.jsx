@@ -203,6 +203,19 @@ describe('exercise technique on Cards', () => {
     expect(container.textContent).not.toContain('Fallback.')
   })
 
+  it('distinguishes identical localized superset names and marks only English fallback cues', () => {
+    const ids = ['0594', '9509']
+    _setLangState('pl', pl, { '0594': ['Wskazówka.'] }, { '0594': 'łydki', '9509': 'łydki' }, false)
+    _setDetails({ '9509': ['Fallback.'] }, {}, {})
+    mount(ids.map(id => ({ ...entry(id, [work(10)]), sg: 'g' })), { workoutView: 'cards', gifSize: 'off' })
+    const controls = [...container.querySelectorAll('button')].filter(b => b.textContent.includes('Technika wykonania'))
+    expect(controls.map(c => c.getAttribute('aria-label'))).toEqual(['Technika wykonania, 1. Łydki', 'Technika wykonania, 2. Łydki'])
+    for (const c of controls) act(() => c.click())
+    const regions = controls.map(c => document.getElementById(c.getAttribute('aria-controls')))
+    expect(regions.map(r => r.textContent)).toEqual(['Wskazówka.', 'Fallback.'])
+    expect(regions.map(r => r.getAttribute('lang'))).toEqual([null, 'en'])
+  })
+
   it.each([{ steps: [] }, { steps: ['...', ' '] }])('falls back when translated steps contain no words (%j)', ({ steps }) => {
     _setLangState('pl', {}, { [two.id]: steps }, null, true, false)
     _setDetails({ [two.id]: ['Useful fallback.'] }, {}, { [two.id]: '...' })

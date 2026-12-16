@@ -196,14 +196,14 @@ function Technique({ ex, inEx }) {
   useLang()
   const [open, setOpen] = useState(false)
   const id = useId()
-  const { steps, desc } = techniqueFor(ex)
+  const { steps, desc, lang } = techniqueFor(ex)
   if (!steps.length && !desc) return null
   const label = t('Exercise technique')
   return <div style={{ marginBottom: 8 }}>
     <button id={id + '-button'} type="button" className="chip nocap" aria-label={inEx(label)} aria-expanded={open} aria-controls={id} onClick={() => setOpen(v => !v)}>
       {label}<Icon name={open ? 'chevronUp' : 'chevronDown'} />
     </button>
-    <div id={id} role="region" aria-labelledby={id + '-button'} hidden={!open}>
+    <div id={id} role="region" aria-labelledby={id + '-button'} hidden={!open} lang={lang} style={{ overflowWrap: 'anywhere' }}>
       {open && (steps.length ? <ol className="steps-list">{steps.map(s => <li key={s}>{s}</li>)}</ol>
         : <div className="exnote">{desc}</div>)}
     </div>
@@ -759,7 +759,10 @@ function ExerciseBlock({ entryIdx, showTechnique, whyOwner, menuDraft, compact, 
   // The same exercise twice in one session (squats, then back-off squats at the end): its place
   // in the session goes with the name, "5. Squat", as the routine editor does it.
   const several = !!(compact || listed)
-  const exSay = S.active.entries.filter(x => x.id === entry.id).length > 1 ? `${entryIdx + 1}. ${exerciseNameText(ex)}` : exerciseNameText(ex)
+  const name = exerciseNameText(ex)
+  const repeated = S.active.entries.some((x, j) => j !== entryIdx && (x.id === entry.id ||
+    (showTechnique && several && exerciseNameText(exOr(x.id)) === name)))
+  const exSay = repeated ? `${entryIdx + 1}. ${name}` : name
   const inEx = label => (several ? label + ', ' + said(exSay) : label)
   const inSet = (s, i, label, side) => inEx(nameIn(setSay(s, i, side), label))
   // A drop or a burst under a row: "Set 2: Drop 1: Reps".

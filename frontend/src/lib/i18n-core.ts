@@ -242,7 +242,7 @@ export function techniqueFor(ex: Partial<Exercise>) {
   if (steps.length || desc) return { steps, desc }
   if (!enInstr || !enDescs) askDetails()
   const english = unique(enInstr?.[id])
-  return { steps: english.length ? english : unique(ex.st), desc: text(enDescs?.[id]) || text(ex.desc) }
+  return { steps: english.length ? english : unique(ex.st), desc: text(enDescs?.[id]) || text(ex.desc), lang: 'en' }
 }
 
 // Built-in catalogue names are bilingual when a translated name pack is active. A pack need not
