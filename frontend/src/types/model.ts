@@ -32,7 +32,7 @@ export interface SetRow {
   /** Before a skip or adjustment. nextAt links only reliable adjacent events. */
   plannedRest?: number
   nextAt?: Millis
-  rechecked?: boolean
+  rechecked?: boolean | number
   floor?: number
   repSeed?: number | null
   repOrigin?: 'manual' | 'revealed' | 'copied'

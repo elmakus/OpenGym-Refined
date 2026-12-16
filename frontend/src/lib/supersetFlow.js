@@ -285,7 +285,8 @@ export function recordCompletion(S, idx, i, side, at = Date.now()) {
     const wasComplete = side ? partner.done : rows.every(r => r === row || r.done)
     if (!A.editingWorkoutId && wasComplete && rows.every(r => Number.isFinite(r.at))) {
       (A.undoneAt ??= []).push(Math.max(...rows.map(r => r.at)))
-      row.rechecked = true
+      // A persisted hold must belong to the latest Play after this row's last Undo.
+      row.rechecked = row.sec != null ? A.undoneAt.length : true
     }
     for (const r of rows) {
       delete r.plannedRest

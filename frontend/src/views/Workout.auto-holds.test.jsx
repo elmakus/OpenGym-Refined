@@ -13,6 +13,7 @@ import { useUI, WORK_KEY, REST_KEY } from '../store/useUI.js'
 import { buildCompletedWorkout, savedIntervals } from '../lib/finish-workout.ts'
 import { EXIDX } from '../lib/exercises.ts'
 import { buildSessionEntries } from '../lib/session-start.js'
+import { finishWorkoutNow } from '../sheets.jsx'
 import { beep, vibrate } from '../lib/sound.js'
 
 vi.mock('../lib/sound.js', () => ({ prepareAudio: vi.fn(), beep: vi.fn(), chime: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn(), unlock: vi.fn() }))
@@ -137,6 +138,47 @@ describe('completion feedback follows publication', () => {
 })
 
 describe('holds that start by themselves', () => {
+  it.each(['stale', 'early tick', 'second Undo', 'new Play'])('restores only a deliberate plank after Undo (%s)', async scenario => {
+    const routine = { id: 'r', ex: [{ id: '0463', mode: 'time', sets: 2, sec: 30, restSec: 30 }] }
+    const ready = useStore.getState().ready
+    await renderCards(buildSessionEntries(DEF, routine), { routines: [routine], autoHolds: false, timedSetOvertime: false })
+    const tick = () => act(() => container.querySelectorAll('.setrow [role=checkbox]')[1].click())
+    tapStart()
+    wait(12000)
+    act(() => container.querySelector('.setrow [role=checkbox]').click())
+    const play = () => {
+      act(() => container.querySelectorAll('.setgo')[1].click())
+      const saved = localStorage.getItem(WORK_KEY)
+      expect(JSON.parse(saved)).toMatchObject({ owner: { id: '0463', i: 1 }, total: 30 })
+      return saved
+    }
+    let saved = play()
+    if (scenario === 'early tick') { wait(10000); tick() }
+    else wait(30000)
+    expect(doneOf()).toEqual([true, true])
+    tick()
+    if (scenario === 'second Undo' || scenario === 'new Play') saved = play()
+    if (scenario === 'second Undo') { wait(30000); tick() }
+    expect(doneOf()).toEqual([true, false])
+    act(() => root.render(null))
+    useUI.getState().stopWork()
+    useStore.setState({ ready: false })
+    localStorage.setItem(WORK_KEY, saved)
+    if (scenario !== 'early tick') vi.setSystemTime(Date.now() + 31000)
+    try {
+      useStore.setState({ ready: true, S: clone(useStore.getState().S) })
+      expect(localStorage.getItem(WORK_KEY)).toBeNull()
+      expect(useUI.getState().work).toBeNull()
+      expect.soft(doneOf()).toEqual([true, scenario === 'new Play'])
+      finishWorkoutNow()
+      const history = useStore.getState().S.workouts
+      expect(history).toHaveLength(1)
+      const rows = history[0].entries[0].sets
+      expect(rows.filter(s => s.done).map(s => s.sec)).toEqual(scenario === 'new Play' ? [12, 30] : [12])
+      if (scenario !== 'new Play') expect(rows[1]?.at).toBeUndefined()
+    } finally { useStore.setState({ ready }) }
+  })
+
   it.each([[1, false], [0, false], [1, true]])('keeps the other hold’s expiry through late delivery (first row %i, Undo %s)', async (first, undo) => {
     const routine = { id: 'r', ex: [
       { id: '0662', sets: 3, reps: 8, bodyweight: true, restSec: 30 },
