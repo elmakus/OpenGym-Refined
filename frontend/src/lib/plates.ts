@@ -369,11 +369,13 @@ function plateWeights(S: PlateState, cfg: ExerciseCfg): number[] | null {
 /** Amounts as entered. Direction here is numerical: less help means harder. */
 export function loadChoices(S: PlateState, cfg: ExerciseCfg, mass?: number | null) {
   const kind = resistanceOf(cfg), assisted = helps(kind)
-  if (kind === 'assisted' && mass === undefined && S) mass = massAt(S)
-  const limit = kind === 'assisted' && mass && mass > 0 ? mass : Infinity
+  const inventory = ownedWeightsFor(S, cfg) ?? plateWeights(S, cfg)
+  // A configured assistance stack is bounded even when effective resistance is unknown.
+  const bounded = assisted && (inventory != null || kind === 'assisted')
+  if (bounded && mass === undefined && S) mass = massAt(S)
+  const limit = bounded && mass && mass > 0 ? mass : Infinity
   const timed = modeOf(cfg) === 'time'
   const inc = timed ? defaultIncrement(cfg.id, S?.unit) : weightIncrement(cfg, S?.unit)
-  const inventory = ownedWeightsFor(S, cfg) ?? plateWeights(S, cfg)
   // A timed hold can be performed without the optional weight.
   const list = inventory && timed && !assisted && inventory[0] !== 0 ? [0, ...inventory]
     : inventory && limit !== Infinity ? inventory.filter(w => w < limit) : inventory

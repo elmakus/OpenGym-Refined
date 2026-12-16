@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { adpResults, refreshAdp } from './adp.ts'
-import { changeSet, hiddenReps } from './live-logging.ts'
+import { changeSet, hiddenReps, toggleLogged } from './live-logging.ts'
 import { eligible } from './work-evidence.ts'
 import { buildSessionEntries } from './session-start.js'
 import { buildCombinedEntries } from './session-merge.js'
@@ -138,6 +138,22 @@ it('uses full-body resistance, directional help, confirmed zero and one step aft
 const help = { ...cfg, id: '0017', repsMin: 6, reps: 10, inc: 5 }
 const pins = { stackWeights: withStack({}, help.id, [5, 10, 15, 20, 25, 30, 40, 60, 80]) }
 const atFloor = (sets, r = 10, w = 5) => Array.from({ length: sets }, () => ({ ...row(w, r), floor: 5 }))
+
+it('keeps an unknown-model assistance fact but withdraws its authority after a mass answer', () => {
+  const plan = { ...help, id: '2749' }
+  const S = state([], { stackWeights: withStack({}, plan.id, Array.from({ length: 20 }, (_, i) => 5 * (i + 1))) })
+  S.active.mass = null
+  const e = open(S, plan)
+  expect(changeSet(S, e, 0, 'w', 50)).toBe(true)
+  expect(toggleLogged(S, e, 0)).toBe(true)
+  expect(S.active.massPrompt).toBeUndefined()
+  expect(adpResults(S, e, S.active).next).toBe(45)
+  // A different, full-body exercise asks the question.
+  S.active.mass = 50
+  refreshAdp(S, e)
+  expect(e.sets[0]).toMatchObject({ done: true, w: 50, r: 10 })
+  expect(adpResults(S, e, S.active)).toBeNull()
+})
 
 it('caps assistance before the nearest-pin tie and takes one step after Skip', () => {
   const S = state([], { stackWeights: withStack({}, help.id, [5, 10, 20, 25, 30, 80]) })

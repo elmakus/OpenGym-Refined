@@ -179,6 +179,24 @@ it.each([50, 70, 80])('can log every Own assistance rung on the 5–100 kg stack
   }
 })
 
+it.each(['1027', '2749', '3235'])('bounds the configured stack without assuming a resistance model for %s', id => {
+  const pins = stackFromStep(5, 5, 20, true)
+  const S = { ...stack(pins, id), unit: 'kg', active: { mass: 50 }, workouts: [] }
+  const plan = { id, sets: 2, repsMin: 8, reps: 12, prog: 'adp',
+    warmup: 'own', warmupRows: [{ wp: 50, r: 8 }, { wp: 75, r: 5 }] }
+  const [e] = buildSessionEntries(S, { id: 'r', ex: [plan] })
+  expect(e.planned.resistance).toBe('unknownHelp')
+  expect(changeSet(S, e, 0, 'w', 40)).toBe(true)
+  expect(e.sets.map(row => row.w)).toEqual([45, 45, 40, 40])
+  expect(changeSet(S, e, 0, 'w', 50)).toBe(false)
+  expect(toggleLogged(S, e, 0)).toBe(true)
+  expect(toggleLogged(S, e, 1)).toBe(true)
+  expect(loadChoices(S, plan).step(45, 1)).toBe(45)
+  expect(loadChoices(S, plan, null).step(45, 1)).toBe(50)
+  expect(loadChoices(S, plan, 5).list).toEqual([])
+  expect(stackOf(S, id)).toEqual(pins)
+})
+
 it('preserves logged warmup limbs and handles native assistance steps below body mass', () => {
   const warm = { phase: 'warmup', w: 10, sides: { L: { w: 10, done: true }, R: { w: 10 } } }
   const step = loadChoices({}, { ...a, inc: 5 }, 80).ramp
