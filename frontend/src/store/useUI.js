@@ -3,6 +3,7 @@ import { activeIssue, conflictMessage, planIssue } from '../lib/exercise-groups.
 import { uid } from '../lib/format.ts'
 import { beep, chime, vibrate, alertBuzz } from '../lib/sound.js'
 import { recordCompletion } from '../lib/supersetFlow.js'
+import { setSpanAt } from '../lib/history/row-edit.ts'
 import { sameRung } from '../lib/warmup-ramp.js'
 import { ordinary } from '../lib/work-evidence.ts'
 import { hasCompletedWork } from '../lib/workout-model.ts'
@@ -256,11 +257,17 @@ const stopWorkTicking = () => {
   if (workInt) clearTimeout(workInt); workInt = null
   if (workTick) document.removeEventListener('visibilitychange', workTick); workTick = null
 }
-const timerOwner = (idx, i) => {
+// A switch starts its partner even with automatic holds off (no nextHold).
+const partnerUndo = (sets, i) => {
+  const [start, span] = setSpanAt(sets, i)
+  if (span === 2) return sets[i === start ? i + 1 : i - 1].holdUndo
+}
+const timerOwner = (idx, i, kind) => {
   const { S: { active }, ownerSession } = useStore.getState()
   const e = active?.entries?.[idx]
   const row = e?.sets?.[i]
   const owner = { workout: active?.id, session: ownerSession(), id: e?.id, side: row?.side, holdUndo: row?.holdUndo }
+  if (kind === 'switch' && row) owner.partnerUndo = partnerUndo(e.sets, i)
   if (!row || e.target?.warmup !== 'own') return owner
   return ordinary(row)
     ? { ...owner, workIndex: e.sets.filter(ordinary).indexOf(row) }
@@ -274,7 +281,8 @@ const restOwned = tm => {
   const e = store.S.active?.entries?.[tm.forIdx]
   const row = e?.sets?.[tm.forSet]
   if (!row || e.id !== o.id || row.side !== o.side) return false
-  return tm.kind !== 'switch' || (hasCompletedWork(row) && row.holdUndo === o.holdUndo)
+  return tm.kind !== 'switch' || (hasCompletedWork(row) && row.holdUndo === o.holdUndo &&
+    partnerUndo(e.sets, tm.forSet) === o.partnerUndo)
 }
 const ownHold = o => o.session ? o : { ...timerOwner(o.idx, o.i), ...o }
 const validHold = (o, mode = 'play') => {
@@ -462,7 +470,8 @@ export const useUI = create((set, get) => ({
     // `autoNext`: the hold that counts in once this rest is over (lib/auto-holds.js), for the bar.
     const next = get().countIn ? null : autoPeek()
     get().stopCountIn()
-    set({ timer: { owner: timerOwner(forIdx, forSet), left: sec, total: sec, endsAt, forIdx, ...(forSet != null ? { forSet } : {}), ...(kind === 'switch' ? { kind } : {}), ...(kind !== 'switch' && REST_KINDS.includes(rest) ? { rk: rest } : {}), ...(next ? { autoNext: next.label, nextHold: next } : {}) } })
+    const owner = timerOwner(forIdx, forSet, kind)
+    set({ timer: { owner, left: sec, total: sec, endsAt, forIdx, ...(forSet != null ? { forSet } : {}), ...(kind === 'switch' ? { kind } : {}), ...(kind !== 'switch' && REST_KINDS.includes(rest) ? { rk: rest } : {}), ...(next ? { autoNext: next.label, nextHold: next } : {}) } })
     bookRestEnd(endsAt, sec, kind)
     runRest(set, get)
     // Spoken cues: the next set, said as the rest begins (lib/spoken-cues.js).
@@ -952,12 +961,13 @@ export function restoreRest(now = Date.now()) {
   const ok = owner && useStore.getState().S?.active && restOwned({ ...saved, owner }) && total > 0 && (saved.paused ? saved.left > 0 : saved.endsAt > now)
   if (!ok) { try { ss.removeItem(REST_KEY) } catch { /* nothing to drop */ } return false }
   const nextHold = restoredOwner(saved.nextHold)
+  const nextRow = ownerSet(useStore.getState(), nextHold)
   const base = {
     owner, total, forIdx: saved.forIdx ?? undefined,
     ...(saved.forSet != null ? { forSet: saved.forSet } : {}),
     ...(saved.kind === 'switch' ? { kind: 'switch' } : {}),
     ...(REST_KINDS.includes(saved.rk) ? { rk: saved.rk } : {}),
-    ...(nextHold && ownerSet(useStore.getState(), nextHold) ? { nextHold, autoNext: nextHold.label } : { nextHold: null }),
+    ...(nextRow && nextRow.holdUndo === nextHold.holdUndo ? { nextHold, autoNext: nextHold.label } : { nextHold: null }),
   }
   if (saved.paused) {
     useUI.setState({ timer: { ...base, left: Math.round(saved.left), endsAt: saved.endsAt, paused: true } })

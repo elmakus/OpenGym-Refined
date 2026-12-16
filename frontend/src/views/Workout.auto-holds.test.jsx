@@ -147,6 +147,41 @@ describe('holds that start by themselves', () => {
     await act(async () => root.render(<MemoryRouter><Workout /></MemoryRouter>))
   }
 
+  it.each([['0463', true, 0, 'stale'], ['0715', true, 1, 'stale'], ['0715', false, 0, 'stale'], ['0715', false, 0, 'renewed']])(
+    'respects Undo of the rest destination (%s, auto %s, first %i, %s)', async (id, autoHolds, first, copy) => {
+      const side = id === '0715', second = 1 - first
+      const routine = { id: 'r', ex: [{ id, mode: 'time', side, sets: 3, sec: 30, restSec: 60, sideRestSec: 10 }] }
+      const ready = useStore.getState().ready
+      await renderCards(buildSessionEntries(DEF, routine), { routines: [routine], autoHolds, timedSetOvertime: false })
+      const play = i => act(() => container.querySelectorAll('.setgo')[i].click())
+      const tick = i => act(() => container.querySelectorAll('.setrow [role=checkbox]')[i].click())
+      play(first)
+      wait(30000)
+      const rest = localStorage.getItem(REST_KEY)
+      expect(rest).toBeTruthy()
+      expect(useUI.getState().timer).toMatchObject({ total: side ? 10 : 60, forSet: first })
+      play(second)
+      wait(side ? 4000 : 30000)
+      if (side) tick(second)
+      expect(doneOf().slice(0, 2)).toEqual([true, true])
+      tick(second)
+      expect(doneOf()[second]).toBe(false)
+      const renewed = copy === 'renewed'
+      if (renewed) {
+        act(() => useUI.getState().stopRest())
+        tick(first)
+        tick(first)
+      }
+      try {
+        await reloadRest(renewed ? undefined : rest)
+        await act(async () => { await vi.advanceTimersByTimeAsync(65000) })
+        expect(doneOf()[second]).toBe(renewed)
+        act(() => finishWorkoutNow())
+        const rows = useStore.getState().S.workouts[0].entries[0].sets
+        expect(rows.filter(s => s.done).map(s => s.sec)).toEqual(renewed ? [30, 4] : [30])
+      } finally { act(() => useStore.setState({ ready })) }
+    })
+
   it.each([[0, true, 'stale'], [1, true, 'stale'], [1, false, 'stale'], [0, true, 'current'],
     [1, true, 'valid'], [0, false, 'valid'], [1, true, 'replaced'], [0, true, 'new switch']])(
     'restores a timed switch only from a logged side (row %i, auto %s, %s)', async (i, autoHolds, copy) => {
