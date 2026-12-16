@@ -133,9 +133,13 @@ it('classifies before rounding and selects the disjoint windows from valid leap-
   four[4] = lift(49.01)
   expect(show(four)).toContain('Stable -2.0%')
   expect(show(four.slice(0, 4))).toContain('Not enough data')
-  const pairs = [10, 10, 10, 5, 5].map(l => ({ id: '2330', target: { side: true },
-    sets: [{ done: true, w: 30, r: 20, sides: { L: { w: 30, r: l, done: true }, R: { w: 30, r: 20 - l, done: true } } }] }))
-  expect(show(pairs)).toContain('Rising +2.4%')
+  const pair = (l, r) => ({ id: '2330', target: { side: true },
+    sets: [{ done: true, w: 30, r: l + r, sides: { L: { w: 30, r: l, done: true }, R: { w: 30, r, done: true } } }] })
+  const pairs = [10, 10, 10, 5, 5].map(l => pair(l, 20 - l))
+  expect(show(pairs)).toMatch(/Rising \+2\.4%.*Left -11\.3%.*Right \+16\.0%/)
+  expect(show(pairs.slice(0, 4))).not.toMatch(/Left|Right/)
+  // The two increases are 2.368% and 2.361%, both displayed as +2.4%.
+  expect(show([5, 5, 5, 6, 6].map(l => pair(l, l + 1))).match(/%/g)).toHaveLength(1)
 })
 
 it('a deferred period choice belongs to the profile that opened it', () => {

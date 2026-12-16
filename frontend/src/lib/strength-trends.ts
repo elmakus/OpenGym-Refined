@@ -23,10 +23,11 @@ const threshold = 2 - 1e-12
 export const trendDirection = (change: number) => change >= threshold ? 'rising' : change <= -threshold ? 'falling' : 'stable'
 
 type Sample = { d: string; w: Workout; e: Entry }
+type Index = { index: number; L?: number; R?: number }
 
 type Reason = 'mass' | 'resistance' | 'incomplete' | 'range' | 'shape' | 'excluded'
 
-function firstIndex(S: State, id: string, { w, e }: Sample): number | Reason {
+function firstIndex(S: State, id: string, { w, e }: Sample): Index | Reason {
   const kind = meaningOf(e)
   const mass = massAt(S, w)
   if (kind !== 'external') {
@@ -42,9 +43,13 @@ function firstIndex(S: State, id: string, { w, e }: Sample): number | Reason {
     reason = 'range'
     const left = fractionAt(id, (isSideSet(row) ? row.sides.L.r! : a.r) + 2)
     if (!left) continue
-    if (!isSideSet(row)) return load / left
+    const L = load / left
+    if (!isSideSet(row)) return { index: L }
     const right = fractionAt(id, row.sides.R.r! + 2)
-    if (right) return (load / left + load / right) / 2
+    if (right) {
+      const R = load / right
+      return { index: (L + R) / 2, L, R }
+    }
   }
   return reason
 }
@@ -54,15 +59,18 @@ function series(S: State, id: string, samples: Sample[]) {
   const latest = candidates.at(-1)?.e
   const reasons = new Set<Reason>()
   const points = candidates.flatMap(sample => {
-    const index = latest && comparable(sample.e, latest) ? firstIndex(S, id, sample) : 'shape'
-    if (typeof index === 'string') { reasons.add(index); return [] }
-    return Number.isFinite(index) ? [{ d: sample.d, index }] : []
+    const point = latest && comparable(sample.e, latest) ? firstIndex(S, id, sample) : 'shape'
+    if (typeof point === 'string') { reasons.add(point); return [] }
+    return Number.isFinite(point.index) ? [{ d: sample.d, ...point }] : []
   })
   if (candidates.length < samples.length) reasons.add('excluded')
   const n = points.length >= 6 ? 3 : 2
-  const indices = points.map(p => p.index)
-  const change = points.length < 4 ? null : 100 * (median(indices.slice(-n))! / median(indices.slice(0, n))! - 1)
-  return { id, observed: samples.length, points, change, reasons: [...reasons] }
+  const change = (key: keyof Index) => {
+    const indices = points.map(p => p[key])
+    if (indices.length < 4 || !indices.every(value => value != null)) return null
+    return 100 * (median(indices.slice(-n))! / median(indices.slice(0, n))! - 1)
+  }
+  return { id, observed: samples.length, points, change: change('index'), left: change('L'), right: change('R'), reasons: [...reasons] }
 }
 
 export function strengthTrends(S: State, months: number, today: string) {

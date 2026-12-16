@@ -611,7 +611,8 @@ function StrengthTrends({ S }) {
     incomplete: t('No complete work set'), range: t('Reps outside the model range'),
     shape: t('Different load or side setup'), excluded: t('Excluded or non-rep work'),
   }
-  const result = change => labels[trendDirection(change)] + ' ' + isoRun(percent.format(change) + '%')
+  const display = change => isoRun(percent.format(change) + '%')
+  const result = change => labels[trendDirection(change)] + ' ' + display(change)
   return <div className="card" data-strength-trends>
     <h2>{t('Strength trends')}</h2>
     <div className="sect-b">
@@ -629,9 +630,11 @@ function StrengthTrends({ S }) {
       <div className="sect-b">{exercises.map(e => {
         const ex = EXIDX[e.id]
         const dates = fmtDateRange(e.points[0]?.d, e.points.at(-1)?.d)
+        const left = e.left != null && display(e.left), right = e.right != null && display(e.right)
         return <Row key={e.id} title={ex ? exerciseNameText(ex) : e.id}
           subtitle={<>{[ex?.eq && t(ex.eq), t('{0} of {1} workouts valid', e.points.length, e.observed), dates].filter(Boolean).join(' · ')}
             <br />{e.change != null ? result(e.change) : e.points.length ? t('Not enough data') : t('No comparable set with known resistance.')}
+            {left && right && left !== right && <><br />{t('Left')} {left} · {t('Right')} {right}</>}
             {e.reasons.length > 0 && <><br />{e.reasons.map(key => reasons[key]).join(' · ')}</>}</>}
           accessory="chevron" onClick={() => exerciseHistorySheet(e.id)} />
       })}</div>
