@@ -779,6 +779,30 @@ describe('live Cards', () => {
       expect([reps(4).value, reps(5).value]).toEqual(['7', '8'])
     } finally { vi.useRealTimers() }
   })
+  it.each([[13, 17], [8, 12]])('conceals the Cards plan %i–%i and guidance through the last manual entry', (repsMin, top) => {
+    const routine = { id: 'r', ex: [{ id: '2330', sets: 2, weight: 15, repsMin, reps: top, prog: 'double' }] }
+    const entries = buildSessionEntries(DEF, routine)
+    entries[0].sets.forEach(s => Object.assign(s, { r: repsMin + 1, done: true }))
+    const workouts = [{ id: 'prev', d: '2026-10-08', routineId: 'r', entries }]
+    const S = { ...clone(DEF), workouts, routines: [routine], workoutView: 'cards', hideSuggestedReps: true }
+    mount(buildSessionEntries(S, routine), S, routine.id)
+    const check = () => {
+      expect(container.querySelector('.planline').textContent).toBe('Plan: 2 sets')
+      const labels = [...container.querySelectorAll('[aria-label], [title]')].map(el => [el.getAttribute('aria-label'), el.title])
+      expect([container.textContent, ...labels].join(' ')).not.toMatch(/13–17|8–12|aim for|today 2 ×/)
+    }
+    check()
+    type(reps(0), '11')
+    tick(0)
+    type(reps(1), '12')
+    expect(reps(1).value).toBe('12')
+    check()
+    tick(1)
+    check()
+    act(() => useStore.getState().update(s => { s.hideSuggestedReps = false }))
+    expect(container.querySelector('.planline').textContent).toBe(`Plan: 2 × ${repsMin}–${top}`)
+    expect(container.textContent).toContain('aim for ' + (repsMin + 2))
+  })
   it('keeps suggested counts out of the set menu and live progression cues until revealed', () => {
     const e = entry('0652', [{ ...work(0), r: 9 }], { reps: 9, bodyweight: true })
     e.planned = { sets: 1, reps: 8 }
@@ -792,11 +816,11 @@ describe('live Cards', () => {
       return subtitle
     }
     expect(menu()).toBeFalsy()
-    expect(container.querySelector('.planline').textContent).toContain('8')
-    expect(container.querySelector('.planline').textContent).not.toContain('9')
+    expect(container.querySelector('.planline').textContent).toBe('Plan: 1 set')
     expect(container.textContent).not.toContain('go for 9')
     act(() => rows()[0].querySelector('.r button').click())
     expect(menu()).toContain('9')
+    expect(container.querySelector('.planline').textContent).toContain('1 × 8')
     expect(container.textContent).toContain('go for 9')
   })
   it.each(['en', 'pl'])('keeps a revealed limb in the set menu without disclosing the other suggestion (%s)', lang => {

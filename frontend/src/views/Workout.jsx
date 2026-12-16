@@ -18,7 +18,7 @@ import { autoHoldsFor, forecastHolds, holdPlanSec, nextAutoHold, ownerSet, ownsT
 import { EXIDX, exOr, betterWeight, isAssisted } from '../lib/exercises.ts'
 import { bestsFor, lastRowFor, oddValues } from '../lib/typo-check.js'
 import { usesBar } from '../lib/bar.ts'
-import { changeSet, completion, hiddenReps, keepHeld, mayLog, repStepValue, toggleLogged, visibleSet, weightLocked } from '../lib/live-logging.ts'
+import { changeSet, completion, hiddenRepPlan, hiddenReps, keepHeld, mayLog, repStepValue, toggleLogged, visibleSet, weightLocked } from '../lib/live-logging.ts'
 import { rowAfterRamp } from '../lib/warmup-ramp.js'
 import { loadChoices, stepWeight, loadKindFor, baseWeightFor, inventoryFor, rowLoad, sameLoad, plateDelta, dropGrid } from '../lib/plates.ts'
 import { plateText } from '../lib/plate-text.js'
@@ -454,7 +454,7 @@ function ExerciseBlock({ entryIdx, showTechnique, whyOwner, menuDraft, compact, 
   const plan = entry.plan
   // Rows set for today by a session target (#972) are not the policy's, so its "why" would explain
   // numbers that are not on screen. The plan line below still shows what the routine asks for.
-  const hideWork = entry.sets.some(s => hiddenReps(S, entry, s))
+  const hideWork = hiddenRepPlan(S, entry)
   const guidance = entry.sessionTarget ? null : progressionGuidance(plan, hideWork)
   // The plan this exercise was built from (issue #275), on one quiet line in every view — the
   // routine's "2 × 10" is the thing the rows are measured against. When today's rows open
@@ -464,6 +464,7 @@ function ExerciseBlock({ entryIdx, showTechnique, whyOwner, menuDraft, compact, 
   const planned = entry.planned && mode !== 'cardio' ? entry.planned : null
   const planLine = (() => {
     if (!planned) return null
+    if (hideWork) return <span className="small dim planline">{t('Plan: {0}', tn('{0} set', '{0} sets', planned.sets || 1))}</span>
     const today = entry.target || {}
     // A pyramid reads as its targets, as on the routine row: "12 · 8 · 6 · Max · 12", never the
     // set count times the first target (#367). Its rows are the plan; nothing moves them.
@@ -475,7 +476,7 @@ function ExerciseBlock({ entryIdx, showTechnique, whyOwner, menuDraft, compact, 
     const inPlan = plan.tm || (timed
       ? today.sec == null || today.sec === planned.sec
       : today.reps == null || (planned.repsMin > 0 ? today.reps >= planned.repsMin && today.reps <= planned.reps : today.reps === planned.reps))
-    const note = hideWork ? null : todaySets !== plan.sets || !inPlan
+    const note = todaySets !== plan.sets || !inPlan
       ? t('today {0}', setsRepsOf({ mode, sets: todaySets, reps: today.reps, sec: today.sec, m: today.m }))
       : entry.carried ? t('reps from your last session') : null
     return <span className="small dim planline">{t('Plan: {0}', plan.text)}{note ? ' · ' + note : ''}</span>

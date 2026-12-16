@@ -27,10 +27,20 @@ export function weightLocked(e: Entry, i: number) {
   return (count === 2 || isSideSet(e.sets[i])) && e.sets.slice(at, at + count).some(hasCompletedWork)
 }
 
+function hideSuggestions(S: State, e: Entry) {
+  return S.hideSuggestedReps === true && !!S.active && !S.active.editingWorkoutId && !S.active.backfill &&
+    !e.deload && modeOf(shapeOf(e)) === 'reps'
+}
+
+// A typed or copied actual is visible without revealing the exercise's targets.
+export function hiddenRepPlan(S: State, e: Entry) {
+  return hideSuggestions(S, e) && e.sets.some(row => ordinary(row) &&
+    (isSideSet(row) ? [row.sides.L, row.sides.R] : [row]).some(part => part.repOrigin !== 'revealed'))
+}
+
 export function hiddenReps(S: State, e: Entry, row: SetRow, part = row): boolean {
   if (part === row && isSideSet(row)) return hiddenReps(S, e, row, row.sides.L) || hiddenReps(S, e, row, row.sides.R)
-  return S.hideSuggestedReps === true && !!S.active && !S.active.editingWorkoutId && !S.active.backfill &&
-    !e.deload && !part.done && !part.repOrigin && modeOf(shapeOf(e)) === 'reps' && ordinary(row)
+  return !part.done && !part.repOrigin && hideSuggestions(S, e) && ordinary(row)
 }
 
 /** The set label may show one limb, never a total that gives away the other. */
