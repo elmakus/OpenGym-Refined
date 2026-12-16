@@ -23,6 +23,33 @@ describe('last time and next time on the finish summary (#324)', () => {
     expect(row.next).toBeTruthy()
     expect(row.next.w).toBeGreaterThanOrEqual(60)
   })
+  it('shows actual sides on Today and preserves native aggregate comparisons for non-ADP work', () => {
+    const pair = { ...set(50, 13), sides: { L: set(50, 7), R: set(50, 6) } }
+    const part = { w: 5, r: 20, done: false, sides: { L: { w: 5, r: 15, done: false }, R: set(5, 5) } }
+    const prev = workout('p', '2026-10-01', [pair])
+    for (const sets of [[part], [pair, part]]) {
+      const now = workout('w', '2026-10-02', sets)
+      now.entries[0].target.side = true
+      const [row] = finishCompare({ workouts: [prev, now] }, now)
+      expect(row.today.at(-1)).toEqual({ side: 'R', w: 5, r: 5 })
+      expect(row.today).toHaveLength(sets.length === 1 ? 1 : 3)
+      expect(row.trend).toBe(sets.length === 1 ? null : 0)
+    }
+  })
+
+  it('compares whole pairs before displaying a native per-side goal', () => {
+    const cfg = { id: '0017', sets: 1, side: true, repsMin: 12, reps: 20, prog: 'off' }
+    const pair = (l, r) => ({ ...set(0, l + r), sides: { L: set(0, l), R: set(0, r) } })
+    const session = (id, d, l, r) => workout(id, d, [], { entries: [{ id: cfg.id, rid: 'r1', target: cfg,
+      planned: { policy: 'off', resistance: 'assisted' }, sets: [pair(l, r)] }] })
+    const prev = session('p', '2026-10-01', 10, 10)
+    const now = session('w', '2026-10-02', 11, 10)
+    const [row] = finishCompare({ unit: 'kg', routines: [{ id: 'r1', ex: [cfg] }], workouts: [prev, now] }, now)
+    expect(row.last).toEqual([{ w: 0, r: 20 }])
+    expect(row.trend).toBe(1)
+    expect(row.next).toMatchObject({ w: 0, r: 10, kind: 'hold', side: true })
+  })
+
   it('a first time has no last, and a workout out of progression has no next', () => {
     const now = workout('w1', '2026-10-03', [set(60, 5)], { noProg: true })
     const [row] = finishCompare({ unit: 'kg', routines: [routine], workouts: [now] }, now)

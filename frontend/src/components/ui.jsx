@@ -38,11 +38,12 @@ export const numWidthCh = s => Math.max(1, [...s].reduce((n, c) => n + (c === '.
 // logged 0 is a set taken to failure). Those clear back to null instead of snapping to 0.
 // `fit` sizes the field to the digits on screen instead of filling its cell — for the big
 // weight read-out, where the unit sits right beside the number.
-export function NumberField({ value, onChange, decimal = true, nullable = false, fit = false, step, className = '', onPaste, onKeyDown, ...rest }) {
+export function NumberField({ value, onChange, commitOnBlur = false, strict = false, decimal = true, nullable = false, fit = false, step, className = '', onPaste, onKeyDown, ...rest }) {
   // Re-render on a language switch even under a memoised parent: the separator shown is the language's.
   useLang()
   const [draft, setDraft] = useState(null)
   const committed = useRef(null)
+  const pending = useRef(undefined)
   // Focus selects the number so typing replaces it. In WebKit (Safari, the iOS app) the release
   // of the tap that focused the field then moves the caret to the finger and drops that
   // selection: 65 typed over 62.5 read 6265.5. The first mouseup after focus keeps its default
@@ -74,9 +75,10 @@ export function NumberField({ value, onChange, decimal = true, nullable = false,
     if (c && document.activeElement === c.el) { try { c.el.setSelectionRange(c.at, c.at) } catch { /* not selectable */ } }
   })
   // null and undefined are the same "empty" here — a nullable field's key is dropped once cleared.
-  if (draft !== null && (committed.current ?? null) !== (value ?? null)) { setDraft(null); committed.current = null }
+  if (draft !== null && (committed.current ?? null) !== (value ?? null)) { setDraft(null); committed.current = null; pending.current = undefined }
   // Shown clean (lib/format.js cleanNum), so a stored 20.4117 never fills the field; typing replaces it.
-  const shown = localiseNumber(draft ?? (typeof value === 'number' ? cleanNum(value, step) : (value ?? '')))
+  const display = Number.isFinite(value) ? cleanNum(value, step) : value || ''
+  const shown = localiseNumber(draft ?? display)
   const commit = e => {
     const raw = e.target.value
     const kind = e.nativeEvent?.inputType || ''
@@ -84,7 +86,14 @@ export function NumberField({ value, onChange, decimal = true, nullable = false,
     // (autofill, dictation). Those are read as a written-out number, grouping signs and all.
     const bulk = pasted.current || kind === 'insertFromPaste' || kind === 'insertFromDrop' || raw.length - String(shown).length > 1
     pasted.current = false
-    const s = canonicalNumber(raw, { bulk })
+    const s = canonicalNumber(raw, { bulk, strict })
+    if (s == null) {
+      setDraft(raw)
+      committed.current = commitOnBlur ? value : null
+      if (commitOnBlur) pending.current = NaN
+      else onChange(null)
+      return
+    }
     const i = s.indexOf('.')
     // A whole-number field keeps what was typed after a separator on screen until blur and
     // counts only the part before it: cutting the separator off at each keystroke read 8.5 as 85.
@@ -92,9 +101,11 @@ export function NumberField({ value, onChange, decimal = true, nullable = false,
     const n = whole === '' || whole === '.' ? (nullable ? null : 0) : Math.max(0, parseFloat(whole))
     const next = localiseNumber(s)
     if (next !== raw && next.length === raw.length && typeof e.target.selectionStart === 'number') caret.current = { el: e.target, at: e.target.selectionStart }
-    committed.current = n
+    committed.current = commitOnBlur ? value : n
     setDraft(s)
-    onChange(n)
+    // A prefix can be a valid but unintended machine weight.
+    pending.current = commitOnBlur ? n : undefined
+    if (pending.current === undefined) onChange(n)
   }
   return (
     <input
@@ -114,7 +125,11 @@ export function NumberField({ value, onChange, decimal = true, nullable = false,
       // the key of a real paste comes before the paste itself.
       onKeyDown={e => { pasted.current = false; onKeyDown?.(e) }}
       onChange={commit}
-      onBlur={() => { setDraft(null); committed.current = null; justFocused.current = false; pasted.current = false }}
+      onBlur={() => {
+        if (pending.current !== undefined) onChange(pending.current)
+        pending.current = undefined
+        setDraft(null); committed.current = null; justFocused.current = false; pasted.current = false
+      }}
       {...rest}
     />
   )
@@ -367,11 +382,12 @@ export function Slider({ value, min = 0, max = 100, step = 1, onChange, onEnd, c
 
 /* ============================ checkbox ============================ */
 
-export function Check({ checked, onChange, className = '', size, label, tour }) {
+export function Check({ checked, onChange, disabled, className = '', size, label, tour }) {
   return (
     <button
       data-tour={tour}
       role="checkbox"
+      disabled={disabled}
       aria-checked={!!checked}
       aria-label={label}
       className={'chk' + (checked ? ' on' : '') + ' ' + className}

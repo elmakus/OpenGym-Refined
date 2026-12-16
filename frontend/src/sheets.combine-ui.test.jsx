@@ -38,13 +38,20 @@ describe('Add routine mid-session sheet', () => {
       { id: 'empty', name: 'Empty', emoji: '📝', ex: [] },
     ]
     S.workouts = []
-    S.active = {
+    S.active = { backfill: { durationMin: 30 },
       id: 'a', d: '2026-09-06', start: 1, routineIds: ['strength'], name: 'Strength', cur: 0,
       entries: [{ id: ids[0], rid: 'strength', target: {}, sets: [{ w: 60, r: 5, done: true }] }],
       workoutView: 'cards',
     }
     useStore.setState({ S, user: null })
   }
+
+  it('cannot open the sheet in a live session', () => {
+    setup()
+    useStore.getState().update(s => { delete s.active.backfill })
+    addRoutineToSessionSheet()
+    expect(useUI.getState().sheets).toHaveLength(0)
+  })
 
   it('appends the picked routine’s entries with rid, updates routineIds + name, toasts', () => {
     setup()

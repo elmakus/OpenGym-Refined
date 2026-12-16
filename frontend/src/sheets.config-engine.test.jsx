@@ -6,6 +6,8 @@ import React, { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { EXDB } from './lib/exercises.ts'
+import { buildSessionEntry } from './lib/session-start.js'
+import { freeSwapConfig } from './lib/swap-plan.ts'
 import { useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 import { exConfigSheet } from './sheets.jsx'
@@ -52,6 +54,51 @@ describe('exercise settings: training-max rules', () => {
     document.body.innerHTML = ''
   })
   afterEach(() => { act(() => { mounted.splice(0).forEach(([root, host]) => { root.unmount(); host.remove() }) }) })
+
+  it.each([
+    [{ ...base, side: true, repsMin: 16, reps: 24 }, ['Sets', 'Reps from', 'Reps up to'], { repsMin: 18, reps: 24 }],
+    [{ mode: 'time', sets: 2, sec: 45 }, ['Sets', 'Seconds'], { sec: 9 }],
+  ])('offers only initial targets for a live addition %j', (seed, labels, result) => {
+    const onSave = vi.fn()
+    exConfigSheet(bench, null, onSave, null, null, seed, null, 'Add to this workout', { liveAdd: true })
+    const host = render(useUI.getState().sheets.at(-1))
+    expect([...host.querySelectorAll('.stp-l')].map(e => e.textContent)).toEqual(labels)
+    expect(host.querySelector('.lrow, .seg-range, textarea')).toBeNull()
+    type(field(host, labels[1]), '9')
+    act(() => button(host, 'Add to this workout').click())
+    expect(saved(onSave)).toMatchObject({ ...seed, ...result })
+  })
+
+  it('starts live Steady bodyweight additions and swaps at four and keeps the six-rep cap', () => {
+    const ex = EXDB.find(e => e.id === '0652')
+    const routine = { id: 'r', prog: 'steady', ex: [] }
+    const onSave = vi.fn()
+    exConfigSheet(ex, null, onSave, null, routine, { sets: 2, reps: 10 }, null, 'Add', { liveAdd: true })
+    const host = render(useUI.getState().sheets.at(-1))
+    type(field(host, 'Reps from'), '4')
+    type(field(host, 'Reps up to'), '6')
+    act(() => button(host, 'Add').click())
+    const st = useStore.getState().S
+    const swap = freeSwapConfig({ id: bench.id, sets: 2, repsMin: 4, reps: 6 }, ex.id, st)
+    for (const cfg of [saved(onSave), swap]) {
+      const built = buildSessionEntry(st, ex.id, cfg, routine)
+      expect(built.plan.policy).toBe('steady')
+      expect(built.sets.map(s => s.r)).toEqual([4, 4])
+      expect(built.target).toMatchObject({ reps: 4, repsMax: 6 })
+    }
+  })
+
+  it('hands the normalized unsaved plan to Group without writing a standalone slot', () => {
+    const onSave = vi.fn(), onGroup = vi.fn()
+    exConfigSheet(bench, { ...base, prog: 'adp', repsMin: 8, reps: 12, restSec: 75 }, onSave, null, {}, null, null, null, { onGroup })
+    const host = render(useUI.getState().sheets.at(-1))
+    type(field(host, 'Sets'), '4')
+    type(field(host, 'Reps from'), '10')
+    type(field(host, 'Reps up to'), '15')
+    act(() => button(host, 'Exercise group').click())
+    expect(onSave).not.toHaveBeenCalled()
+    expect(saved(onGroup)).toMatchObject({ sets: 4, repsMin: 10, reps: 15, weight: 60, prog: 'adp', restSec: 75 })
+  })
 
   it('picking 5/3/1 and a training max saves prog, tm and the unit it was typed in', () => {
     const { host, onSave } = open(base)
@@ -229,6 +276,7 @@ describe('exercise settings: an existing slot saved unchanged', () => {
     'all sets to failure': { ...base, failureSets: 'all' },
     'back-off by the step': { ...base, inc: 2.5, backoff: true },
     'back-off by a share': { ...base, inc: 2.5, backoff: true, backoffPct: 85, backoffReps: 8 },
+    'ADP with equal endpoints': { ...base, prog: 'adp', repsMin: base.reps },
     'double progression': { sets: 3, mode: 'reps', reps: 12, weight: 40, prog: 'double', repsMin: 8, deloadFactor: 0.8 },
     '5/3/1 with a TM': { ...base, prog: 'wendler', tm: 100, tmU: 'kg', tmInc: 5 },
     'accumulation': { sets: 3, mode: 'reps', reps: 12, weight: 40, prog: 'accumulation', repsMin: 8, tm: 90, tmU: 'kg', accPct: 70, intWins: 3 },

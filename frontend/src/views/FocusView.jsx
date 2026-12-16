@@ -134,7 +134,7 @@ function PlateBadge({ S, entry, set }) {
 
 export default function FocusView({
   entryIdx, unit, onToggle, onToggleSide, onField, onMutateSet, onStartTimed,
-  onAddSet, onAddWarmup, onRemoveSetAt, onProgressionSettings, onSwap, onRemoveExercise,
+  onAddSet, onAddWarmup, onRemoveSetAt, onSwap, onRemoveExercise,
   onNoProg, busy, onSelectEntry, onAdvanceUnit, onPairPrev, onPairNext, onUnpair, pointerEpoch,
 }) {
   // In the exercise's own weight unit when it has one (#657); the parent stores every change back.
@@ -268,15 +268,14 @@ export default function FocusView({
     titleClass: exerciseNameClass(exOr(entry.id)),
     sections: [
       { items: [
-        { icon: 'plus', label: t('Add set'), onClick: addRow(onAddSet) },
-        { icon: 'sunrise', label: t('Add warm-up set'), onClick: addRow(onAddWarmup) },
+        onAddSet && { icon: 'plus', label: t('Add set'), onClick: addRow(onAddSet) },
+        onAddWarmup && { icon: 'sunrise', label: t('Add warm-up set'), onClick: addRow(onAddWarmup) },
         { icon: 'note', label: entry.note ? t('Edit note') : t('Add note'), onClick: () => exerciseNoteSheet(entryIdx) },
-        { icon: 'swap', label: t('Swap exercise'), onClick: onSwap, disabled: busy },
+        onSwap && { icon: 'swap', label: t('Swap exercise'), onClick: onSwap, disabled: busy },
         { icon: 'history', label: t('History'), onClick: () => exerciseHistorySheet(entry.id) },
       ] },
       { more: [
         { title: t('Exercise'), items: [
-          onProgressionSettings && { icon: 'slider', label: t('Exercise settings'), sub: t('Sets, reps, rest, progression'), onClick: onProgressionSettings },
           mode === 'reps' && { icon: 'plate', label: t('Plate loading'), onClick: () => barWeightSheet(entry.id, { ...(entry.target || {}), id: entry.id }) },
           youtubeSearchUrl(exOr(entry.id)) && { icon: 'play', label: t('Watch on YouTube'), sub: t('Opens a search for good form'), onClick: () => openExternal(youtubeSearchUrl(exOr(entry.id))) },
         ] },
@@ -289,7 +288,7 @@ export default function FocusView({
         ] },
       ] },
       { items: [
-        { icon: 'trash', label: t('Remove exercise'), onClick: onRemoveExercise, danger: true, disabled: busy },
+        onRemoveExercise && { icon: 'trash', label: t('Remove exercise'), onClick: onRemoveExercise, danger: true, disabled: busy },
       ] },
     ],
   })
@@ -309,10 +308,10 @@ export default function FocusView({
         { icon: 'bolt', label: t('Add burst'), onClick: () => onMutateSet(setIdx, row => addBurstTo(row, ['restpause', 'cluster'].includes(entry.target?.intensifier?.type) ? entry.target.intensifier.restSec : (S.restPauseSec || 15))) },
       ] },
       { more: [{ items: [
-        { icon: 'flame', label: isWarmupRow(set) ? t('Mark as work set') : t('Mark as warm-up'), onClick: () => onMutateSet(setIdx, toggleWarmup) },
+        onAddWarmup && { icon: 'flame', label: isWarmupRow(set) ? t('Mark as work set') : t('Mark as warm-up'), onClick: () => onMutateSet(setIdx, toggleWarmup) },
       ] }] },
       { items: [
-        { icon: 'trash', label: t('Delete set'), danger: true, disabled: sets.length <= 1, onClick: () => onRemoveSetAt(setIdx, onProgress) },
+        onRemoveSetAt && { icon: 'trash', label: t('Delete set'), danger: true, disabled: sets.length <= 1, onClick: () => onRemoveSetAt(setIdx, onProgress) },
       ] },
     ],
   })
@@ -324,7 +323,7 @@ export default function FocusView({
         <Icon name="reset" />
         <strong>{t('Superset:')} {unit.map(index => exerciseNameFor(exOr(S.active.entries[index].id))).join(' + ')}</strong>
         <span>{set ? `${t('Round {0}', setIdx + 1)} · ` : ''}{t('Exercise {0} of {1}', unit.indexOf(entryIdx) + 1, unit.length)}</span>
-        <Button size="xs" variant="ghost" icon="link" aria-label={t('Unpair')} onClick={onUnpair}>{t('Unpair')}</Button>
+        {onUnpair && <Button size="xs" variant="ghost" icon="link" aria-label={t('Unpair')} onClick={onUnpair}>{t('Unpair')}</Button>}
         <div className="focus-superset-nav">
           <button aria-label={t('Previous superset set')} disabled={sequenceIdx <= 0} onClick={() => selectSequence(sequenceIdx - 1)}><Icon name="chevronLeft" /></button>
           <button aria-label={t('Next superset set')} disabled={sequenceIdx < 0 || sequenceIdx >= sequence.length - 1} onClick={() => selectSequence(sequenceIdx + 1)}><Icon name="chevronRight" /></button>
@@ -351,7 +350,7 @@ export default function FocusView({
         {pinnedNote && <div className="focus-note pinned"><Icon name="flag" />{t('From {0}:', fmtDate(pinnedNote.d, true))} {pinnedNote.note}</div>}
         {entry.note && <div className="focus-note">{entry.note}</div>}
         {last && <div className="focus-last">{t('Last time')} · {fmtDate(last.d)}</div>}
-        {guidance && <button className="focus-guidance" onClick={onProgressionSettings}><Icon name="lightbulb" />{t(guidance.policyLabel)}</button>}
+        {guidance && <span className="focus-guidance"><Icon name="lightbulb" />{t(guidance.policyLabel)}</span>}
       </div>
       <Prescription entry={entry} setIdx={setIdx} unit={S.unit} fallbackRest={S.restSec}>
         <PlanBadge entry={entry} mode={mode} unit={S.unit} />
@@ -427,7 +426,7 @@ export default function FocusView({
           <button className="iconbtn" aria-label={t('Set menu')} onClick={openSetMenu}><Icon name="more" /></button>
         </div>
       </> : <EmptyState className="in-sect" text={tn('{0} set', '{0} sets', 0)}>
-        <Button variant="primary" icon="plus" onClick={addRow(onAddSet)}>{t('Add set')}</Button>
+        {onAddSet && <Button variant="primary" icon="plus" onClick={addRow(onAddSet)}>{t('Add set')}</Button>}
       </EmptyState>}
     </div>
 

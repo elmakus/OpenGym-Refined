@@ -10,38 +10,39 @@ import { syncMedia } from '../lib/media-sync.js'
 import { limitsFrom } from '../lib/media-limits.js'
 
 /** `read`: what lib/backup-media.js readBackupFile answered. `onDone` after the import. */
-export async function confirmBackupImport(read, { onDone } = {}) {
+export async function confirmBackupImport(read, { onDone, owner } = {}) {
   const toast = m => useUI.getState().toast(m)
   const { importConflict, importBackup } = useStore.getState()
-  const apply = async mergeWith => {
-    if (read.files.length) {
-      const { storeBackupMedia } = await import('../lib/backup-media.js')
-      await storeBackupMedia(read.files, { limits: limitsFrom(useStore.getState().config) })
-    }
-    importBackup(read.state, { mergeWith })
-    // The photos it brought are pending here and maybe gone from the server (a reset): sent now,
-    // not after the ten-minute dedupe of the run before the reset.
-    if (read.files.length) syncMedia({ force: true })
+  const failed = e => toast(e?.issue ? e.message : t('Couldn’t verify the profile. Try importing the backup again.'))
+  let check
+  try { check = await importConflict(read.state, owner) } catch (e) { failed(e); return }
+  const storeMedia = read.files.length ? async current => {
+    const { storeBackupMedia } = await import('../lib/backup-media.js')
+    if (current()) await storeBackupMedia(read.files, { limits: limitsFrom(useStore.getState().config), current })
+  } : null
+  const apply = async merge => {
+    try { await importBackup(read.state, { check, merge, storeMedia }) }
+    catch (e) { failed(e); return }
+    if (storeMedia) syncMedia({ force: true })
     toast(t('Backup imported'))
     onDone?.()
   }
-  // Signed in, the server is asked first: a workout logged since the backup was made, or on
-  // another device meanwhile, would be deleted from the profile by the replace — said, with the
-  // choice to merge those in instead (useStore importConflict / importBackup).
-  const conflict = await importConflict(read.state)
-  if (conflict) {
-    const n = conflict.workouts
+  if (check.workouts || check.plan) {
+    const here = check.here || 0
+    const n = check.workouts - here
+    const subtitle = [
+      n && t(n === 1
+        ? 'The server has 1 workout that is not in this backup, logged since it was made or on another device. Replacing deletes it.'
+        : 'The server has {0} workouts that are not in this backup, logged since it was made or on another device. Replacing deletes them.', n),
+      here && t(here === 1 ? 'This device has 1 workout that is not in this backup. Replacing deletes it.'
+        : 'This device has {0} workouts that are not in this backup. Replacing deletes them.', here),
+      check.plan && t('Plans or earned stages differ. Replace uses only the backup. Merge adds compatible plans and stages, giving the backup priority.'),
+    ].filter(Boolean).join(' ')
     menuSheet({
-      title: t('Import backup?'),
-      subtitle: conflict.device
-        ? t(n === 1 ? 'This device has 1 workout that is not in this backup. Replacing deletes it.'
-          : 'This device has {0} workouts that are not in this backup. Replacing deletes them.', n)
-        : t(n === 1
-          ? 'The server has 1 workout that is not in this backup, logged since it was made or on another device. Replacing deletes it.'
-          : 'The server has {0} workouts that are not in this backup, logged since it was made or on another device. Replacing deletes them.', n),
+      title: t('Import backup?'), subtitle,
       items: [
-        { icon: 'trash', label: t('Replace anyway'), danger: true, onClick: () => apply(null) },
-        { icon: 'merge', label: t('Merge them in'), onClick: () => apply(conflict) },
+        { icon: 'trash', label: t('Replace anyway'), danger: true, onClick: () => apply(false) },
+        { icon: 'merge', label: t('Merge them in'), onClick: () => apply(true) },
         { icon: 'xmark', label: t('Cancel'), onClick: () => {} },
       ],
     })
@@ -49,6 +50,6 @@ export async function confirmBackupImport(read, { onDone } = {}) {
   }
   confirmSheet({
     title: t('Import backup?'), message: t('This replaces all current data with the backup file.'), confirmText: t('Import'), danger: true,
-    onConfirm: () => apply(null)
+    onConfirm: () => apply(false)
   })
 }

@@ -61,7 +61,8 @@ export function mergedAway(S) {
 
 const exOf = (S, id) => list(S?.customEx).find(c => c?.id === id) || EXIDX[id] || null
 const entryHas = (w, id) => list(w?.entries).some(e => e?.id === id)
-const routineHas = (r, id) => list(r?.ex).some(c => c?.id === id || list(c?.subs).includes(id))
+export const slotExerciseIds = c => [c?.id, ...list(c?.members).map(m => m?.id)]
+const routineHas = (r, id) => list(r?.ex).some(c => slotExerciseIds(c).includes(id) || list(c?.subs).includes(id))
 const programmeHas = (p, id) => list(p?.weeks).some(wk => isMap(wk?.t) && Object.keys(wk.t).some(k => k === id || k.endsWith(':' + id)))
 
 /**
@@ -127,6 +128,7 @@ function redirect(S, fromId, toId, { stamp = false, now = Date.now() } = {}) {
     r.ex = list(r.ex).map(c => {
       if (!c) return c
       const next = c.id === fromId ? { ...c, id: toId } : { ...c }
+      if (Array.isArray(next.members)) next.members = next.members.map(m => m?.id === fromId ? { ...m, id: toId } : m)
       if (Array.isArray(next.subs)) {
         const subs = [...new Set(next.subs.map(id => (id === fromId ? toId : id)))].filter(id => id !== next.id)
         if (subs.length) next.subs = subs; else delete next.subs

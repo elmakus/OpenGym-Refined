@@ -8,6 +8,7 @@ import { useUI } from './store/useUI.js'
 import { exConfigSheet, exercisePicker, swapActiveWorkoutToBackup } from './sheets.jsx'
 import { exerciseNameFor } from './lib/i18n.js'
 import { exerciseNameText } from './lib/format.ts'
+import { buildCombinedEntries } from './lib/session-merge.js'
 
 /* Planned substitutes (Discord "Substitutions for a routine"): picked in the routine editor's
    exercise sheet, offered first by the swap picker, kept by every sheet that saves the slot. */
@@ -166,10 +167,40 @@ describe('one tap from the exercise menu (#649)', () => {
     expect(useStore.getState().S.routines[0].ex[0]).toEqual(slot)
   })
 
-  it('asks first when sets are logged, the same as any swap', () => {
+  it('does not turn a withdrawn backup into a free swap', () => {
+    install()
+    const before = useStore.getState().S.active
+    useStore.getState().update(s => { s.active.entries[0].target.subs = ['0289'] })
+    const current = useStore.getState().S
+    swapActiveWorkoutToBackup(0, '0047', before)
+    expect(useStore.getState().S).toBe(current)
+  })
+  it('keeps per-limb bounds, superset and row rests through a paired backup and back', () => {
+    const context = { sg: 'pair', sgRest: 90, sgGap: 10, restSec: 95, nextRestOff: true, sideRestSec: 5 }
+    const source = { ...slot, ...context, sets: 2, repsMin: 8, reps: 12, subs: ['1952'],
+      subCfg: { '1952': { side: true, sets: 4, reps: 30, repsMin: 20, restSec: 30 } } }
+    const r = { id: 'main', name: 'Main', ex: [source, { id: '0043', sets: 2, reps: 8, sg: 'pair' }] }
+    const start = Date.now()
+    const S = { ...useStore.getState().S, workouts: [], routines: [r],
+      active: { id: 'today', start, exposureStart: start, routineIds: [r.id], cur: 0 } }
+    S.active.entries = buildCombinedEntries(S, [r.id]).entries
+    const rests = [0, 75]
+    S.active.entries[0].sets.forEach((s, i) => { s.restSec = rests[i] })
+    useStore.setState({ S })
+    for (const [id, multiplier, swapFrom] of [['1952', 2, ['0025']], ['0025', 1, ['0025', '1952']]]) {
+      swapActiveWorkoutToBackup(0, id)
+      const { active, routines } = useStore.getState().S
+      expect(active.entries[0]).toMatchObject({ id, rid: 'main', sg: 'pair', sessionOnly: true, swapFrom,
+        target: { ...context, sets: 2, repsMin: 8 * multiplier, reps: 12 * multiplier } })
+      expect(active.entries[0].sets.map(s => s.restSec)).toEqual(rests)
+      expect(active.entries[1]).toEqual(S.active.entries[1])
+      expect(routines).toEqual([r])
+    }
+  })
+  it('refuses a backup when a set is logged', () => {
     install(true)
     swapActiveWorkoutToBackup(0, '0047')
     expect(useStore.getState().S.active.entries[0].id).toBe('0025')
-    expect(useUI.getState().sheets.length).toBe(1)
+    expect(useUI.getState().sheets.length).toBe(0)
   })
 })

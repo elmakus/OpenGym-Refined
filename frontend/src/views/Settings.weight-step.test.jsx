@@ -11,7 +11,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const mocks = vi.hoisted(() => {
   const state = { S: null }
   state.snapshot = () => ({
-    S: state.S,
+    S: state.S, ownerSession: () => state,
     user: null,
     update: mut => {
       const next = structuredClone(state.S)
@@ -32,7 +32,7 @@ vi.mock('../store/useUI.js', () => {
   const snap = () => ({ toast: vi.fn(), openSheet: vi.fn() })
   const useUI = selector => selector ? selector(snap()) : snap()
   useUI.getState = snap
-  return { useUI }
+  return { useUI, editPlan: mut => { mocks.snapshot().update(mut); return true } }
 })
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }))
 vi.mock('../lib/api.js', () => ({

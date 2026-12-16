@@ -14,7 +14,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
-import { useUI } from '../store/useUI.js'
+import { useUI, editPlan } from '../store/useUI.js'
+import { slotExerciseIds } from '../lib/exercise-merge.js'
 import { t } from '../lib/i18n.js'
 import { todayISO } from '../lib/format.ts'
 import { scheduleModeOf } from '../lib/rotation.js'
@@ -221,16 +222,17 @@ export function commitPlan(id) {
   const r = st.tourSandbox && st.S.routines.find(x => x.id === id)
   if (!r) return false
   const routine = JSON.parse(JSON.stringify(r))
-  const custom = (st.S.customEx || []).filter(c => routine.ex.some(e => e.id === c.id))
+  const ids = new Set(routine.ex.flatMap(slotExerciseIds))
+  const custom = (st.S.customEx || []).filter(c => ids.has(c.id))
+  const owner = st.ownerSession()
   leaveSandbox()
-  useStore.getState().update(s => {
+  return editPlan(s => {
     const at = s.routines.findIndex(x => x.id === routine.id)
     if (at >= 0) s.routines[at] = routine
     else s.routines.push(routine)
     s.customEx = s.customEx || []
     for (const c of custom) if (!s.customEx.some(x => x.id === c.id)) s.customEx.push(JSON.parse(JSON.stringify(c)))
-  })
-  return true
+  }, owner)
 }
 
 /* ---------------- the frame ---------------- */

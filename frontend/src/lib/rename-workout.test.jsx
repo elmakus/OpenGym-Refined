@@ -96,7 +96,7 @@ describe('rename workout', () => {
           { id: 'r1', name: 'Routine 1', ex: [{ id: 'bench_press' }] },
           { id: 'r2', name: 'Routine 2', ex: [{ id: 'squat' }] },
         ],
-        active: {
+        active: { backfill: { durationMin: 30 },
           id: 'w1',
           d: '2026-08-25',
           start: 1,

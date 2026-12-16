@@ -12,7 +12,13 @@ import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { editCompletedSession } from '../lib/session-edit.js'
 import { lastEntryFor } from '../lib/history.ts'
-import { EXDB } from '../lib/exercises.ts'
+import { EXDB, EXIDX } from '../lib/exercises.ts'
+import { buildCombinedEntries } from '../lib/session-merge.js'
+import { buildCompletedWorkout } from '../lib/finish-workout.ts'
+import { finishCompare } from '../lib/finish-compare.js'
+import { changeSet, toggleLogged } from '../lib/live-logging.ts'
+import { routineOffers } from '../lib/routine-update.ts'
+import { swapActiveWorkoutExercise } from '../sheets.jsx'
 
 vi.mock('../lib/sound.js', () => ({ prepareAudio: vi.fn(), beep: vi.fn(), chime: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn(), unlock: vi.fn() }))
 vi.mock('../lib/api.js', () => ({ api: vi.fn(() => Promise.resolve({})), appBase: () => '/' }))
@@ -108,6 +114,122 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+describe('session-only choices on Cards', () => {
+  const bench = { id: BENCH, sets: 2, repsMin: 8, reps: 12, weight: 80, prog: 'adp' }
+  function start(ex, other = []) {
+    const start = Date.now()
+    const S = { ...clone(DEF), routines: [{ id: 'main', name: 'Main', ex }, ...other], workoutView: 'cards',
+      active: { id: 'session', start, exposureStart: start, mass: 80, routineIds: ['main'], routineId: 'main', cur: 0, workoutView: 'cards' } }
+    S.active.entries = buildCombinedEntries(S, ['main']).entries
+    return act(async () => { mount(S) })
+  }
+  const pick = () => {
+    const sheet = useUI.getState().sheets.at(-1)
+    return sheet.render(sheet.close).props.onPick
+  }
+  const add = () => {
+    act(() => [...container.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add exercise').click())
+    return pick()
+  }
+  const swap = (index, id) => {
+    act(() => swapActiveWorkoutExercise(index))
+    act(() => pick()(EXIDX[id], true))
+  }
+
+  it('continues one picker across two quick adds and a configured timed alternative', async () => {
+    await start([bench])
+    const choose = add()
+    const picker = useUI.getState().sheets.at(-1)
+    act(() => choose(EXIDX['0017'], true))
+    const before = useStore.getState().S
+    act(() => choose(EXIDX['0017'], true))
+    expect(useStore.getState().S).toBe(before)
+    expect(useUI.getState().toastMsg).toContain('already in this plan')
+    act(() => choose(EXIDX['0652'], true))
+    expect(active().entries.map(e => e.id)).toEqual([BENCH, '0017', '0652'])
+    expect(active().cur).toBe(2)
+    act(() => choose(EXIDX['10565'], false))
+    const form = renderTopSheet()
+    expect([...form.querySelectorAll('.stp-l')].map(el => el.textContent)).toEqual(['Sets', 'Seconds'])
+    for (const [label, value] of [['Sets', '1'], ['Seconds', '30']]) act(() => {
+      const input = form.querySelector('input[aria-label="' + label + '"]')
+      Object.getOwnPropertyDescriptor(input.constructor.prototype, 'value').set.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => [...form.querySelectorAll('button')].find(b => b.textContent === 'Add to this workout').click())
+    expect(useUI.getState().sheets.at(-1).id).toBe(picker.id)
+    expect(active().cur).toBe(3)
+    expect(active().entries[3]).toMatchObject({ id: '10565', target: { sets: 1, sec: 30 } })
+    for (const e of active().entries.slice(1)) expect(e).toMatchObject({ rid: 'main', sessionOnly: true, addedInSession: true })
+    expect(useStore.getState().S.routines[0].ex).toEqual([bench])
+  })
+
+  it('protects the unstarted group, inactive members and canonical aliases while allowing a standalone addition', async () => {
+    const group = { id: '0017', sets: 3, repsMin: 10, reps: 15, members: [{ id: '0652' }, { id: '2330' }] }
+    await start([group, { id: '0001', sets: 1, reps: 10 }])
+    act(() => swapActiveWorkoutExercise(0))
+    expect(useUI.getState().sheets).toHaveLength(0)
+    const choose = add()
+    const before = useStore.getState().S
+    for (const id of ['2330', '2476']) {
+      act(() => choose({ id }, true))
+      expect(useStore.getState().S).toBe(before)
+      expect(useUI.getState().toastMsg).toContain('already in this plan')
+    }
+    act(() => choose(EXIDX[BENCH], true))
+    expect(active().entries[1]).toMatchObject({ id: BENCH, sessionOnly: true })
+    expect(active().entries[0].group.stage).toBe(1)
+    expect(useStore.getState().S.routines[0].ex[0]).toEqual(group)
+  })
+
+  it('refuses Swap and Add at an inactive reservation and permits a different exact range', async () => {
+    const group = { id: '0017', sets: 3, repsMin: 8, reps: 12, members: [{ id: '0652' }, { id: '2330' }] }
+    await start([bench], [{ id: 'pull', name: 'Pull', ex: [group] }])
+    const before = useStore.getState().S
+    swap(0, '2330')
+    expect(useStore.getState().S).toBe(before)
+    expect(useUI.getState().toastMsg).toContain('8–12 conflicts with Pull')
+    act(() => useUI.getState().closeAll())
+    const choose = add()
+    act(() => choose(EXIDX['2330'], false))
+    const form = useUI.getState().sheets.at(-1)
+    const save = form.render(form.close).props.onSave
+    act(() => { expect(save({ sets: 2, repsMin: 8, reps: 12 })).toBe(false) })
+    expect(useStore.getState().S).toBe(before)
+    act(() => { expect(save({ sets: 2, repsMin: 8, reps: 13 })).toBe(true) })
+    expect(active().entries[1]).toMatchObject({ id: '2330', planned: { sets: 2, repsMin: 8, reps: 13 } })
+  })
+
+  it.each([false, true])('keeps the re-added source separate from the original slot through Finish (replaced %s)', async replaced => {
+    await start([bench])
+    swap(0, '1952')
+    swap(0, '0150')
+    const choose = add()
+    act(() => choose(EXIDX[BENCH], true))
+    if (replaced) swap(1, '1952')
+    const S = useStore.getState().S
+    const last = replaced ? '1952' : BENCH
+    expect(active().entries).toMatchObject([
+      { id: '0150', sessionOnly: true, swapFrom: [BENCH, '1952'] },
+      { id: last, sessionOnly: true, addedInSession: true },
+    ])
+    const st = clone(S)
+    const a = st.active
+    for (const e of a.entries) {
+      expect(changeSet(st, e, 0, 'w', 40)).toBe(true)
+      for (const side of e.target.side ? ['R', 'L'] : [undefined]) {
+        changeSet(st, e, 0, 'r', 12, side)
+        expect(toggleLogged(st, e, 0, side)).toBe(true)
+      }
+    }
+    expect(routineOffers(a, S.routines)).toEqual([])
+    const w = buildCompletedWorkout(a, { end: a.start + 60000 })
+    expect(w.entries.map(e => [e.id, e.sessionOnly])).toEqual([['0150', true], [last, true]])
+    expect(finishCompare({ ...S, workouts: [w], active: null }, w).map(r => r.next)).toEqual([null, null])
+    expect(S.routines[0].ex).toEqual([bench])
+  })
+})
+
 describe('don’t count the whole workout for progression', () => {
   it('the header ⋮ keeps every exercise out, each card shows the marker, and a second tap counts them again', () => {
     renderWorkout([entry(BENCH, 'main', 100), entry(ROW, 'main', 60)])
@@ -163,27 +285,22 @@ describe('don’t count the whole workout for progression', () => {
     expect(active().entries.map(e => [e.id, e.noProg])).toEqual([[BENCH, true], [SQUAT, true]])
   })
 
-  // #592: the finish summary offers it to the routine, so the add marks it; the planned one is not.
+  // Only the addition is session-only.
   it('an exercise added to a routine session is marked as added there', () => {
     renderWorkout([entry(BENCH, 'main', 100)])
     const add = [...container.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add exercise')
     act(() => add.click())
     const picker = useUI.getState().sheets.at(-1)
     act(() => picker.render(picker.close).props.onPick(EXDB.find(e => e.id === SQUAT), true))
-    expect(active().entries.map(e => [e.id, e.rid, e.addedInSession])).toEqual([[BENCH, 'main', undefined], [SQUAT, 'main', true]])
+    expect(active().entries.map(e => [e.id, e.rid, e.sessionOnly])).toEqual([[BENCH, 'main', undefined], [SQUAT, 'main', true]])
   })
 
-  it('a routine added afterwards joins it, with its own prescription kept', () => {
+  it('does not offer an entire routine to a live session kept out of progression', () => {
     renderWorkout([entry(BENCH, 'main', 100)])
     tapHeaderItem()
-    const addRoutine = [...openHeaderMenu().querySelectorAll('.menu-item')].find(it => it.querySelector('.tt')?.textContent === 'Add routine')
-    act(() => addRoutine.click())
-    const legs = [...renderTopSheet().querySelectorAll('.item')].find(it => it.textContent.includes('Legs'))
-    expect(legs).toBeTruthy()
-    act(() => legs.click())
-    const squat = active().entries.find(e => e.id === SQUAT)
-    expect(squat.noProg).toBe(true)
-    expect(squat.plan?.kind).not.toBe('off')
+    expect(openHeaderMenu().textContent).not.toContain('Add routine')
+    expect(active().entries).toHaveLength(1)
+    expect(active().entries[0].noProg).toBe(true)
   })
 
   it('without it, an exercise kept out on its own is not passed on to one added after it', () => {

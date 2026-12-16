@@ -19,7 +19,7 @@ import { supersetUnits, modeOf, barFloor, liveReramp, defaultConfig, setsFromRow
 import { insertionIndexAfterCurrentUnit } from './supersetFlow.js'
 import { buildSessionEntry, plannedConfigOf, builtOutOfProgression } from './session-start.js'
 import { swapActiveExercise } from './active-exercise-swap.js'
-import { dropGrid } from './plates.ts'
+import { dropGrid, loadChoices } from './plates.ts'
 import { snapDown } from './warmup-snap.js'
 import { exView, inEntryUnit } from './ex-unit.js'
 import { isAssisted, isBodyweightEq, isCardio, isHold, isDistanceEx, EXIDX } from './exercises.ts'
@@ -30,7 +30,7 @@ export const ADAPT_TYPES = ['swap', 'sets', 'reps', 'weight', 'add', 'skip', 'mo
 const openWorkIdx = entry => (entry?.sets || []).map((s, i) => (!isWarmupRow(s) && !hasCompletedWork(s) ? i : -1)).filter(i => i >= 0)
 const hasLogged = entry => (entry?.sets || []).some(s => hasCompletedWork(s))
 const strip = row => {
-  const { done, rir, rpe, effort, at, drops, clusters, video, weightOrigin, ...rest } = row || {}
+  const { done, rir, rpe, effort, at, drops, clusters, video, weightOrigin, loadReason, prescribedReps, restRound, closesRound, ...rest } = row || {}
   return { ...rest, done: false }
 }
 
@@ -178,15 +178,21 @@ const HANDLERS = {
       const V = exView(s, e.id)
       const grid = dropGrid(V, cfg)
       const floor = barFloor(V, e.id)
+      const loads = loadChoices(V, cfg)
       const move = w => (w > 0 ? Math.max(floor, snapDown(w * factor, grid)) : w)
       for (const i of openWorkIdx(e)) {
         const row = e.sets[i]
         e.sets[i] = isSideSet(row)
           ? syncSideAggregate({ ...row, sides: { L: { ...row.sides.L, w: move(row.sides.L.w) }, R: { ...row.sides.R, w: move(row.sides.R.w) } } })
           : { ...row, w: move(row.w) }
+        if (row.loadReason && row.w > 0) {
+          const target = row.w * factor, selected = e.sets[i].w
+          const choice = selected === floor && !loads.valid(selected) ? 'unavailableBar' : selected > target ? 'minimum' : 'down'
+          e.sets[i].loadReason = { kind: 'lighter', w: row.w, pct: c.pct, target, selected, choice }
+        }
       }
       // The open warm-ups follow the new work weight.
-      if (modeOf(cfg) === 'reps') e.sets = liveReramp(e.sets, grid, floor, isAssisted(cfg))
+      if (modeOf(cfg) === 'reps') e.sets = liveReramp(e.sets, loads.ramp, floor, isAssisted(cfg))
     })
   },
   add(s, entry, c) {

@@ -11,7 +11,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const m = vi.hoisted(() => {
   const state = { S: null, sheets: [], toasts: [], navs: [], user: null }
   state.store = () => ({
-    S: state.S, user: state.user,
+    S: state.S, user: state.user, ownerSession: () => state.user,
     update: mut => { const next = structuredClone(state.S); mut(next); state.S = next },
   })
   return state
@@ -26,7 +26,11 @@ vi.mock('../store/useUI.js', () => {
   const ui = { openSheet: render => { m.sheets.push(render); return { close: vi.fn() } }, toast: msg => m.toasts.push(msg) }
   const useUI = sel => (sel ? sel(ui) : ui)
   useUI.getState = () => ui
-  return { useUI }
+  return { useUI, editPlan: (mut, owner) => {
+    if (owner !== m.user) return false
+    m.store().update(mut)
+    return true
+  } }
 })
 vi.mock('../lib/nav.js', () => ({ nav: to => m.navs.push(to) }))
 
@@ -94,6 +98,8 @@ describe('Share with a friend', () => {
 
   it('a routine too big for a link goes as a plan file', async () => {
     const big = { id: 'b', name: 'Everything', ex: Object.keys(EXIDX).slice(0, 120).map(id => ({ id, sets: 3, reps: 8, note: 'a note to make it long ' + id })) }
+    big.ex[0].weight = 41
+    big.ex[0].members = [{ id: '0017', weight: 31 }, { id: '0652' }]
     const share = vi.fn()
     navigator.share = share
     URL.createObjectURL = vi.fn(() => 'blob:x'); URL.revokeObjectURL = vi.fn()
@@ -105,6 +111,9 @@ describe('Share with a friend', () => {
     await vi.waitFor(() => expect(clicks).toHaveBeenCalled(), { timeout: 5000 })
     expect(share).not.toHaveBeenCalled()
     expect(m.toasts.at(-1)).toMatch(/plan file/)
+    const file = JSON.parse(await URL.createObjectURL.mock.calls[0][0].text())
+    expect(file.routines[0].ex[0].members).toHaveLength(2)
+    expect(JSON.stringify(file)).not.toContain('"weight"')
     clicks.mockRestore()
   })
 })

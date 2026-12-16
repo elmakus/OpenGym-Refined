@@ -1,0 +1,215 @@
+import { expect, it } from 'vitest'
+import { cleanWeights, withStack, stackOf, parseWeightList, stackFromStep, stackCountTo, rowsOnOwned } from './dumbbells.ts'
+import { loadChoices, rowLoad, inventoryFor } from './plates.ts'
+import { buildCompletedWorkout } from './finish-workout.ts'
+import { changeSet, toggleLogged } from './live-logging.ts'
+
+const a = { id: '0017' }
+const cfg = { id: '2330', inc: 2.5 }
+const stack = (weights, id = a.id) => ({ stackWeights: withStack({}, id, weights) })
+
+it('accepts explicit help zero only, preserves physical list and filters by frozen mass', () => {
+  expect(cleanWeights([false, '', null, true, ' ', -1, NaN, Infinity, undefined, 0, '5'], true)).toEqual([0, 5])
+  expect(cleanWeights([0.0001], true)).toEqual([])
+  expect(stackFromStep(NaN, 5, 3, true)).toEqual([])
+  expect(parseWeightList('0; 2,5; -2; 0  6', true, true)).toEqual([0, 2.5, 6])
+  expect(stackFromStep(0, 5, stackCountTo(0, 5, 15, true), true)).toEqual([0, 5, 10, 15])
+  const S = stack([0, 5, 10, 25, 75, 80, 100])
+  const c = loadChoices(S, a, 80)
+  expect(c.list).toEqual([0, 5, 10, 25, 75])
+  expect(c.valid(0)).toBe(true)
+  expect(c.valid(null)).toBe(false)
+  expect(c.valid(80)).toBe(false)
+  expect(c.step(10, 1)).toBe(25)
+  expect(c.step(10, -1)).toBe(5)
+  expect(c.step(null, 1)).toBe(0)
+  expect(stackOf(S, a.id)).toEqual([0, 5, 10, 25, 75, 80, 100])
+  const none = loadChoices(stack([80, 85]), a, 80)
+  expect(none.list).toEqual([])
+  expect(none.nearest(45)).toBeNull()
+  expect(none.valid(0)).toBe(false)
+})
+
+it('enforces irregular loads independently of prescription direction', () => {
+  const regular = loadChoices(stack(stackFromStep(5, 5, 20, true)), a)
+  expect(regular.list.at(-1)).toBe(100)
+  expect([regular.step(15, -1), regular.step(15, 1)]).toEqual([10, 20])
+  expect(regular.valid(12.5) || regular.valid(0)).toBe(false)
+  const c = loadChoices(stack([5, 10, 15, 20, 30, 80]), a, 80)
+  expect(c.step(15, -1)).toBe(10)
+  expect(c.step(15, 1)).toBe(20)
+  expect(c.valid(12.5)).toBe(false)
+  expect(c.valid(0)).toBe(false)
+  expect(c.nearest(25, 15, 1)).toBe(20)
+  expect(c.nearest(12.5, 20, -1)).toBe(15)
+  expect(c.nearest(11, 10, 1)).toBe(15)
+  expect(c.nearest(0, 5, -1)).toBe(5)
+  expect(c.conservative(26)).toBe(30)
+  expect(c.conservative(35)).toBeNull()
+  const ordinary = loadChoices(stack([25, 40], cfg.id), cfg)
+  expect(ordinary.conservative(20)).toBeNull()
+  expect(ordinary.nearest(20)).toBe(25)
+})
+
+it('uses configured plates only and matches rowLoad on odd inventories with non-greedy fits', () => {
+  const id = '0025'
+  expect(loadChoices({}, { id }).list).toBeNull()
+  for (const kind of ['pairs', 'single']) {
+    const S = { plates: { kg: { 4: 1, 3: 2, 0.25: 1 } }, barWeights: { [id]: 12.5 }, loadKind: { [id]: { kind } } }
+    const choices = loadChoices(S, { id })
+    for (let w = 12.5; w < 35; w += 0.25) {
+      expect(choices.valid(w)).toBe(rowLoad(kind, w, 12.5, inventoryFor(S)).missing === 0)
+    }
+    expect(choices.list[0]).toBe(12.5)
+    expect(choices.step(12.5, 1)).toBe(kind === 'pairs' ? 13 : 12.75)
+    expect(choices.valid(24.5)).toBe(true)
+  }
+})
+
+it('keeps bell units, manual blanks and completed sides intact, and retains native unconfigured increments', () => {
+  const S = { dumbbells: { kg: { weights: [5, 7.5, 10] } } }
+  for (const dbLoad of ['each', 'total']) {
+    expect(loadChoices(S, { id: '0289', dbLoad }).list).toEqual(dbLoad === 'each' ? [5, 7.5, 10] : [10, 15, 20])
+  }
+  const half = { w: 4, sides: { L: { done: true, w: 4 }, R: { w: 4 } } }
+  expect(rowsOnOwned([{ w: null }, half], [5, 10])).toEqual([{ w: null }, half])
+  const native = loadChoices({}, cfg)
+  expect(native.valid(32)).toBe(true)
+  expect(native.step(32, 1)).toBe(34.5)
+  expect(native.nearest(53.75, 50, 1)).toBe(52.5)
+  expect(native.nearest(110, 50, 1)).toBe(110)
+  expect(loadChoices({}, a, 80).step(79, 1)).toBe(79)
+})
+
+it('compares actual native steps after snapping and prefers the smaller move on ties', () => {
+  const help = loadChoices({}, { ...a, inc: 5 }, 80)
+  for (const w of [75, 75.1, 75.2]) expect(help.nearest(76, w, 1)).toBe(w)
+  expect(help.nearest(80, 60, 1)).toBe(75)
+  expect(loadChoices({}, { ...a, inc: 2.5 }, 77).nearest(76.312, 78.2, -1)).toBe(75.7)
+  const native = loadChoices({}, { ...cfg, inc: 1 })
+  // 38.12 → 37.1 → 36 → 35
+  expect(native.nearest(36.55, 38.12, -1)).toBe(37.1)
+  expect(native.nearest(35.5, 38.12, -1)).toBe(36)
+  const added = loadChoices({}, { id: '0841', inc: 2.5 })
+  expect(added.nearest(0.25, 3, -1)).toBe(0.5)
+  expect(added.nearest(0.24, 3, -1)).toBe(0)
+})
+
+import { buildSessionEntries } from './session-start.js'
+import { liveReramp } from './history/warmups.ts'
+import { weightLadder } from './live-adjust.js'
+
+it.each([
+  ['2330', stack([25, 30], '2330'), 25],
+  ['0025', { plates: { kg: { 5: 1, 3: 1 } } }, 26],
+  ['0289', { dumbbells: { kg: { weights: [25, 30] } } }, 25],
+  ['0739', stack([25, 30], '0739'), 25],
+])('applies the first inventory to a new opening for %s without changing completed history', (id, stock, expected) => {
+  const r = { id: 'r', ex: [{ id, sets: 2, repsMin: 8, reps: 12, prog: 'adp', ...(id === '0289' ? { dbLoad: 'each' } : {}) }] }
+  const start = Date.UTC(2026, 9, 10, 12)
+  const S = { unit: 'kg', workouts: [], active: { start, exposureStart: start, id: 'before', routineId: r.id } }
+  S.active.entries = buildSessionEntries(S, r)
+  const [e] = S.active.entries
+  expect(e.sets[0].w).toBeNull()
+  expect(changeSet(S, e, 0, 'w', 27)).toBe(true)
+  changeSet(S, e, 0, 'r', 10)
+  expect(toggleLogged(S, e, 0)).toBe(true)
+  S.workouts.push(buildCompletedWorkout(S.active, { end: start + 60000 }))
+  const saved = JSON.stringify(S.workouts)
+  const next = { ...S, ...stock, active: { id: 'after', start: start + 86400000, routineId: r.id } }
+  const [current] = buildSessionEntries(next, r)
+  expect(current.sets.map(s => s.w)).toEqual([expected, expected])
+  expect(current.sets[0].sides).toBeUndefined()
+  expect(changeSet(next, current, 0, 'w', 27)).toBe(false)
+  expect(S.workouts[0].entries[0].sets[0]).toMatchObject({ w: 27, r: 10 })
+  expect(JSON.stringify(S.workouts)).toBe(saved)
+})
+
+it('keeps the native prescription and opening rows on the same legal plate load', () => {
+  const S = { unit: 'kg', workouts: [], plates: { kg: { 10: 2, 5: 2, 2.5: 2 } } }
+  const cfg = { id: '0025', sets: 3, reps: 5, weight: 77.5 }
+  const [e] = buildSessionEntries(S, { id: 'r', prog: 'off', ex: [cfg] })
+  expect(e.sets.map(row => row.w)).toEqual([75, 75, 75])
+  expect(e.target.weight).toBe(75)
+  expect(cfg.weight).toBe(77.5)
+})
+
+it.each([{ warmupSets: 1 }, { warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] }])('rounds the 9.995 kg warmup target before checking stock (%j)', ramp => {
+  const id = '2330'
+  const S = { ...stack([5, 10, 19.98, 19.99], id), unit: 'kg', workouts: [], active: { start: 1000 } }
+  const [e] = buildSessionEntries(S, { id: 'r', ex: [{ id, sets: 1, reps: 12, prog: 'adp', ...ramp }] })
+  expect(changeSet(S, e, e.sets.length - 1, 'w', 19.98)).toBe(true)
+  expect(e.sets.map(s => s.w)).toEqual([5, 19.98])
+  expect(changeSet(S, e, 1, 'w', 19.99)).toBe(true)
+  expect(e.sets.map(s => s.w)).toEqual([10, 19.99])
+})
+
+it('keeps native work and count warmups legal even when the assistance stack has no usable pin', () => {
+  const open = (pins, weight) => buildSessionEntries({
+    ...stack(pins), active: { mass: 80 }, workouts: [],
+  }, { id: 'r', ex: [{ ...a, weight, warmupSets: 2, sets: 1, reps: 10, prog: 'off', side: true }] })[0]
+  for (const row of open([80, 85], 30).sets) {
+    expect(row).toMatchObject({ w: null, sides: { L: { w: null }, R: { w: null } } })
+  }
+  const e = open([5, 30, 40, 45, 50, 60], 35)
+  expect(e.sets.map(r => r.w)).toEqual([60, 50, 40])
+  expect(e.target.weight).toBe(40)
+})
+
+it('opens count and Own assistance ramps on non-harder pins and preserves their reps and facts', () => {
+  const S = { ...stack([0, 5, 15, 30, 40, 45, 55, 80]), active: { mass: 80 }, workouts: [] }
+  const build = extras => buildSessionEntries(S, { id: 'r', ex: [{ ...a, sets: 1, reps: 10, weight: 30, prog: 'off', ...extras }] })[0].sets
+  expect(build({ warmupSets: 2 }).map(r => r.w)).toEqual([45, 40, 30])
+  const own = { warmup: 'own', warmupRows: [{ wp: 50, r: 7 }, { wp: 75, r: 4 }] }
+  const rows = build(own)
+  expect(rows.map(r => [r.w, r.r])).toEqual([[45, 7], [40, 4], [30, 10]])
+  const work = [{ ...rows[0], w: 55, edited: true }, rows[1], { ...rows[2], w: 0 }]
+  expect(liveReramp(work, loadChoices(S, a).ramp, 0, true).map(r => r.w)).toEqual([55, 5, 0])
+  const clamped = build({ ...own, weight: 45 })
+  expect(clamped[0].w).toBe(55)
+  expect(build({ warmup: 'auto' })).toHaveLength(1)
+  expect(weightLadder(S, a, 45).v).toEqual([0, 5, 15, 30, 40, 45, 55])
+})
+
+it.each([50, 70, 80])('can log every Own assistance rung on the 5–100 kg stack below %i kg', mass => {
+  const pins = stackFromStep(5, 5, 20, true)
+  const S = { ...stack(pins), unit: 'kg', active: { id: 'a', start: 1000, mass }, workouts: [] }
+  const plan = { ...a, sets: 2, repsMin: 6, reps: 10, prog: 'adp',
+    warmup: 'own', warmupRows: [{ wp: 50, r: 8 }, { wp: 75, r: 5 }] }
+  for (const w of pins.filter(pin => pin < mass)) {
+    const [e] = buildSessionEntries(S, { id: 'r', ex: [plan] })
+    expect(changeSet(S, e, 0, 'w', w)).toBe(true)
+    expect(e.sets).toHaveLength(4)
+    for (const i of [0, 1]) {
+      expect(pins).toContain(e.sets[i].w)
+      expect(e.sets[i].w).toBeGreaterThanOrEqual(w)
+      expect(e.sets[i].w).toBeLessThan(mass)
+      expect(toggleLogged(S, e, i)).toBe(true)
+    }
+  }
+})
+
+it('preserves logged warmup limbs and handles native assistance steps below body mass', () => {
+  const warm = { phase: 'warmup', w: 10, sides: { L: { w: 10, done: true }, R: { w: 10 } } }
+  const step = loadChoices({}, { ...a, inc: 5 }, 80).ramp
+  expect(liveReramp([warm, { w: 40 }], step, 0, true)[0]).toBe(warm)
+  expect(liveReramp([{ warmup: true }, { w: 60 }], step, 0, true)[0].w).toBe(75)
+  expect(liveReramp([{ warmup: true }, { w: 0 }], step, 0, true)[0].w).toBe(5)
+})
+
+it('matches sparse physical sums, fractional bases, pin precision and native off-grid stepping', () => {
+  const S = { unit: 'kg', plates: { kg: { 5: 1, 3: 1 } } }
+  expect(loadChoices(S, { id: '0025' }).list).toEqual([20, 26, 30, 36])
+  for (const w of [19, 35.99]) {
+    expect(rowLoad('pairs', w, 20, inventoryFor(S)).missing).toBe(0)
+    expect(loadChoices(S, { id: '0025' }).valid(w)).toBe(false)
+  }
+  expect(loadChoices(S, { id: '0841' }).list).toEqual([0, 3, 5, 6, 8, 10, 11, 13, 16])
+  const pins = loadChoices(stack([5, 6, 10, 12.25], cfg.id), cfg)
+  expect(pins.step(5, 1)).toBe(6)
+  expect(pins.step(10, 1)).toBe(12.25)
+  expect(loadChoices({}, { ...cfg, inc: 5 }).step(27, 1)).toBe(32)
+  S.barWeights = { '0025': 29.25 }
+  for (const w of loadChoices(S, { id: '0025' }).list) expect(rowLoad('pairs', w, 29.25, inventoryFor(S)).missing).toBe(0)
+  expect(loadChoices(S, { id: '0025' }).valid(45.25)).toBe(true)
+})

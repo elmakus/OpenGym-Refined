@@ -103,7 +103,9 @@ export function checkTarget(target, routine, { modeOf, isPerSide }) {
 function rowOf(r, mode, from, to) {
   const w = r.w == null ? 0 : from === to ? r.w : convertExact(r.w, from, to, EXACT_STORE)
   const row = mode === 'time' ? { sec: r.sec, w, done: false } : { w, r: r.r, done: false }
+  row.loadReason = { kind: r.w == null ? 'optional' : 'session', selected: w }
   if (r.warmup === true) Object.assign(row, { phase: 'warmup', warmup: true, edited: true })
+  else if (mode === 'reps') row.prescribedReps = r.r
   if (r.rest != null) row.restSec = r.rest
   return row
 }
@@ -124,7 +126,7 @@ export function withSessionTarget(S, routine, entries, d, helpers) {
     if (!slot) return e
     const warm = slot.rows.filter(r => r.warmup === true).map(r => rowOf(r, slot.mode, target.unit, to))
     const work = slot.rows.filter(r => r.warmup !== true).map(r => rowOf(r, slot.mode, target.unit, to))
-    const { carried: _carried, ...rest } = e
+    const { carried: _carried, openingReason, ...rest } = e
     return { ...rest, sets: [...warm, ...work], sessionTarget: { id: target.id, ...(typeof target.by === 'string' && target.by.trim() ? { by: target.by.trim().slice(0, BY_MAX) } : {}) } }
   })
 }

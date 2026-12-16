@@ -205,3 +205,42 @@ test('rate limited per token, and API_TOKENS=off takes the routes away', async t
   assert.equal((await h.call('GET', '/api/config', { headers: page('u_t_1') })).body.api_tokens, true);
   assert.equal((await h.call('GET', '/api/config')).body.api_tokens, undefined, 'not for a stranger');
 });
+
+test('private plan context and mass survive a scoped workout edit, invisible on GET and 409', async t => {
+  const h = await startServer(t);
+  const headers = page('u_t_1');
+  const state = STATE('u_t_1');
+  const group = { stage: 1, context: [[['0017', 'inactive', '2330'], 10, 15], true, []] };
+  const key = JSON.stringify([group.context, 2]);
+  state.groupStages = { [key]: { earned: true, _ts: 100 } };
+  state.resetAt = 50;
+  state.resetIds = { groupStages: [key], workouts: ['gone'] };
+  Object.assign(state.workouts[0], { mass: 81.5, entries: [{ id: '0017', sets: [{ w: 20, r: 8 }], group }] });
+  const auth = await h.call('PUT', '/api/data', { headers, body: { state, baseRev: 3, stamped: true } });
+  assert.equal(auth.status, 200);
+  const made = await h.call('POST', '/api/tokens', { headers, body: { scopes: { workouts: 'apply' } } });
+  const scoped = bearer(made.body.token);
+  const { body: read } = await h.call('GET', '/api/token/data', { headers: scoped });
+  const check = view => {
+    assert.deepEqual(view.resetIds, { workouts: ['gone'] });
+    assert.equal(view.workouts[0].mass, undefined);
+    assert.equal(view.workouts[0].entries[0].group, undefined);
+    assert.ok(!JSON.stringify(view).includes('inactive'));
+  };
+  check(read.state);
+  const put = state => h.call('PUT', '/api/token/data', { headers: scoped, body: { state, baseRev: read.rev, baseWid: read.wid } });
+  assert.equal((await put({ groupStages: {} })).status, 403);
+  assert.equal((await put({ resetIds: state.resetIds })).status, 403);
+  read.state.workouts[0].entries[0].sets[0].r = 10;
+  assert.equal((await put(read.state)).status, 200);
+  const conflict = await put(read.state);
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.body.rev, read.rev + 1);
+  check(conflict.body.state);
+  const { body: { state: full } } = await h.call('GET', '/api/data', { headers });
+  assert.deepEqual(full.groupStages, state.groupStages);
+  assert.deepEqual(full.resetIds, state.resetIds);
+  assert.equal(full.workouts[0].mass, 81.5);
+  assert.deepEqual(full.workouts[0].entries[0].group, group);
+  assert.equal(full.workouts[0].entries[0].sets[0].r, 10);
+});

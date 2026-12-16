@@ -4,6 +4,8 @@
 // Older profiles miss newer fields, so almost everything is optional; readers fall back as the
 // JavaScript always did. The index signatures keep the parts not described yet usable as `unknown`.
 
+import type { LoadBasis, LoadReason, Planned } from './training.ts'
+
 /** A calendar day, 'YYYY-MM-DD', in the profile's own time zone. */
 export type ISODate = string
 /** Milliseconds since the epoch. */
@@ -24,6 +26,22 @@ export interface Cluster { r?: number | null; restSec?: number | null }
 
 /** One set row in a workout entry. */
 export interface SetRow {
+  /** Ordinal before partial Finish drops unchecked work. */
+  workIndex?: number
+  at?: Millis
+  /** Before a skip or adjustment. nextAt links only reliable adjacent events. */
+  plannedRest?: number
+  nextAt?: Millis
+  rechecked?: boolean
+  holdUndo?: number
+  /** Local to the active workout, on the first row of a logical set. */
+  restRound?: number
+  closesRound?: boolean
+  prescribedReps?: number
+  loadReason?: LoadReason
+  floor?: number
+  repSeed?: number | null
+  repOrigin?: 'manual' | 'revealed' | 'copied'
   /** Weight in the profile's unit; null for bodyweight or not entered. */
   w?: number | null
   /** Reps. For a rest-pause row the total across every burst. */
@@ -66,13 +84,22 @@ export interface SetRow {
 
 /** One exercise in a workout, with its sets. `id` is the exercise's catalogue or custom id. */
 export interface Entry {
+  /** Only in the active session. ADP may return to its opening after Undo. */
+  openingReason?: LoadReason
+  loadBasis?: LoadBasis
+  /** Latest consumed superset round whose closing row was swapped away after Undo. */
+  swappedThroughRound?: number
+  group?: PerformedGroup
+  sessionOnly?: boolean
   id: string
   sets: SetRow[]
   note?: string
   /** The plan and exercise settings the entry was started with (assisted, dbLoad, …). */
   target?: Record<string, unknown> | null
   /** What the routine asked for when the session was built (lib/progression.ts plannedOf). */
-  planned?: Record<string, unknown> | null
+  planned?: Planned | null
+  deload?: boolean
+  override?: boolean
   /** The routine this entry was planned by in a combined session (lib/history/lookups.ts entryRoutineId). */
   rid?: string | null
   /** Left out of progression: frozen from its routine's excludeFromProgression (lib/history/lookups.ts entryExcluded). */
@@ -89,6 +116,12 @@ export interface Workout {
   id: string
   /** The day it counts for. */
   d: ISODate
+  /** Independent of the pause-adjusted start and a trimmed end. */
+  exposureStart?: Millis
+  undoneAt?: Millis[]
+  completedAt?: Millis
+  mass?: number | null
+  massPrompt?: 'pending' | 'answered'
   start?: Millis
   end?: Millis
   name?: string
@@ -111,8 +144,16 @@ export interface Workout {
   [key: string]: unknown
 }
 
+export type GroupIdentity = [ids: string[], min: number, max: number]
+export type GroupContext = [GroupIdentity, first: boolean, meanings: [policy: string, resistance: string, side: boolean, asEntered: boolean][]]
+export interface PerformedGroup { context: GroupContext; stage: number }
+export type GroupStages = Record<string, { _ts: number; earned?: true }>
+
 /** An exercise in a routine, with its plan. */
 export interface RoutineSlot {
+  members?: RoutineSlot[]
+  /** Only on a resolved slot. */
+  group?: PerformedGroup
   id: string
   sets?: number
   reps?: number
@@ -143,6 +184,9 @@ export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6
 
 /** The profile document (store/useStore.js DEF overlaid with what was saved). */
 export interface State {
+  groupStages?: GroupStages
+  hideSuggestedReps?: boolean
+  trendMonths?: number
   unit?: WeightUnit
   /** First day of the week: 1 (Monday, the default) or 0 (Sunday). */
   weekStart?: number

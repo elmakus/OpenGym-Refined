@@ -143,7 +143,7 @@ it('the same with the bars: a slow clock’s switch still leaves the other devic
   }
 })
 
-it('a backup merged in keeps the list it put back when another device, which still holds the edit, synced first', () => {
+it('a backup merged in keeps the list it put back when another device, which still holds the edit, synced first', async () => {
   let backup = syncGymInventory({
     ...clone(DEF), unit: 'kg', _ts: 100,
     dumbbells: { kg: { weights: [5, 10, 15, 20], _ts: 51 } },
@@ -158,11 +158,14 @@ it('a backup merged in keeps the list it put back when another device, which sti
   // The backup is taken with 10, 20, 30 at Big gym; a 40 is added after it and synced.
   backup = change(backup, s => { s.dumbbells = withDumbbells(s, [10, 20, 30], 2001) }, 2001)
   const server = change(backup, s => { s.dumbbells = withDumbbells(s, [10, 20, 30, 40], 3001) }, 3001)
-  for (const mergeWith of [{ state: { ...clone(server), _rev: 7 }, rev: 7 }, { device: true }]) {
+  useStore.getState().setUser(USER)
+  for (const user of [USER, null]) {
     localStorage.setItem('gym_sync', JSON.stringify({ rev: 7, ts: server._ts }))
-    useStore.setState({ S: clone(server), user: mergeWith.device ? null : USER, ready: true, sync: { ...fresh } })
+    useStore.setState({ S: clone(server), user, ready: true, sync: { ...fresh } })
     api.mockResolvedValue({ ok: true, rev: 8 })
-    useStore.getState().importBackup(clone(backup), { mergeWith })
+    if (user) api.mockResolvedValueOnce({ state: { ...clone(server), _rev: 7 }, rev: 7 })
+    const check = await useStore.getState().importConflict(backup)
+    await useStore.getState().importBackup(backup, { check, merge: true })
     const R = useStore.getState().S
     expect(R.dumbbells.kg.weights).toEqual([10, 20, 30])
     // The other device changed something else and pushed first: the merge keeps what was put back.

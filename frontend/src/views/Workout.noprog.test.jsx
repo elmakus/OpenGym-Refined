@@ -177,14 +177,10 @@ describe('don’t count this session for progression', () => {
       return { ...useStore.getState().S, active: null, workouts: [...logged, saved] }
     }
 
-    it('Exercise settings saved unchanged, then Undo: the session counts at 102.5 and the next one goes on from there', () => {
+    it('Exercise settings locked, then Undo: the session counts at 102.5 and the next one goes on from there', () => {
       start()
       const settings = menuItem(openMenu(), 'Exercise settings')
-      act(() => settings.click())
-      const sheet = renderTopSheet()
-      const save = [...sheet.querySelectorAll('button')].find(b => b.textContent.trim() === 'Done')   // the live sheet's button (#1079)
-      act(() => save.click())
-
+      expect(settings).toBeUndefined()
       const [bench] = active().entries
       expect(bench.noProg).toBe(true)
       expect(bench.sets.map(set => set.w)).toEqual([102.5])
@@ -201,7 +197,7 @@ describe('don’t count this session for progression', () => {
       const picker = useUI.getState().sheets.at(-1)
       act(() => picker.render(picker.close).props.onPick(EXDB.find(e => e.id === ROW)))
       const config = useUI.getState().sheets.at(-1)
-      act(() => config.render(config.close).props.onSave({ ...planned[0].ex[1] }))
+      act(() => config.render(config.close).props.onConfirm())
 
       const [row] = active().entries
       expect(row.id).toBe(ROW)
@@ -214,22 +210,21 @@ describe('don’t count this session for progression', () => {
       expect(row.plan.kind).not.toBe('off')
 
       const S = undoAndFinish()
-      expect(nextPrescription(S, planned[0].ex[1], planned[0]).weight).toBe(80)
+      expect(row.planned.reps).toBe(5)
+      expect(nextPrescription(S, { ...planned[0].ex[1], reps: 5 }, planned[0]).weight).toBe(80)
+      // The original 8-rep slot is still its own native plan.
+      expect(nextPrescription(S, planned[0].ex[1], planned[0]).weight).toBe(30)
     })
   })
 
-  it('a deload routine’s exercise saved in Exercise settings stays at the routine’s own numbers', () => {
+  it('a deload routine’s exercise without Exercise settings stays at the routine’s own numbers', () => {
     // 70 × 8 in Main would put a counting row at 75; the deload keeps its 40.
     const rowInMain = { id: 'w0', d: '2026-09-18', routineIds: ['main'], entries: [{ id: ROW, rid: 'main', target: { sets: 1, reps: 8, weight: 70 }, sets: [{ w: 70, r: 8, done: true }] }] }
     renderWorkout([{ ...entry(ROW, 'deload', 40, { noProg: true }), target: { sets: 1, reps: 8, weight: 40 }, sets: [{ w: 40, r: 8, done: false }] }], { withHistory: [...history, rowInMain] })
     const settings = menuItem(openMenu(), 'Exercise settings')
-    act(() => settings.click())
-    const save = [...renderTopSheet().querySelectorAll('button')].find(b => b.textContent.trim() === 'Done')
-    act(() => save.click())
-    const [row] = active().entries
-    expect(row.noProg).toBe(true)
-    expect(row.plan.kind).toBe('off')
-    expect(row.sets.map(set => set.w)).toEqual([40])
+    expect(settings).toBeUndefined()
+    expect(active().entries[0].noProg).toBe(true)
+    expect(active().entries[0].sets.map(set => set.w)).toEqual([40])
   })
 
   it('a deload routine’s exercise shows the marker but offers neither the switch nor an undo', () => {

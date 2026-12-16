@@ -216,14 +216,44 @@ describe('the buttons, from any surface', () => {
     LA.applyLiveEvents([{ id: 'r1', type: 'restAdd', wid: 'w', sec: 9999, at: Date.now() }], box.st)
     expect(calls).toEqual([['add', 60]])
   })
-  it('goes back an exercise, adds a set, and makes a set a warm-up', () => {
+  it('does not expose a hidden suggestion or let queued events bypass logging order', () => {
+    const box = mk()
+    box.st().update(s => { s.hideSuggestedReps = true })
+    const S = box.S
+    const calls = handlersFor(box)
+    const e = S.active.entries[0]
+    const ev = { wid: 'w', exId: e.id, entryIdx: 0, setIdx: 1 }
+    LA.applyLiveEvents([{ ...ev, id: 'early', type: 'setDone' }, { ...ev, id: 'adj', type: 'adjust', field: 'r', value: 30 }], box.st)
+    expect(calls).toEqual([])
+    expect(box.S.active.entries[0].sets[1].r).toBe(8)
+    expect(T.setValues(S, S.active, 0, 0, ['target','reps','weight'])).toEqual({ weight: '80 kg' })
+    expect(LA.liveActionEvent('rDown', S)).toMatchObject({ value: 8 })
+    LA.runLiveAction('rUp', box.st)
+    expect(box.S.active.entries[0].sets[0]).toMatchObject({ r: 8, repOrigin: 'revealed' })
+    LA.runLiveAction('rDown', box.st)
+    expect(box.S.active.entries[0].sets[0].r).toBe(7)
+  })
+  it('steps from blank to the first assistance pin, including zero, with the same limits as Cards', () => {
+    const A = { id: 'w', cur: 0, mass: 80, entries: [entry('0017', [set({ w: null })])] }
+    const st = S(A, { stackWeights: { '0017': { weights: [0, 5, 15, 85] } } })
+    expect(J.adjustFor(st, A, 0, 0, ['w'])).toEqual({})
+    expect(LA.liveActionEvent('wUp', st)).toMatchObject({ value: 0 })
+    A.entries[0].sets[0].w = 0
+    expect(LA.liveActionEvent('wUp', st)).toMatchObject({ value: 5 })
+    A.entries[0].sets[0].w = 15
+    expect(LA.liveActionEvent('wDown', st)).toMatchObject({ value: 5 })
+    expect(LA.liveActionEvent('wUp', st)).toBeNull()
+  })
+  it('goes back an exercise and refuses live structural changes', () => {
     const box = mk()
     const calls = handlersFor(box)
     box.st().update(s => { s.active.cur = 1 })
     LA.applyLiveEvents([{ id: 'v1', type: 'prev', wid: 'w', fromEntryIdx: 1 }, { id: 'v2', type: 'addSet', wid: 'w', exId: '0043', entryIdx: 1 }], box.st)
-    expect(calls).toEqual([['next', 0], ['addSet', 1]])
+    expect(calls).toEqual([['next', 0]])
     LA.applyLiveEvents([{ id: 'v3', type: 'warm', wid: 'w', exId: '0025', entryIdx: 0, setIdx: 0 }], box.st)
-    expect(box.S.active.entries[0].sets.some(x => x.phase === 'warmup' || x.warmup === true)).toBe(true)
+    expect(box.S.active.entries[0].sets.some(x => x.phase === 'warmup' || x.warmup === true)).toBe(false)
+    expect(LA.liveActionEvent('warm', box.S)).toBeNull()
+    expect(LA.liveActionEvent('addSet', box.S)).toBeNull()
   })
   it('makes no event for a button that means nothing now', () => {
     const box = mk()
@@ -239,4 +269,27 @@ describe('the buttons, from any surface', () => {
     await new Promise(r => setTimeout(r, 1))
     expect(calls).toEqual([['finish']])
   })
+})
+
+it.each(['manual', 'revealed', 'actual'])('shows one %s side in the Android glance without the hidden limb or total', origin => {
+  const part = origin === 'actual' ? { done: true } : { repOrigin: origin }
+  const row = set({ r: 28, sides: { L: set({ r: 13 }), R: set({ r: 15, ...part }) } })
+  const A = { id: 'w', start: 1, cur: 0, entries: [entry('0025', [row, set({ r: 13 })])] }
+  const st = S(A, { hideSuggestedReps: true })
+  const before = structuredClone(row)
+  const tiles = T.setValues(st, A, 0, 0, ['target', 'reps', 'weight', 'pr'])
+  expect(tiles).toEqual({ weight: '60 kg', target: 'L – · R 60×15' })
+  const { state, attributes } = LA.buildLiveActivity(st)
+  expect(state.cur.target).toBe(tiles.target)
+  expect(state.cur.sh).toBeUndefined()
+  expect(state.cur.adj?.r).toBeUndefined()
+  expect(state.ahead[0].target).toBe('60 kg')
+  expect(G.glanceView(attributes, state, 'android').big).toBe(tiles.target)
+  expect(row).toEqual(before)
+  row.sides.L.r = 8
+  row.r = 23
+  expect(T.setValues(st, A, 0, 0, ['target', 'reps', 'weight', 'pr'])).toEqual(tiles)
+  expect(LA.buildLiveActivity(st).state).toEqual(state)
+  A.entries[0].sets.unshift(set())
+  expect(LA.buildLiveActivity(st).state.ahead[0].target).toBe(tiles.target)
 })

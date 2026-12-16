@@ -21,8 +21,15 @@ const mocks = vi.hoisted(() => {
   state.stopRest = vi.fn(() => { state.timer = null })
   state.stopWork = vi.fn(() => { state.work = null })
   state.storeSnapshot = () => ({
+    ownerSession: () => state,
     S: state.S, user: null,
-    update: mut => { const next = structuredClone(state.S); mut(next); state.S = next },
+    update: (mut, push, validate) => {
+      const next = structuredClone(state.S)
+      const result = mut(next)
+      if (validate && !validate(next, state.S, result)) return false
+      state.S = next
+      return true
+    },
   })
   state.uiSnapshot = () => ({
     timer: state.timer, work: state.work,

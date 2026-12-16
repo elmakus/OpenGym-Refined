@@ -47,6 +47,14 @@ const heads = () => [...container.querySelectorAll('.sethead .w-sp')].map(el => 
 const weights = () => [...container.querySelectorAll('.wl-unit')].map(u => [...u.querySelectorAll('.stp input')].filter((_, i) => i % 2 === 0).map(el => el.value))
 const stored = (e = 0, i = 0) => useStore.getState().S.active.entries[e].sets[i].w
 const tapIn = (unit, label) => act(() => container.querySelectorAll('.wl-unit')[unit].querySelector('.stp [aria-label*=": ' + label + '"]').click())
+function type(input, value) {
+  act(() => {
+    input.focus()
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  act(() => input.blur())
+}
 const LB = { exUnit: withExUnit({}, BENCH, 'lb', 1) }
 
 describe('a pinned exercise in a running session', () => {
@@ -69,12 +77,7 @@ describe('a pinned exercise in a running session', () => {
 
   it('a weight typed in lb is stored in kg and cascades to the rows after it', () => {
     mount([entry(BENCH, [work(61.235), work(61.235), work(61.235)])], LB)
-    const input = container.querySelector('.stp input')
-    act(() => {
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
-      set.call(input, '225')
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-    })
+    type(container.querySelector('.stp input'), '225')
     const S = useStore.getState().S
     expect(S.active.entries[0].sets.map(s => s.w)).toEqual([102.0583, 102.0583, 102.0583])
     expect(S.active.entries[0].sets.map(s => shownWeight(S, BENCH, s.w))).toEqual([225, 225, 225])
@@ -133,13 +136,8 @@ function storedOf(lb) { return Math.round(lb * 0.45359237 * 1e4) / 1e4 }
 // #1166: a pyramid's planned loads are each set's own. Changing set 2 of 70/85/100/110 to 95
 // used to make it 70/95/95/95.
 describe('a weight typed into one set of a pyramid', () => {
-  const type = (input, v) => act(() => {
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
-    set.call(input, v)
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  })
   it('leaves the later sets on their own loads, and flat sets still follow', () => {
-    mount([entry(SQUAT, [work(70), work(85), work(100), work(110)]), entry(BENCH, [work(60), work(60), work(60)])])
+    mount([entry(SQUAT, [{ ...work(70), done: true }, work(85), work(100), work(110)]), entry(BENCH, [work(60), work(60), work(60)])])
     const inputs = u => [...container.querySelectorAll('.wl-unit')[u].querySelectorAll('.stp input')].filter((_, i) => i % 2 === 0)
     type(inputs(0)[1], '95')
     type(inputs(1)[0], '62.5')

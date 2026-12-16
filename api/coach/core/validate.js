@@ -45,7 +45,7 @@ export const WARMUP_MODES = ['auto', 'own', 'none'];
 const MAX_PROGRAMME_WEEKS = 16;
 const MAX_WEEK_TARGETS = 24;
 const halfStep = v => Math.round(v * 2) / 2;
-const POLICIES = ['off', 'linear', 'greyskull', 'double', 'steady', 'triple', 'undulating', 'density', 'ladder', 'time', 'wendler', 'accumulation'];
+const POLICIES = ['off', 'linear', 'adp', 'greyskull', 'double', 'steady', 'triple', 'undulating', 'density', 'ladder', 'time', 'wendler', 'accumulation'];
 // The training-max rules (frontend lib/training-max.ts) are an exercise's own: a routine cannot default to them.
 const ROUTINE_POLICIES = POLICIES.filter(p => p !== 'wendler' && p !== 'accumulation');
 const MODES = ['reps', 'time', 'cardio'];

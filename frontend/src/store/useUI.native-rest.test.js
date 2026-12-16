@@ -18,7 +18,7 @@ vi.mock('../lib/rest-alert.js', () => ({
 vi.mock('../lib/sound.js', () => ({ prepareAudio: vi.fn(), beep: vi.fn(), chime: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn() }))
 vi.mock('../lib/api.js', () => ({ api: vi.fn(() => Promise.resolve({ ok: true })) }))
 
-import { useUI } from './useUI.js'
+import { bindAuto, useUI, restoreWork, WORK_KEY } from './useUI.js'
 import { useStore } from './useStore.js'
 import { api } from '../lib/api.js'
 import { armRestAlert, disarmRestAlert, holdRestAlert } from '../lib/rest-alert.js'
@@ -46,9 +46,42 @@ beforeEach(() => {
 })
 afterEach(() => {
   useUI.getState().stopRest()
-  useStore.setState({ S: originalSettings, user: null })
+  useStore.setState({ S: originalSettings, user: null, ready: false })
   hide(false)
   vi.useRealTimers()
+})
+
+it('books hold cues at the original rest deadline only after resolving body mass', () => {
+  const active = { id: 'w', massPrompt: 'pending', entries: [
+    { id: '0017', sets: [{ w: 30, r: 10, done: true }] },
+    { id: '0334', target: { mode: 'time' }, sets: [{ sec: 20 }] },
+  ] }
+  useStore.setState({ S: { ...originalSettings, active, autoHolds: true } })
+  const unbind = bindAuto({ peek: () => ({ idx: 1, i: 0, id: '0334', label: 'Hold', plan: 20 }) })
+  try {
+    useUI.getState().startRest(10, 0, { forSet: 0 })
+    const [at, alert] = armRestAlert.mock.calls.at(-1)
+    expect(at).toBe(Date.now() + 10000)
+    expect(alert.cues).toBeUndefined()
+    vi.advanceTimersByTime(4000)
+    useStore.getState().update(s => { s.active.massPrompt = 'answered' })
+    expect(armRestAlert).toHaveBeenLastCalledWith(at, expect.objectContaining({
+      cues: [expect.objectContaining({ dt: 3000 }), expect.objectContaining({ dt: 23000 })],
+    }))
+  } finally { unbind() }
+})
+
+it('disarms the manual hold restored before a profile handover', () => {
+  const active = { id: 'w', entries: [{ id: 'plank', target: { mode: 'time' }, sets: [{ sec: 45 }] }] }
+  useStore.setState({ ready: true, S: { ...originalSettings, active } })
+  const owner = { idx: 0, i: 0, id: 'plank', workout: 'w', session: useStore.getState().ownerSession() }
+  localStorage.setItem(WORK_KEY, JSON.stringify({ owner, endsAt: Date.now() + 32000, total: 45 }))
+  expect(restoreWork()).toBe(true)
+  disarmRestAlert.mockClear()
+  useStore.setState({ user: { id: 'other' } })
+  expect(useUI.getState().work).toBeNull()
+  expect(disarmRestAlert).toHaveBeenCalledOnce()
+  expect(localStorage.getItem(WORK_KEY)).toBeNull()
 })
 
 describe('the rest the app starts, pauses and ends', () => {

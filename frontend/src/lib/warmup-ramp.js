@@ -23,7 +23,8 @@
 // your own scales with your progress instead of freezing at the day you saved it.
 import { isOn } from './modules.js'
 import { modeOf, isBw, isPerSide } from './history.ts'
-import { isWarmupRow, makeSideSet } from './workout-model.ts'
+import { warmupReason, withRungWeight } from './history/warmups.ts'
+import { hasCompletedWork, isWarmupRow, makeSideSet } from './workout-model.ts'
 import { exerciseOf, isAssisted } from './exercises.ts'
 import { rungWeight } from './warmup-snap.js'
 import { isoRun } from './bidi.js'
@@ -151,16 +152,17 @@ export function autoRungs({ work, kg, bar = 0, compound = false, bw = false, ass
  * warm-up, and a warm-up at the work weight is a work set. A per-side lift gets L/R rows with the
  * rung's reps on each side. `grid` and `floor` as warmup-snap.js reads them.
  */
-export function rungRows(rungs, { work, grid, floor = 0, perSide = false }) {
+export function rungRows(rungs, { work, grid, floor = 0, perSide = false, assisted = false, explain = false }) {
   const out = []
   let last = -1
   for (const rung of rungs) {
-    const w = rungWeight(rung, work, grid, floor)
+    const pick = {}
+    const w = rungWeight(rung, work, grid, floor, assisted, pick)
     const body = rung.wp === 0 && !rung.wb
-    if (!body && (!(w > 0) || w >= work)) continue
-    if (w <= last) continue
+    if (!assisted && ((!body && (!(w > 0) || w >= work)) || w <= last)) continue
     last = w
     const row = { w, r: rung.r, done: false, phase: 'warmup', warmup: true, ...(rung.wb ? { wb: true } : { wp: rung.wp }) }
+    if (explain) row.loadReason = warmupReason(row, work, w, pick, assisted)
     out.push(perSide ? makeSideSet({ ...row, r: rung.r * 2 }) : row)
   }
   return out
@@ -181,24 +183,55 @@ export function warmupBlock(S, cfg, rows, { grid, floor = 0, unit = 'kg' } = {})
   const source = warmupSource(S, cfg)
   if (source.kind !== 'auto' && source.kind !== 'own') return null
   const work = workLoadOf(rows)
-  if (!(work > 0)) return []
+  const assisted = isAssisted(cfg)
+  if (!(work > 0) && !(assisted && rows.find(r => !isWarmupRow(r))?.w === 0)) return []
   const perSide = isPerSide(cfg)
-  if (source.kind === 'own') return rungRows(source.rows, { work, grid, floor, perSide })
+  const explain = !!rows.find(r => !isWarmupRow(r))?.loadReason
+  if (source.kind === 'own') return rungRows(source.rows, { work, grid, floor, perSide, assisted, explain })
   const kg = unit === 'lb' ? work * LB_KG : work
   // A dip belt or a vest ("weighted" equipment) adds load to the body, so it warms up like a
   // loaded bodyweight lift: the body alone first.
   const bw = isBw(cfg) || exerciseOf(cfg?.id)?.eq === 'weighted'
   const rungs = autoRungs({ work, kg, bar: floor, compound: isCompoundEx(cfg), bw, assisted: isAssisted(cfg) })
-  return rungRows(rungs, { work, grid, floor, perSide })
+  return rungRows(rungs, { work, grid, floor, perSide, explain })
 }
 
-/**
- * `rows` with the warm-up block a generated or saved source asks for in front of the work rows,
- * replacing whatever warm-ups they had. Unchanged for every other source.
- */
+export const sameRung = (a, b) => a.wp === b.wp && a.wb === b.wb
+
+// A ramp can grow or shrink on blur. Work retains its ordinal, a warm-up its rung.
+export function rowAfterRamp(before, after, i) {
+  const row = before[i]
+  if (!row || !after) return -1
+  if (!isWarmupRow(row)) return i + after.length - before.length
+  const same = r => isWarmupRow(r) && sameRung(r, row)
+  return same(after[i]) ? i : after.findIndex(same)
+}
+
+/** Rebuild from the plan, retaining logged and edited Own rungs even if now omitted. */
 export function withWarmupBlock(S, cfg, rows, opts) {
   const block = warmupBlock(S, cfg, rows, opts)
   if (block == null) return rows
+  if (cfg?.warmup === 'own' && rows.some(isWarmupRow)) {
+    const rungs = ownRowsOf(cfg)
+    const position = row => rungs.findIndex(r => sameRung(r, row))
+    const work = workLoadOf(rows)
+    const retained = r => r.edited || hasCompletedWork(r) || r.rechecked || r.restSec != null || r.note || r.tag || r.media
+    for (const old of rows.filter(isWarmupRow)) {
+      let i = block.findIndex(r => sameRung(r, old))
+      if (i < 0 && !retained(old)) continue
+      // Keep edited rungs that still fit. A collapsed automatic rung keeps its notes and reps.
+      const fits = i >= 0 && old.w <= block[i].w && old.w > (block[i - 1]?.w ?? -1)
+      const fixed = hasCompletedWork(old) || old.weightOrigin === 'manual' || (old.edited && fits)
+      const pick = {}
+      const w = block[i]?.w ?? rungWeight(old, work, opts?.grid, opts?.floor, false, pick)
+      const row = fixed ? old : withRungWeight(old, w)
+      if (!fixed && (row.loadReason || block[i]?.loadReason)) row.loadReason = block[i]?.loadReason ?? warmupReason(old, work, w, pick, false)
+      if (i < 0 && !fixed) i = block.findIndex(r => r.w === w && !retained(r))
+      if (i >= 0) block[i] = row
+      else block.push(row)
+    }
+    block.sort((a, b) => position(a) - position(b))
+  }
   return [...block, ...rows.filter(r => !isWarmupRow(r))]
 }
 

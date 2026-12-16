@@ -167,13 +167,14 @@ function WebDavManage({ cfg, close }) {
 function RestoreList({ list, close }) {
   const [busy, setBusy] = useState(null)
   const pick = async b => {
+    const owner = useStore.getState().ownerSession()
     setBusy(b.name)
     try {
       const text = await fetchBackup(b.name)
       const { readBackupFile } = await import('../lib/backup-media.js')
       const read = await readBackupFile(new File([text], b.name, { type: 'application/json' }))
       close()
-      await confirmBackupImport(read)
+      await confirmBackupImport(read, { owner })
     } catch (e) {
       if (e instanceof DavError) toast(t(errorText(e)))
       else { const { backupImportError } = await import('../lib/backup-media.js'); toast(backupImportError(e)) }

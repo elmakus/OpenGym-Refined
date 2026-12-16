@@ -1,6 +1,13 @@
 import { create } from 'zustand'
+import { activeIssue, conflictMessage, planIssue } from '../lib/exercise-groups.ts'
 import { uid } from '../lib/format.ts'
 import { beep, chime, vibrate, alertBuzz } from '../lib/sound.js'
+import { recordCompletion } from '../lib/supersetFlow.js'
+import { setSpanAt } from '../lib/history/row-edit.ts'
+import { sameRung } from '../lib/warmup-ramp.js'
+import { ordinary } from '../lib/work-evidence.ts'
+import { hasCompletedWork } from '../lib/workout-model.ts'
+import { completion, keepHeld, toggleLogged } from '../lib/live-logging.ts'
 import { restSoundOf } from '../lib/rest-sounds.js'
 import { toneFor, REST_KINDS } from '../lib/user-sounds.js'
 import { api } from '../lib/api.js'
@@ -11,15 +18,37 @@ import { armRestAlert, bindNativeRest, disarmRestAlert, holdRestAlert, toneNativ
 import { useStore } from './useStore.js'
 import { REST_MAX } from '../lib/duration.js'
 import { accentValue } from '../lib/accent.js'
-import { COUNT_IN_SEC, chainCues, heldSec, phaseLeft, resumedEnd, shouldWait } from '../lib/auto-holds.js'
+import { COUNT_IN_SEC, autoHoldsFor, chainCues, heldSec, ownerSet, ownsTimer, phaseLeft, resumedEnd, shouldWait } from '../lib/auto-holds.js'
 import { cues, bindCueState } from '../lib/spoken-cues.js'
 import { restNextLine, restOverTitle } from '../lib/rest-next.js'
+
+// Only manual plan edits go through this guard. Validate the resulting draft
+// before stamps, persistence or a success message, including callbacks after sync.
+export function reportConflict(issue) {
+  useUI.getState().toast(conflictMessage(issue))
+  return false
+}
+
+export function validateSession(s) {
+  const issue = activeIssue(s, s.active.entries)
+  return !issue || reportConflict(issue)
+}
+
+export function editPlan(mut, owner) {
+  const st = useStore.getState()
+  if (owner !== undefined && (!owner || owner !== st.ownerSession())) return reportConflict({ kind: 'stale' })
+  return st.update(mut, true, (s, prev, result) => {
+    const issue = result === false ? { kind: 'stale' } : planIssue(s, prev)
+    return !issue || reportConflict(issue)
+  })
+}
 
 // Timed holds that run themselves (lib/auto-holds.js): the workout screen hands in what comes
 // next and how to start it (bindAuto, views/Workout.jsx), this store runs the clocks. Without the
 // workout screen nothing starts by itself: a rest ends the way it always did.
 //   peek()                   the next hold that starts by itself, { idx, i, id, plan, label }, or null
 //   focus(owner)             makes its exercise the current one, when the chain moves on to it
+//   editing()                a set editor lent focus to the read-only explanation
 //   startHold(owner, at)     starts that hold as if its play button was tapped at `at`
 //   forecast(owner)          the holds after it, for the alerts a locked phone rings
 //   stop()                   "Stop auto": off for the rest of this workout
@@ -30,7 +59,15 @@ export function bindAuto (h) {
   autoHooks = h
   return () => { if (autoHooks === h) autoHooks = null }
 }
-const autoPeek = () => { try { return autoHooks?.peek?.() || null } catch { return null } }
+const autoPeek = tm => {
+  if (!autoHooks || tm?.nextHold === null) return null
+  try {
+    const next = tm?.nextHold || autoHooks.peek?.()
+    if (!next) return null
+    const owner = ownHold(next)
+    return validHold(owner, 'preview') ? owner : null
+  } catch { return null }
+}
 // The switch pause between the two sides of one timed set is part of that set, which you already
 // started: when it ends and the chain has not counted a hold in, the other side starts (#1854).
 const otherSide = (tm, at) => { try { autoHooks?.otherSide?.(tm, Math.min(at, Date.now())) } catch { /* its play button still works */ } }
@@ -42,7 +79,7 @@ const autoWords = {
 // A hold never starts under a sheet, or while a field has the keyboard (lib/auto-holds.js shouldWait).
 const autoMustWait = () => {
   const a = typeof document !== 'undefined' ? document.activeElement : null
-  return shouldWait({ sheets: useUI.getState().sheets.length, activeTag: a?.tagName || '', editable: !!a?.isContentEditable })
+  return shouldWait({ sheets: useUI.getState().sheets.length, activeTag: a?.tagName || '', editable: !!a?.isContentEditable || !!autoHooks?.editing?.() })
 }
 
 // Fire-and-forget: lets the server push a "rest over" alert if this tab gets suspended
@@ -70,7 +107,7 @@ const bookRestEnd = (endsAt, totalSec, kind) => {
   const { S } = useStore.getState()
   // The rest before a hold that starts by itself: its end is the count-in, and the alerts after
   // it (go, hold done, the next ones) are booked with it, for a phone that stays locked.
-  const next = autoPeek()
+  const next = S.active?.massPrompt === 'pending' ? null : autoPeek(useUI.getState().timer)
   const chain = next ? chainCues({ start: 'rest', at: endsAt, name: next.label, plan: next.plan, forecast: autoForecast(next), words: autoWords }) : null
   armRestAlert(endsAt, { title: chain ? chain.title : switching ? t('Switch sides') : restOverTitle(line), countdownTitle: switching ? t('Switch sides') : t('Rest'), totalSec, ...alertPrefs(S, switching ? null : useUI.getState().timer?.rk), ...(chain ? { cues: chain.cues } : {}) })
     .then(ok => {
@@ -175,6 +212,7 @@ const runWork = (set, get) => {
   const tick = workTick = () => {
     const wk = get().work
     if (!wk || wk.paused) return
+    if (wk.owner && !ownerSet(useStore.getState(), wk.owner)) return get().stopWork()
     const left = Math.max(wk.overtime ? -MAX_WORK_OVERTIME_SEC : 0, Math.round((wk.endsAt - Date.now()) / 1000))
     // An end the clock reached well before this tick (a phone that was locked through a hold that
     // started by itself) is caught up quietly, like one that ended while the page was hidden.
@@ -184,17 +222,20 @@ const runWork = (set, get) => {
     const { S: st } = useStore.getState()
     const snd = st.sound, endSound = toneFor(st, 'hold')   // a timed hold's own slot (lib/user-sounds.js)
     if (left <= 0) {
-      if (seenLive && !wk.alerted) {
+      const chimed = seenLive && !wk.alerted
+      const overtime = wk.overtime && left > -MAX_WORK_OVERTIME_SEC
+      if (overtime) set({ work: { ...wk, left, alerted: true } })
+      else {
+        const done = workDone || ownerDone(wk)
+        get().stopWork()
+        // A focused load can still be refused when the screen commits it.
+        const endedAt = Math.min(Date.now(), wk.endsAt - Math.min(0, left) * 1000)
+        if (done?.(wk.total - left, { chimed, endedAt }) === false) return
+      }
+      if (chimed && (!overtime || !wk.owner || validHold(wk.owner))) {
         endTone(snd, endSound, wk.endsAt)
         alertBuzz([200, 100, 200]); get().flashTimer()
       }
-      if (wk.overtime && left > -MAX_WORK_OVERTIME_SEC) { set({ work: { ...wk, left, alerted: true } }); return }
-      const done = workDone || ownerDone(wk)
-      get().stopWork()
-      // `chimed` tells the set's own tick that this end has already sounded and buzzed — not
-      // so when overtime ran out, whose end chime played when the target was reached.
-      // `endedAt`: when it ran out by the clock, which a phone that was locked hears of late.
-      if (done) done(wk.total - left, { chimed: seenLive && !wk.alerted, endedAt: Math.min(Date.now(), wk.endsAt - Math.min(0, left) * 1000) })
       return
     }
     if (left <= 3) { beep(snd, 660, 0.1); if (seenLive) cues.count(left) }
@@ -217,28 +258,59 @@ const stopWorkTicking = () => {
   if (workInt) clearTimeout(workInt); workInt = null
   if (workTick) document.removeEventListener('visibilitychange', workTick); workTick = null
 }
-// The set a hold belongs to, while it still is that one: the same exercise at that place in the
-// running workout, not ticked off yet.
-const ownerSet = o => {
-  const e = useStore.getState().S?.active?.entries?.[o?.idx]
-  const st = e && e.id === o.id ? e.sets?.[o.i] : null
-  return st && !st.done ? st : null
+// A switch starts its partner even with automatic holds off (no nextHold).
+const partnerUndo = (sets, i) => {
+  const [start, span] = setSpanAt(sets, i)
+  if (span === 2) return sets[i === start ? i + 1 : i - 1].holdUndo
+}
+const timerOwner = (idx, i, kind) => {
+  const { S: { active }, ownerSession } = useStore.getState()
+  const e = active?.entries?.[idx]
+  const row = e?.sets?.[i]
+  const owner = { workout: active?.id, session: ownerSession(), id: e?.id, side: row?.side, holdUndo: row?.holdUndo }
+  if (kind === 'switch' && row) owner.partnerUndo = partnerUndo(e.sets, i)
+  if (!row || e.target?.warmup !== 'own') return owner
+  return ordinary(row)
+    ? { ...owner, workIndex: e.sets.filter(ordinary).indexOf(row) }
+    : { ...owner, wp: row.wp, wb: row.wb }
+}
+const restOwned = tm => {
+  const store = useStore.getState(), o = tm.owner
+  if (!o) return true
+  if (!ownsTimer(store, o)) return false
+  if (tm.forSet == null) return true
+  const e = store.S.active?.entries?.[tm.forIdx]
+  const row = e?.sets?.[tm.forSet]
+  if (!row || e.id !== o.id || row.side !== o.side) return false
+  return tm.kind !== 'switch' || (hasCompletedWork(row) && row.holdUndo === o.holdUndo &&
+    partnerUndo(e.sets, tm.forSet) === o.partnerUndo)
+}
+const ownHold = o => o.session ? o : { ...timerOwner(o.idx, o.i), ...o }
+const validHold = (o, mode = 'play') => {
+  const store = useStore.getState()
+  const row = ownerSet(store, o)
+  // A recheck can leave the original rest running through a second Undo.
+  if (!row || (mode !== 'play' && row.holdUndo !== o.holdUndo)) return false
+  const e = store.S.active.entries[o.idx]
+  return (mode === 'play' || autoHoldsFor(store.S, e.target)) && !completion(store.S, e, o.i, undefined, mode).error
 }
 // A restored hold that ends before the workout screen is back to bind its handler: the time still
 // goes to its set, and a hold that ran out (or got its Done) ticks the set off. No rest follows:
 // that is the workout screen's to start, and the hold mostly ended while the app was away.
-const ownerDone = wk => !wk?.owner ? null : (elapsed, { abandoned = false } = {}) => {
-  if (!ownerSet(wk.owner)) return
+const ownerDone = wk => !wk?.owner ? null : (elapsed, { abandoned = false, endedAt } = {}) => {
+  if (!ownerSet(useStore.getState(), wk.owner)) return false
   const { idx, i } = wk.owner
-  useStore.getState().update(s => {
-    const st = s.active.entries[idx].sets[i]
-    st.sec = elapsed
-    if (abandoned) { if (st.planSec == null) st.planSec = wk.total; return }
+  let logged = false
+  const accepted = useStore.getState().update(s => {
+    const entry = s.active.entries[idx]
+    const st = entry.sets[i]
+    keepHeld(st, elapsed, wk.total)
+    if (abandoned || !toggleLogged(s, entry, i)) return
     delete st.planSec
-    if (st.sides) return   // a per-side row is ticked side by side, on the workout screen
-    st.done = true
-    st.at = Date.now()
+    recordCompletion(s, idx, i, undefined, endedAt)
+    logged = true
   }, true)
+  return accepted && logged
 }
 const stopRestTicking = () => {
   if (timerInt) clearInterval(timerInt); timerInt = null
@@ -251,6 +323,7 @@ const runRest = (set, get) => {
   timerTick = () => {
     const tm = get().timer
     if (!tm || tm.ready || tm.paused) return
+    if (!restOwned(tm)) return get().stopRest()
     const left = Math.max(0, Math.round((tm.endsAt - Date.now()) / 1000))
     const seenLive = !document.hidden && pageHiddenAt === null && Date.now() - tm.endsAt < LATE_END_MS
     if (!document.hidden) pageHiddenAt = null
@@ -400,7 +473,8 @@ export const useUI = create((set, get) => ({
     // `autoNext`: the hold that counts in once this rest is over (lib/auto-holds.js), for the bar.
     const next = get().countIn ? null : autoPeek()
     get().stopCountIn()
-    set({ timer: { left: sec, total: sec, endsAt, forIdx, ...(forSet != null ? { forSet } : {}), ...(kind === 'switch' ? { kind } : {}), ...(kind !== 'switch' && REST_KINDS.includes(rest) ? { rk: rest } : {}), ...(next ? { autoNext: next.label } : {}) } })
+    const owner = timerOwner(forIdx, forSet, kind)
+    set({ timer: { owner, left: sec, total: sec, endsAt, forIdx, ...(forSet != null ? { forSet } : {}), ...(kind === 'switch' ? { kind } : {}), ...(kind !== 'switch' && REST_KINDS.includes(rest) ? { rk: rest } : {}), ...(next ? { autoNext: next.label, nextHold: next } : {}) } })
     bookRestEnd(endsAt, sec, kind)
     runRest(set, get)
     // Spoken cues: the next set, said as the rest begins (lib/spoken-cues.js).
@@ -425,6 +499,7 @@ export const useUI = create((set, get) => ({
   resumeRest() {
     const tm = get().timer
     if (!tm?.paused) return
+    if (!restOwned(tm)) return get().stopRest()
     const { paused, ...rest } = tm
     // As in startRest: the page may have been hidden and shown while paused, and that is no
     // catch-up of a countdown that was not running.
@@ -453,12 +528,15 @@ export const useUI = create((set, get) => ({
     set({ timer: { ...tm, left, total, endsAt } })
     bookRestEnd(endsAt, total, tm.kind)
   },
-  // The active list changed shape (an exercise removed or inserted at `at`): keep the rest
-  // pointing at the same exercise. Returns nothing; the caller decides whether to stop instead.
+  // An insertion shifts all clocks attached to later exercises, including the hold queued after a rest.
   shiftRestOwner(at, delta) {
-    const tm = get().timer
-    if (!tm || !(tm.forIdx >= at)) return
-    set({ timer: { ...tm, forIdx: tm.forIdx + delta } })
+    const { timer, countIn, work } = get()
+    const shift = o => o?.idx >= at ? { ...o, idx: o.idx + delta } : o
+    if (timer && (timer.forIdx >= at || timer.nextHold?.idx >= at)) {
+      set({ timer: { ...timer, forIdx: timer.forIdx >= at ? timer.forIdx + delta : timer.forIdx, nextHold: shift(timer.nextHold) } })
+    }
+    if (countIn?.owner.idx >= at) set({ countIn: { ...countIn, owner: shift(countIn.owner) } })
+    if (work?.owner?.idx >= at) set({ work: { ...work, owner: shift(work.owner) } })
   },
   // Android: the rest notification's own Pause, −15 s and +15 s (#296) change the countdown there
   // first, and this brings the bar in the app to the same place — a pause stops the ticking here
@@ -467,7 +545,7 @@ export const useUI = create((set, get) => ({
   followNativeRest({ endsAt, left, total, paused }) {
     const tm = get().timer
     const forIdx = tm?.forIdx
-    const kind = { ...(tm?.kind === 'switch' ? { kind: 'switch' } : {}), ...(tm?.forSet != null ? { forSet: tm.forSet } : {}), ...(tm?.autoNext ? { autoNext: tm.autoNext } : {}) }
+    const kind = { owner: tm?.owner, nextHold: tm?.nextHold, ...(tm?.kind === 'switch' ? { kind: 'switch' } : {}), ...(tm?.forSet != null ? { forSet: tm.forSet } : {}), ...(tm?.autoNext ? { autoNext: tm.autoNext } : {}) }
     if (paused) {
       stopRestTicking()
       set({ timer: { left, total, endsAt, forIdx, ...kind, paused: true } })
@@ -553,6 +631,10 @@ export const useUI = create((set, get) => ({
   // a phone that was locked hears of late; its first tick then catches up from there. `auto`: the
   // hold is one that runs itself, so its bar offers the chain's controls.
   startWork(sec, label, onDone, owner = null, { startedAt = null, auto = false } = {}) {
+    if (owner) {
+      owner = ownHold(owner)
+      if (!validHold(owner)) return false
+    }
     get().abandonWork()   // a hold this one replaces keeps what it held, same as a rest replacing one
     get().stopRest()
     get().stopCountIn()
@@ -573,11 +655,10 @@ export const useUI = create((set, get) => ({
     // Started late (the phone was locked through the count-in): caught up now, not in a second.
     if (from < Date.now() - 1000) workTick?.()
   },
-  // The workout screen, back on a hold restored after a reload: `make(work)` gives it the handler
-  // its own start would have. Nothing to do for a hold that has one, or whose set is gone.
+  // On Resume a running hold still has the *previous* screen's edit and completion handlers.
   bindWork(make) {
     const wk = get().work
-    if (!wk?.owner || workDone || !ownerSet(wk.owner)) return
+    if (!wk?.owner || !ownerSet(useStore.getState(), wk.owner)) return
     workDone = make(wk)
   },
   // Ended the hold early — log what was actually held.
@@ -585,12 +666,12 @@ export const useUI = create((set, get) => ({
   finishWorkEarly(at = Date.now()) {
     const wk = get().work
     if (!wk) return
+    if (wk.owner && !ownerSet(useStore.getState(), wk.owner)) return get().stopWork()
     // Paused time is not held time: the end moved out by it, and a paused hold holds its seconds.
     const elapsed = heldSec(wk, Math.min(at, Date.now()), { early: true, overtimeMax: wk.overtime ? MAX_WORK_OVERTIME_SEC : 0 })
     const done = workDone || ownerDone(wk)
-    vibrate(30)
     get().stopWork()
-    if (done) done(elapsed)
+    if (done?.(elapsed, { endedAt: Math.min(at, Date.now()) }) !== false) vibrate(30)
   },
   // A rest is starting while a hold runs that is not the one being ticked — a set finished on
   // another row, or on another exercise, which the List layout puts one tap away. The hold cannot
@@ -601,7 +682,8 @@ export const useUI = create((set, get) => ({
   abandonWork() {
     const wk = get().work
     if (!wk) { get().stopWork(); return }
-    const elapsed = wk.total - wk.left
+    if (wk.owner && !ownerSet(useStore.getState(), wk.owner)) return get().stopWork()
+    const elapsed = heldSec(wk, Date.now(), { overtimeMax: wk.overtime ? MAX_WORK_OVERTIME_SEC : 0 })
     const done = workDone || ownerDone(wk)
     get().stopWork()
     // Under two seconds there is nothing to keep: that is a play button tapped by accident, or
@@ -633,6 +715,7 @@ export const useUI = create((set, get) => ({
   resumeWork() {
     const wk = get().work
     if (!wk?.paused) return
+    if (wk.owner && !ownerSet(useStore.getState(), wk.owner)) return get().stopWork()
     const { paused, ...rest } = wk
     pageHiddenAt = document.hidden ? Date.now() : null
     const endsAt = resumedEnd(wk)
@@ -648,11 +731,13 @@ export const useUI = create((set, get) => ({
      so a phone that was locked through it starts the hold from when it ended. */
   startCountIn(owner, { from = Date.now() } = {}) {
     if (!owner) return
+    owner = ownHold(owner)
+    if (!validHold(owner, 'preview')) return
     stopCountInTicking()
     try { autoHooks?.focus?.(owner) } catch { /* the marker just stays */ }
     const endsAt = from + COUNT_IN_SEC * 1000
     // Typing in a sheet, or any sheet on top: held at 3 until it closes (autoResumeWhenFree).
-    if (autoMustWait() && endsAt > Date.now()) {
+    if (useStore.getState().S.active?.massPrompt === 'pending' || (autoMustWait() && endsAt > Date.now())) {
       set({ countIn: { owner, total: COUNT_IN_SEC, left: COUNT_IN_SEC, endsAt, paused: true, waiting: true }, autoSay: '' })
       if (MOBILE) disarmRestAlert()
       return
@@ -663,7 +748,10 @@ export const useUI = create((set, get) => ({
   },
   stopCountIn() {
     stopCountInTicking()
-    if (get().countIn) set({ countIn: null })
+    if (get().countIn) {
+      set({ countIn: null, autoSay: '' })
+      if (MOBILE) disarmRestAlert()
+    }
   },
   pauseCountIn() {
     const ci = get().countIn
@@ -675,6 +763,7 @@ export const useUI = create((set, get) => ({
   resumeCountIn() {
     const ci = get().countIn
     if (!ci?.paused) return
+    if (!validHold(ci.owner, 'auto')) return get().stopCountIn()
     const endsAt = resumedEnd(ci)
     set({ countIn: { owner: ci.owner, total: ci.total, left: null, endsAt } })
     bookAutoChain('countin', endsAt, ci.owner)
@@ -684,15 +773,14 @@ export const useUI = create((set, get) => ({
   goNow() {
     const ci = get().countIn
     if (!ci) return
-    stopCountInTicking()
-    set({ countIn: null, autoSay: t('Go!') })
-    try { autoHooks?.startHold?.(ci.owner, Date.now()) } catch { /* the play button still works */ }
+    if (!validHold(ci.owner, 'auto')) return get().stopCountIn()
+    if (startCountedHold(ci, Date.now())) set({ autoSay: t('Go!') })
   },
   // The rest is over (it ran out, or was skipped at `at`): the next hold counts in, when there is
   // one that starts by itself. True when it did, for the rest to end without its Ready.
-  autoAfterRest(at = Date.now()) {
-    if (get().work || get().countIn) return false
-    const owner = autoPeek()
+  autoAfterRest(at = Date.now(), tm = get().timer) {
+    if (get().work || get().countIn || (tm && !restOwned(tm))) return false
+    const owner = autoPeek(tm)
     if (!owner) return false
     stopRestTicking()
     if (get().timer) { cancelPushRestTimer(); set({ timer: null }) }
@@ -710,7 +798,7 @@ export const useUI = create((set, get) => ({
   skipRest(at = Date.now()) {
     const tm = get().timer
     get().stopRest()
-    if (tm && !tm.ready && !get().autoAfterRest(at) && tm.kind === 'switch') otherSide(tm, at)
+    if (tm && restOwned(tm) && !tm.ready && !get().autoAfterRest(at, tm) && tm.kind === 'switch') otherSide(tm, at)
   },
   // One button for whichever clock of the chain is running.
   pauseAuto() {
@@ -731,7 +819,7 @@ export const useUI = create((set, get) => ({
     if (s.countIn) { s.startCountIn(s.countIn.owner); return }
     const wk = s.work
     if (!wk?.owner) return
-    const owner = { idx: wk.owner.idx, i: wk.owner.i, id: wk.owner.id, plan: wk.total, label: wk.label }
+    const owner = { ...wk.owner, holdUndo: ownerSet(useStore.getState(), wk.owner)?.holdUndo, plan: wk.total, label: wk.label }
     s.stopWork()
     get().startCountIn(owner)
   },
@@ -740,13 +828,13 @@ export const useUI = create((set, get) => ({
   stopAuto() {
     try { autoHooks?.stop?.() } catch { /* the session flag is all it is */ }
     const s = get()
-    if (s.countIn) { stopCountInTicking(); set({ countIn: null }); if (MOBILE) disarmRestAlert() }
+    if (s.countIn) s.stopCountIn()
     if (s.work?.auto) {
       set({ work: { ...s.work, auto: false } })
       if (MOBILE) disarmRestAlert()
     }
     const tm = get().timer
-    if (tm?.autoNext) { const { autoNext, ...rest } = tm; set({ timer: rest }) }
+    if (tm?.autoNext) { const { autoNext, nextHold, ...rest } = tm; set({ timer: rest }) }
     if (tm && !tm.ready && !tm.paused) bookRestEnd(tm.endsAt, tm.total, tm.kind)
     set({ autoSay: '' })
     get().toast(t('Auto holds off for this workout'))
@@ -762,11 +850,19 @@ const stopCountInTicking = () => {
   if (ciInt) clearInterval(ciInt); ciInt = null
   if (ciTick && typeof document !== 'undefined') document.removeEventListener('visibilitychange', ciTick); ciTick = null
 }
+const startCountedHold = (ci, at) => {
+  try { autoHooks?.startHold?.(ci.owner, at) } catch { /* the play button still works */ }
+  // Play clears its count-in. A refused edit still needs to cancel the booked cues.
+  const ui = useUI.getState()
+  if (ui.countIn === ci) ui.stopCountIn()
+  return !!ui.work
+}
 const runCountIn = (set, get) => {
   stopCountInTicking()
   ciTick = () => {
     const ci = get().countIn
     if (!ci || ci.paused) return
+    if (!validHold(ci.owner, 'auto')) return get().stopCountIn()
     const now = Date.now()
     const left = phaseLeft(ci, now)
     if (left === ci.left) return
@@ -780,10 +876,10 @@ const runCountIn = (set, get) => {
       return
     }
     const live = visible && now - ci.endsAt < 1500
-    if (live) { beep(snd, 990, 0.3); vibrate(250); cues.go() }
-    stopCountInTicking()
-    set({ countIn: null, autoSay: live ? t('Go!') : '' })
-    try { autoHooks?.startHold?.(ci.owner, ci.endsAt) } catch { /* the play button still works */ }
+    if (startCountedHold(ci, ci.endsAt) && live) {
+      beep(snd, 990, 0.3); vibrate(250); cues.go()
+      set({ autoSay: t('Go!') })
+    }
   }
   ciInt = setInterval(() => ciTick?.(), 250)
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', ciTick)
@@ -800,11 +896,17 @@ useUI.subscribe((s, prev) => { if (s.sheets !== prev.sheets && s.countIn?.waitin
 try {
   useStore.subscribe?.((st, prev) => {
     const ui = useUI.getState()
-    if (!st?.S?.active && ui.countIn) ui.stopCountIn()
-    if (prev?.S?.active && !st?.S?.active) {
-      if (ui.timer) ui.stopRest()
-      if (ui.work) ui.stopWork()
-    }
+    // Insertion remaps indices just after the store commits. Check the workout here,
+    // and the row just before the timer acts.
+    const ended = prev?.S?.active && !st?.S?.active
+    if (ui.countIn && !ownsTimer(st, ui.countIn.owner)) ui.stopCountIn()
+    if (ui.timer && (ended || (ui.timer.owner && !ownsTimer(st, ui.timer.owner)))) ui.stopRest()
+    if (ui.work && (ended || (ui.work.owner && !ownsTimer(st, ui.work.owner)))) ui.stopWork()
+    // An answer before the rest ends lets Android book the following hold at the original time.
+    const tm = ui.timer
+    if (MOBILE && prev.S.active?.massPrompt === 'pending' && st.S.active?.massPrompt === 'answered' &&
+        tm?.nextHold && !tm.paused && !tm.ready && tm.endsAt > Date.now() && restOwned(tm)) bookRestEnd(tm.endsAt, tm.total, tm.kind)
+    if (st.ready && !prev.ready) { restoreRest(); restoreWork() }
   })
 } catch { /* a test's stand-in store */ }
 if (typeof document !== 'undefined') document.addEventListener('focusout', () => { if (useUI.getState().countIn?.waiting) setTimeout(autoResumeWhenFree, 0) })
@@ -825,12 +927,18 @@ const restStore = () => { try { return typeof localStorage === 'undefined' ? nul
 // its `endsAt`, and its `left` (kept in the copy for older builds) is read only while paused. The
 // bar's tick used to rewrite the key every second of every rest.
 let savedRestKey = null
+// Rebind a persisted owner to this boot's session only after both profile and server agree.
+function restoredOwner(o) {
+  const store = useStore.getState(), session = store.ownerSession()
+  if (session && o?.session && session.uid === o.session.uid && session.server === o.session.server) return { ...o, session }
+  return null
+}
 const saveRest = tm => {
   const ss = restStore()
   if (!ss) return
   try {
     if (!tm || tm.ready) { savedRestKey = null; ss.removeItem(REST_KEY); return }
-    const v = { endsAt: tm.endsAt, total: tm.total, forIdx: tm.forIdx ?? null, forSet: tm.forSet ?? null, kind: tm.kind || null, ...(tm.rk ? { rk: tm.rk } : {}), paused: !!tm.paused, left: tm.left }
+    const v = { owner: tm.owner, nextHold: tm.nextHold, endsAt: tm.endsAt, total: tm.total, forIdx: tm.forIdx ?? null, forSet: tm.forSet ?? null, kind: tm.kind || null, ...(tm.rk ? { rk: tm.rk } : {}), paused: !!tm.paused, left: tm.left }
     const key = JSON.stringify({ ...v, left: v.paused ? v.left : null })
     if (key === savedRestKey && ss.getItem(REST_KEY) !== null) return
     ss.setItem(REST_KEY, JSON.stringify(v))
@@ -841,11 +949,29 @@ export function restoreRest(now = Date.now()) {
   const ss = restStore()
   let saved = null
   try { saved = JSON.parse(ss?.getItem(REST_KEY) || 'null') } catch { saved = null }
-  if (!saved || useUI.getState().timer) return false
+  if (!saved || useUI.getState().timer || !useStore.getState().ready) return false
   const total = Math.round(Number(saved.total))
-  const ok = useStore.getState().S?.active && total > 0 && (saved.paused ? saved.left > 0 : saved.endsAt > now)
+  const owner = restoredOwner(saved.owner)
+  // The workout can contain a newer Own ramp than the separately saved clock.
+  const sets = useStore.getState().S.active?.entries?.[saved.forIdx]?.sets
+  if (Number.isInteger(owner?.workIndex)) {
+    const row = sets?.filter(ordinary)[owner.workIndex]
+    saved.forSet = row ? sets.indexOf(row) : -1
+  } else if (owner?.wp != null || owner?.wb) {
+    const row = sets?.[saved.forSet]
+    if (!row || !sameRung(row, owner)) saved.forSet = sets?.findIndex(r => sameRung(r, owner)) ?? -1
+  }
+  const ok = owner && useStore.getState().S?.active && restOwned({ ...saved, owner }) && total > 0 && (saved.paused ? saved.left > 0 : saved.endsAt > now)
   if (!ok) { try { ss.removeItem(REST_KEY) } catch { /* nothing to drop */ } return false }
-  const base = { total, forIdx: saved.forIdx ?? undefined, ...(saved.forSet != null ? { forSet: saved.forSet } : {}), ...(saved.kind === 'switch' ? { kind: 'switch' } : {}), ...(REST_KINDS.includes(saved.rk) ? { rk: saved.rk } : {}) }
+  const nextHold = restoredOwner(saved.nextHold)
+  const nextRow = ownerSet(useStore.getState(), nextHold)
+  const base = {
+    owner, total, forIdx: saved.forIdx ?? undefined,
+    ...(saved.forSet != null ? { forSet: saved.forSet } : {}),
+    ...(saved.kind === 'switch' ? { kind: 'switch' } : {}),
+    ...(REST_KINDS.includes(saved.rk) ? { rk: saved.rk } : {}),
+    ...(nextRow && nextRow.holdUndo === nextHold.holdUndo ? { nextHold, autoNext: nextHold.label } : { nextHold: null }),
+  }
   if (saved.paused) {
     useUI.setState({ timer: { ...base, left: Math.round(saved.left), endsAt: saved.endsAt, paused: true } })
     if (MOBILE) holdRestAlert(Math.round(saved.left), total)
@@ -873,18 +999,23 @@ const saveWork = wk => {
   if (!ls) return
   try {
     if (!wk?.owner) ls.removeItem(WORK_KEY)
-    else ls.setItem(WORK_KEY, JSON.stringify({ endsAt: wk.endsAt, total: wk.total, label: wk.label || '', overtime: !!wk.overtime, alerted: !!wk.alerted, owner: wk.owner, ...(wk.paused ? { paused: true, left: wk.left } : {}), ...(wk.auto ? { auto: true } : {}) }))
+    else {
+      const holdUndo = ownerSet(useStore.getState(), wk.owner)?.holdUndo
+      ls.setItem(WORK_KEY, JSON.stringify({ endsAt: wk.endsAt, total: wk.total, label: wk.label || '', overtime: !!wk.overtime, alerted: !!wk.alerted, owner: wk.owner, holdUndo, ...(wk.paused ? { paused: true, left: wk.left } : {}), ...(wk.auto ? { auto: true } : {}) }))
+    }
   } catch { /* the hold just does not outlive a reload */ }
 }
 export function restoreWork(now = Date.now()) {
   const ls = restStore()
   let saved = null
   try { saved = JSON.parse(ls?.getItem(WORK_KEY) || 'null') } catch { saved = null }
-  if (!saved || useUI.getState().work) return false
+  if (!saved || useUI.getState().work || !useStore.getState().ready) return false
   const total = Math.round(Number(saved.total))
   const drop = () => { try { ls.removeItem(WORK_KEY) } catch { /* nothing to drop */ } return false }
-  if (!(total > 0) || !(saved.endsAt > 0) || !ownerSet(saved.owner)) return drop()
-  const wk = { left: total, total, endsAt: saved.endsAt, label: saved.label || '', overtime: !!saved.overtime, ...(saved.alerted ? { alerted: true } : {}), ...(saved.auto ? { auto: true } : {}), owner: saved.owner }
+  const owner = restoredOwner(saved.owner)
+  const row = ownerSet(useStore.getState(), owner)
+  if (!(total > 0) || !(saved.endsAt > 0) || !row || row.holdUndo !== saved.holdUndo) return drop()
+  const wk = { left: total, total, endsAt: saved.endsAt, label: saved.label || '', overtime: !!saved.overtime, ...(saved.alerted ? { alerted: true } : {}), ...(saved.auto ? { auto: true } : MOBILE ? { booked: true } : {}), owner }
   // A hold paused before the reload stays paused at the seconds it held.
   if (saved.paused && saved.left > 0) {
     useUI.setState({ work: { ...wk, left: Math.round(saved.left), paused: true } })
@@ -895,7 +1026,7 @@ export function restoreWork(now = Date.now()) {
   // the target is what was planned), with no chime for an end nobody was there for.
   if (left <= 0 && !(wk.overtime && left > -MAX_WORK_OVERTIME_SEC)) {
     drop()
-    ownerDone(wk)(total)
+    ownerDone(wk)(total, { endedAt: Math.min(now, wk.endsAt) })
     return true
   }
   pageHiddenAt = typeof document !== 'undefined' && document.hidden ? now : null

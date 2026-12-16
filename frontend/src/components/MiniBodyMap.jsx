@@ -1,3 +1,5 @@
+import { useStore } from '../store/useStore.js'
+import { materialize } from '../lib/exercise-groups.ts'
 import { useMemo } from 'react'
 import BodyMap from './BodyMap.jsx'
 import { loadOfRoutine } from '../lib/muscles.ts'
@@ -6,7 +8,8 @@ import { loadOfRoutine } from '../lib/muscles.ts'
 // Decoration beside the name: the row itself is the button, so the map is hidden from screen
 // readers and takes no taps. Nothing at all for a routine that hits nothing yet.
 export default function MiniBodyMap({ routines, body, tour }) {
-  const load = useMemo(() => loadOfRoutine({ ex: routines.flatMap(r => r?.ex || []) }), [routines])
+  const S = useStore(s => s.S)
+  const load = useMemo(() => loadOfRoutine({ ex: routines.flatMap(r => materialize(S, r)?.ex || []) }), [routines, S])
   if (!Object.values(load).some(v => v > 0)) return null
   return <span className="bm-mini-wrap" aria-hidden="true" data-tour={tour}><BodyMap className="bm-mini" load={load} body={body} /></span>
 }

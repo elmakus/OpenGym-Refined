@@ -181,20 +181,14 @@ export function GlanceIsland ({ view, pill, live, now = Date.now(), stillSrc }) 
   </div>
 }
 
-/** Android's notification, as a Live Update: text, one clock, a bar, up to three actions. */
-export function GlanceNotification ({ view, live, now = Date.now(), stillSrc }) {
-  const st = live.state
+/** Android's notification, as a Live Update: text, one clock and a bar. */
+export function GlanceNotification ({ view, now = Date.now(), stillSrc }) {
   const timed = view.clock && view.clock.kind !== 'elapsed'
   const title = view.phase === 'rest' || view.phase === 'switch' ? view.heading : timed ? `${view.heading} · ${view.title}` : view.title
   const resting = view.phase === 'rest' || view.phase === 'switch'
-  // As WorkoutNotification: a rest is the rest service's card (what's next under the clock, its own
-  // Pause, + 15s and Skip); the set card joins the set's line, its big line and the details.
   const text = resting
     ? (view.next ? `${view.next}: ${view.title}${view.sub ? ', ' + view.sub : ''}${view.big ? ' · ' + view.big : ''}` : view.title)
     : [view.sub, view.big, ...view.chips.map(c => c.t)].filter(Boolean).join(' · ')
-  // Android's actions are words, every one of them (no icons in a notification's action row), so
-  // Log set keeps its words there; the effort action says where the set stands, as on the phone.
-  const acts = resting ? [t('Pause'), '+ 15s', t('Skip')] : view.buttons.map(k => (k === 'restAdd' ? '+15 s' : k === 'pause' && view.paused ? st.tl?.['a.resume'] : k === 'effort' && st.cur?.tv?.effort ? st.cur.tv.effort : btnLabel(k, st.tl, live.attributes.labels)))
   return <div className="gl-android" aria-hidden="true">
     <div className="gl-and-head">
       <Icon name="dumbbell" /><span>openGym</span>
@@ -208,14 +202,13 @@ export function GlanceNotification ({ view, live, now = Date.now(), stillSrc }) 
       <Still src={stillSrc} className="gl-and-img" />
     </div>
     {view.progress != null && <span className="gl-bar"><i style={{ width: Math.round(view.progress * 100) + '%' }} /></span>}
-    {acts.length > 0 && <div className="gl-and-acts">{acts.map(a => <span key={a}>{a}</span>)}</div>}
   </div>
 }
 
 /** The buttons of a surface as words, in the order it draws them (the preview's spoken label). */
 export function buttonWords (view, live, surface) {
   const st = live.state
-  if (surface === 'android' && (view.phase === 'rest' || view.phase === 'switch')) return [t('Pause'), '+ 15s', t('Skip')]
+  if (surface === 'android') return []
   const steps = (view.steps || []).flatMap(x => [st.tl?.['a.' + x.f + 'Down'], st.tl?.['a.' + x.f + 'Up']])
   const list = view.buttons.filter(k => k !== 'log' && k !== 'finish').concat(view.buttons.filter(k => k === 'log' || k === 'finish'))
   return [...steps, ...list.map(k => (k === 'restAdd' ? '+15 s' : k === 'pause' && view.paused ? st.tl?.['a.resume'] || t('Resume') : btnLabel(k, st.tl, live.attributes.labels)))].filter(Boolean)

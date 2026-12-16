@@ -41,6 +41,8 @@ describe('the line for a set', () => {
     expect(setCueText(S([pull]), pull, 0)).toBe('Set 1, 1 rep')
     const plank = entry('plank', [{ sec: 45, done: false }], { mode: 'time', sec: 45 })
     expect(setCueText(S([plank]), plank, 0)).toBe('Set 1, 45 seconds')
+    const hold = entry('0334', [{ sec: 45, w: 12.25 }], { mode: 'time' })
+    expect(setCueText(S([hold]), hold, 0)).toBe('Set 1, 12.25 kilos, 45 seconds')
     const lunge = entry('lunge', [{ w: 20, r: 16, done: false, sides: { L: { w: 20, r: 8 }, R: { w: 20, r: 8 } } }])
     expect(setCueText(S([lunge]), lunge, 0)).toBe('Set 1, 20 kilos, 8 reps per side')
     const run = entry('run', [{ min: 20, speed: 10, done: false }], { mode: 'cardio' })
@@ -193,4 +195,21 @@ describe('the first exercise and a circuit’s members (#1210)', () => {
     cues.movedOn(1)
     expect(speak.mock.calls.map(c => c[0])).toEqual([expect.stringMatching(/^.+\. Set 2, 80 kilos, 8 reps$/)])
   })
+})
+
+test('speaks weight but only visible reps for the next open side, including after rest', () => {
+  const pair = set(20, 28, false, { sides: { L: set(20, 15, true), R: set(20, 13) } })
+  const e = entry(BENCH, [set(10, 5, false, { warmup: true }), set(20, 12), pair])
+  const st = S([e], { hideSuggestedReps: true })
+  expect(setCueText(st, e, 0)).toBe('Warm-up, 10 kilos, 5 reps')
+  expect(setCueText(st, e, 1)).toBe('Set 1, 20 kilos')
+  e.sets[0].done = e.sets[1].done = true
+  expect(restStartText(st, 0)).toBe('Set 2, 20 kilos')
+  pair.sides.R.r = 8
+  pair.r = 23
+  expect(restStartText(st, 0)).toBe('Set 2, 20 kilos')
+  pair.sides.R.r = 13
+  pair.r = 28
+  pair.sides.R.repOrigin = 'manual'
+  expect(restStartText(st, 0)).toBe('Set 2, 20 kilos, 13 reps per side')
 })

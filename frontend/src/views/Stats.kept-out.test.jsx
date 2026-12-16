@@ -47,5 +47,6 @@ describe('a workout kept out of progression on Stats', () => {
   it('stays out of the heatmap by volume', () => {
     mount('vol')
     expect(mocks.heat.at(-1)).toEqual({ metric: 'vol', ids: ['counted'] })
+    expect(host.querySelector('[data-strength-trends]').textContent).toContain('1 of 2 workouts valid')
   })
 })

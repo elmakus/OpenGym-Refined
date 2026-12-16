@@ -16,6 +16,27 @@ const card = read('../../android/app/src/main/java/ch/duartesantos/opengym/Worko
 const glance = read('./live-glance.js')
 const between = (src, a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)))
 
+it('keeps every Android ongoing workout card informational, with tap-to-open, progress and the system countdown', () => {
+  const dir = '../../android/app/src/main/java/ch/duartesantos/opengym/'
+  const note = read(dir + 'WorkoutNotification.java')
+  const rest = read(dir + 'RestAlert.java')
+  const service = read(dir + 'RestTimerService.java')
+  const expanded = read('../../android/app/src/main/res/layout/rest_countdown_big.xml')
+  expect(note).not.toMatch(/addAction|Notification\.Action|layoutAction/)
+  expect(note).toContain('.setContentIntent(openWorkout(ctx))')
+  expect(note).toContain('android.requestPromotedOngoing')
+  expect(note).toContain('setShortCriticalText')
+  expect(note.match(/setChronometerCountDown\(true\)/g)).toHaveLength(4)
+  expect(note).toContain('Notification.ProgressStyle')
+  expect(service).toContain('WorkoutNotification.rest(')
+  expect(service).toContain('RestAlert.countdownNotification(')
+  expect(service).toContain('startForeground(RestAlert.COUNTDOWN_ID')
+  expect(rest).not.toMatch(/rest_(pause|minus|plus|skip)|setOnClickPendingIntent/)
+  expect(rest).toContain('.setContentIntent(openApp(ctx))')
+  expect(expanded).not.toMatch(/rest_(pause|minus|plus|skip)/)
+  for (const id of ['rest_next', 'rest_clock', 'rest_chrono', 'rest_bar']) expect(expanded).toContain(id)
+})
+
 describe('iOS glance (WidgetViews.swift)', () => {
   const model = between(views, 'struct GlanceModel', '/// The details in one line')
   it('works out steppers, Log set words and the time under a rest like glanceView', () => {

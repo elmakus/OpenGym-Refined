@@ -138,7 +138,7 @@ describe('buildSessionEntries', () => {
   it('stamps what the routine asked for on every entry, apart from the target it progressed', () => {
     const cfg = { id: '0025', sets: 2, reps: 10, weight: 40, prog: 'linear' }
     const [entry] = buildSessionEntries(history([15, 15]), { id: 'r', prog: 'linear', ex: [cfg] })
-    expect(entry.planned).toEqual({ sets: 2, reps: 10, weight: 40 })
+    expect(entry.planned).toEqual({ sets: 2, reps: 10, weight: 40, first: true, policy: 'linear', resistance: 'external' })
     expect(entry.target.weight).toBe(42.5)
   })
 

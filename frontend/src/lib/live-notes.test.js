@@ -72,10 +72,10 @@ describe('optionNotes', () => {
       // The same switches on an iPhone without an island: it shows, so nothing to say.
       expect(N.optionNotes(S(), g, plain).pause).toBeNull()
     })
-    it('Android: Less weight and More weight take both free places, and the others say so', () => {
+    it('Android has no notification controls to make room for', () => {
       const n = N.optionNotes(S(), glance(x => { x.buttons.adjust = true; x.buttons.pause = true }), android)
-      expect(n.nextEx).toBe('No room on the notification.')
-      expect(n.pause).toBe('No room on the notification.')
+      expect(n.nextEx).toBeNull()
+      expect(n.pause).toBeNull()
       expect(n.adjust).toBeNull()
     })
     it('a switch that is off has no note', () => {
@@ -83,7 +83,7 @@ describe('optionNotes', () => {
       expect(n.nextEx).toBeNull()
       expect(n.pause).toBeNull()
     })
-    it('+15 s is never noted on Android, where the rest card always has it', () => {
+    it('+15 s is never noted on the Android reminder', () => {
       expect(N.optionNotes(S(), glance(), android).addRest).toBeNull()
     })
   })
@@ -143,20 +143,20 @@ describe('Per exercise type: where a picked button fits', () => {
     // − and + sit beside the numbers on an iPhone and take no place in the row.
     expect([n.wDown, n.wUp, n.rDown, n.rUp, n.effort, n.next]).toEqual([null, null, null, null, null, null])
     expect(n.pause).toBe('Lock Screen only.')
-    expect(n.warm).toBe('No room on the Lock Screen.')
-    expect(n.addSet).toBe('No room on the Lock Screen.')
+    // Structural changes are unavailable regardless of room.
+    expect(n).not.toHaveProperty('warm')
+    expect(n).not.toHaveProperty('addSet')
     expect(N.kindButtonNotes(S(), full, 'lift', plain).pause).toBeNull()
   })
   it('a button the profile cannot draw (no effort scale) frees its place for the next one', () => {
     const n = N.kindButtonNotes(S({ effort: 'none' }), full, 'lift', plain)
     expect(n.effort).toBeNull()
-    // Warm-up is drawn now: it must not claim "No room" under a preview that shows it.
-    expect(n.warm).toBeNull()
+    expect(n.pause).toBeNull()
   })
-  it('Android has three places, Log set included', () => {
+  it('Android shows no per-kind notification button hints', () => {
     const n = N.kindButtonNotes(S(), full, 'lift', android)
     expect([n.wDown, n.wUp]).toEqual([null, null])
-    for (const k of ['rDown', 'rUp', 'effort', 'next', 'pause', 'warm', 'addSet']) expect(n[k], k).toBe('No room on the notification.')
+    for (const k of ['rDown', 'rUp', 'effort', 'next', 'pause']) expect(n[k], k).toBeNull()
   })
   it('never lists Log set, which is always there', () => {
     expect('log' in N.kindButtonNotes(S(), full, 'lift', iphone)).toBe(false)

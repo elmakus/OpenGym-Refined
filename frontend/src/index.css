@@ -2097,6 +2097,11 @@ button.whdr-gym{color:var(--acc-ink);cursor:pointer}
 /* a side row is a .setrow, so its children already fade; fading the row too stacked to .36 */
 .setrow.side.done .sidetag{background:var(--acc);color:var(--on-acc)}
 
+.load-backdrop{position:fixed;inset:0;z-index:90}
+.load-popup{overflow-wrap:anywhere;overscroll-behavior:contain}
+.load-popup h3{padding-inline-end:36px;font-size:var(--fs-title3);line-height:1.25}
+.load-popup p{font-size:var(--fs-callout);line-height:1.4;margin-top:10px}
+
 /* drop-set drops / rest-pause bursts riding on a work row, editable like the row itself
    (issue: drop-sets & rest-pause) */
 /* Cardio's effort chip (Q5): a quiet pill under the row until rated, then the value in its effort
@@ -4779,10 +4784,10 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
    chip, a button, the record line) fades and grows a touch; a part that leaves just goes. */
 .gl-fit{animation:gl-in 160ms var(--ease,ease-out)}
 @keyframes gl-in{from{opacity:0}}
-.gl-settled :is(.gl-chip,.gl-btn,.gl-note,.gl-still,.gl-and-img,.gl-elapsed,.gl-since,.gl-bar,.gl-step,.gl-and-acts>span){transition:opacity 180ms cubic-bezier(.23,1,.32,1),transform 180ms cubic-bezier(.23,1,.32,1)}
-@starting-style{.gl-settled :is(.gl-chip,.gl-btn,.gl-note,.gl-still,.gl-and-img,.gl-elapsed,.gl-since,.gl-bar,.gl-step,.gl-and-acts>span){opacity:0;transform:scale(.96)}}
+.gl-settled :is(.gl-chip,.gl-btn,.gl-note,.gl-still,.gl-and-img,.gl-elapsed,.gl-since,.gl-bar,.gl-step){transition:opacity 180ms cubic-bezier(.23,1,.32,1),transform 180ms cubic-bezier(.23,1,.32,1)}
+@starting-style{.gl-settled :is(.gl-chip,.gl-btn,.gl-note,.gl-still,.gl-and-img,.gl-elapsed,.gl-since,.gl-bar,.gl-step){opacity:0;transform:scale(.96)}}
 @media (prefers-reduced-motion:reduce){
-  @starting-style{.gl-settled :is(.gl-chip,.gl-btn,.gl-note,.gl-still,.gl-and-img,.gl-elapsed,.gl-since,.gl-bar,.gl-step,.gl-and-acts>span){transform:none}}
+  @starting-style{.gl-settled :is(.gl-chip,.gl-btn,.gl-note,.gl-still,.gl-and-img,.gl-elapsed,.gl-since,.gl-bar,.gl-step){transform:none}}
 }
 /* Switched off on this phone: the drawing steps back and says so. */
 .gl-stage>:not(.gl-off){transition:opacity 200ms ease}
@@ -4886,7 +4891,7 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 .gl-and-title{font-size:.9375rem;font-weight:600;line-height:1.3}
 .gl-and-text{font-size:.875rem;color:var(--label-2);line-height:1.35;overflow-wrap:anywhere}
 .gl-and-img{width:44px;height:44px;border-radius:50%;background:#fff;flex:none;display:block;overflow:hidden}
-.gl-and-acts{display:flex;flex-wrap:wrap;gap:4px 20px;padding-top:2px;font-size:.875rem;font-weight:600;color:var(--acc-ink)}
+
 
 /* The strip on the workout screen (components/LiveCard.jsx). */
 .gl-card{padding:12px 14px;--gl-ink:var(--label);--gl-ink-2:var(--label-2)}

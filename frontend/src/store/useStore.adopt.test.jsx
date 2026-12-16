@@ -296,6 +296,30 @@ describe('the sign-in hold: never stuck, and only about what the device had', ()
     api.mockReset()
   })
 
+  it.each([false, true])('keeps only achievements earned after sign-in when guest extras are declined, source removed %s', async removed => {
+    const old = { earned: true, _ts: 3 }
+    signedIn({ ...clone(DEF), groupStages: { guest: old, again: { _ts: 2 } } }, { user: null })
+    useStore.getState().setUser({ id: 'user-1' }, { adopt: true })
+    api.mockRejectedValueOnce(netErr())
+    await expect(useStore.getState().adoptProfile(vi.fn())).rejects.toThrow()
+    useStore.getState().update(s => {
+      if (!removed) s.workouts.push(workout('new'))
+      for (const key of ['later', 'again', 'cleared']) s.groupStages[key] = { earned: true, _ts: 50 }
+    })
+    const remote = { state: { ...clone(server), groupStages: { cleared: { _ts: 20 } } }, rev: 4 }
+    api.mockResolvedValueOnce(remote).mockResolvedValueOnce(remote).mockResolvedValueOnce({ ok: true, rev: 5 })
+    const ask = vi.fn(async () => false)
+    await useStore.getState().adoptProfile(ask)
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ setup: 1, workouts: 0 }))
+    const copy = useStore.getState().S
+    expect(copy.workouts.map(w => w.id)).toEqual(removed ? ['w1'] : ['w1', 'new'])
+    expect(copy.groupStages).toEqual({ later: expect.objectContaining({ earned: true }), again: expect.objectContaining({ earned: true }), cleared: { _ts: 20 } })
+    expect(puts()[0].state.groupStages).toEqual(copy.groupStages)
+    expect(Object.values(JSON.parse(localStorage.getItem('gym_stash')))[0].state.groupStages.guest).toEqual(old)
+    useStore.getState().setUser({ id: 'user-2' })
+    expect(useStore.getState().S.groupStages).toEqual({})
+  })
+
   it('what was logged while held is not asked about, and "Keep profile as is" keeps it; Sync now asks the question', async () => {
     signedIn(clone(guest), { user: null })
     useStore.getState().setUser({ id: 'user-1' }, { adopt: true })

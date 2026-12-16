@@ -1,4 +1,5 @@
 import { showsDashboard } from '../lib/trainer-api.js'
+import { outboundState } from '../lib/state-json.js'
 import { recordHintsOn } from '../lib/set-records.js'
 import { setRecoveryHint } from '../lib/recovery-hint.js'
 import { useEffect, useRef, useState, forwardRef, useSyncExternalStore } from 'react'
@@ -12,7 +13,7 @@ import { workoutControls } from '../lib/workout-controls.js'
 import { speedUnitOf } from '../lib/speed.js'
 import { formulaOf, FORMULA_NAMES } from '../lib/onerm.ts'
 import { copyText } from '../lib/clipboard.js'
-import { useUI } from '../store/useUI.js'
+import { useUI, editPlan } from '../store/useUI.js'
 import { activeGym, gymLabel, switchGym } from '../lib/gym-inventory.ts'
 import { startTour, TUTORIALS, TUTORIAL_COPY, tutorialDone } from '../lib/tour.js'
 import { ACCENTS, ACCENT_NAMES, todayISO, localTZ, weekStartOf, MONDAY, SUNDAY, SATURDAY, fmtPlate } from '../lib/format.ts'
@@ -378,7 +379,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   // Reads the store at the moment of the tap: the sheet that asks before a sign-out offers it too,
   // and the copy it exports is the one that has not reached the server.
   const doExport = async () => {
-    const json = JSON.stringify(useStore.getState().S, null, 2)
+    const json = JSON.stringify(outboundState(useStore.getState().S), null, 2)
     const name = 'opengym-backup-' + todayISO() + '.json'
     // WKWebView can't download blob URLs — the native build hands the file to the share sheet.
     if (MOBILE) {
@@ -415,6 +416,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   const doImport = async ev => {
     const f = ev.target.files[0]; if (!f) return
     ev.target.value = ''
+    const owner = useStore.getState().ownerSession()
     let read
     try {
       const { readBackupFile } = await import('../lib/backup-media.js')
@@ -423,7 +425,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
       const { backupImportError } = await import('../lib/backup-media.js')
       toast(backupImportError(e)); return
     }
-    await confirmBackupImport(read)
+    await confirmBackupImport(read, { owner })
   }
   // Whether any custom exercise has a photo or video: the rows about them only show then.
   const hasMedia = referencedFiles(S).length > 0
@@ -786,6 +788,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     </>,
 
     advanced: () => {
+      const owner = useStore.getState().ownerSession()
       // S.wc overlays DEF.wc, so a profile from before these switches existed reads as the lean default.
       const wc = workoutControls(S)
       const setWc = (k, v) => update(s => { s.wc = { ...workoutControls(s), [k]: v } })
@@ -795,7 +798,10 @@ export default function Settings({ page = null, find = null, via = null, entryKe
               profileRule). Absent reads as linear, the way the app always behaved. A routine's or
               an exercise's own rule still wins. */}
           <SelectRow icon="chartLine" iconTint="var(--blue)" title={t('Default progression')}
-            value={profileRule(S)} onChange={v => update(s => { s.progDefault = v })}
+            value={profileRule(S)} onChange={v => editPlan(s => {
+              if (s.progDefault !== S.progDefault) return false
+              s.progDefault = v
+            }, owner)}
             options={ROUTINE_POLICIES.map(p => ({ value: p, label: t(POLICY_NAME[p]), subtitle: t(POLICY_DESC[p]) }))} />
           {/* A deload week every N weeks without a programme, and the suggestion (lib/deload-cycle.js). */}
           <DeloadRows />
@@ -835,6 +841,9 @@ export default function Settings({ page = null, find = null, via = null, entryKe
         {/* The lean workout screen keeps the sets and one "more" button per exercise; each switch
             brings one of the old always-visible button groups back for people who liked them. */}
         <Section title={t('Buttons on the workout screen')} footer={t('Everything hidden here stays one tap away: the ⋯ button of an exercise and the number of a set.')}>
+          <Row icon="slider" title={t('Hide suggested reps')}>
+            <Switch aria-label={t('Hide suggested reps')} checked={!!S.hideSuggestedReps} onChange={v => update(s => { s.hideSuggestedReps = v })} />
+          </Row>
           <Row icon="plusCircle" iconTint="var(--green)" title={t('Weight and reps buttons')} subtitle={t('Off: tap the number and type it')}>
             <Switch checked={wc.steppers} onChange={v => setWc('steppers', v)} />
           </Row>
@@ -1029,6 +1038,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           const step = profileStep(S)
           const n = step ? stepOverrides(S, step) : 0
           if (!n) return null
+          const owner = useStore.getState().ownerSession()
           return <Row icon="repeat" iconTint="var(--teal)" title={t('Apply to all exercises')}
             subtitle={tn('{0} exercise has a step of its own.', '{0} exercises have a step of their own.', n)} accessory="chevron"
             onClick={() => confirmSheet({
@@ -1037,7 +1047,10 @@ export default function Settings({ page = null, find = null, via = null, entryKe
                 '{0} exercises in your routines change to it. You can still give any of them its own step later.', n),
               confirmText: t('Apply to all'),
               onConfirm: () => {
-                update(s => { Object.assign(s, applyStepToAll(s)) })
+                if (!editPlan(s => {
+                  if (profileStep(s) !== step || stepOverrides(s, step) !== n) return false
+                  Object.assign(s, applyStepToAll(s))
+                }, owner)) return
                 toast(tn('{0} exercise now steps by {1}.', '{0} exercises now step by {1}.', n, fmtStepLabel(step, S.unit)))
               },
             })} />

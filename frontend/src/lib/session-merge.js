@@ -8,6 +8,7 @@
 //
 // Imported only by sheets.jsx and views/Workout.jsx; imports session-start.js (which pulls in
 // history.js + progression.js). Nothing in that chain imports this file, so there is no cycle.
+import { materialize } from './exercise-groups.ts'
 import { buildSessionEntries } from './session-start.js'
 
 /**
@@ -25,6 +26,7 @@ export function buildCombinedEntries(st, routineIds) {
     .filter(id => id && !seen.has(id) && seen.add(id))
     .map(id => (st.routines || []).find(r => r.id === id))
     .filter(Boolean)
+    .map(r => materialize(st, r))
   const entries = routines.flatMap(r =>
     buildSessionEntries(st, r).map(e => ({ ...e, rid: r.id }))
   )

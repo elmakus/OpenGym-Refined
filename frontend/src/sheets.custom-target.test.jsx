@@ -8,6 +8,11 @@ import React, { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { EXIDX, registerCustom } from './lib/exercises.ts'
+import { resistanceOf } from './lib/work-evidence.ts'
+import { bellsIn, withStack } from './lib/dumbbells.ts'
+import { effectiveLoad, forecast } from './lib/nuzzo.ts'
+import { buildSessionEntries } from './lib/session-start.js'
+import { buildCompletedWorkout } from './lib/finish-workout.ts'
 import { DEF, useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 import { _setLangState } from './lib/i18n-core.ts'
@@ -73,6 +78,50 @@ afterEach(() => {
 })
 
 describe('custom exercise target (QA C10)', () => {
+  it.each([
+    ['leverage machine', 'QA assisted pull-up', 'QA machine A', 'assisted'],
+    ['leverage machine', 'QA machine B', 'QA assisted dip', 'external'],
+    ['dumbbell', 'QA one-arm row', 'QA row', 'external'],
+  ])('keeps the technical meaning of %s %s after a descriptive rename', (eq, n, name, kind) => {
+    const ex = custom({ eq, n, bp: 'back' })
+    seed(ex)
+    expect(resistanceOf(ex)).toBe(kind)
+    customExSheet(EXIDX[ex.id])
+    const form = renderTop()
+    act(() => type(form.querySelector('input.input'), name))
+    click(form, 'button', 'Save')
+    expect(S().customEx[0]).toMatchObject({ id: ex.id, n: name })
+    expect(resistanceOf({ id: ex.id })).toBe(kind)
+    if (eq === 'dumbbell') expect(bellsIn({ id: ex.id })).toBe(1)
+  })
+
+  it('reopens a renamed assisted group member with the same history, Forecast and earned load', () => {
+    const ex = custom({ eq: 'leverage machine', n: 'QA assisted pull-up', bp: 'back' })
+    seed(ex)
+    const slot = { id: ex.id, sets: 1, repsMin: 8, reps: 12, prog: 'adp', members: [{ id: '0652' }, { id: '2330' }] }
+    const routine = { id: 'r', name: 'Test', ex: [slot] }
+    const start = Date.now() - 86400000
+    const active = { id: 'first', start, exposureStart: start, mass: 80, routineIds: ['r'] }
+    const state = { ...S(), routines: [routine], active, stackWeights: withStack({}, ex.id, [5, 25, 27.5, 30, 35]) }
+    const [before] = buildSessionEntries(state, routine)
+    before.sets = [{ w: 30, r: 14, done: true }]
+    const saved = buildCompletedWorkout({ ...active, entries: [before] }, { end: start + 60000 })
+    useStore.setState({ S: { ...state, active: null, workouts: [saved] } })
+    customExSheet(EXIDX[ex.id])
+    const form = renderTop()
+    act(() => type(form.querySelector('input.input'), 'QA machine A'))
+    click(form, 'button', 'Save')
+    const next = JSON.parse(JSON.stringify(S()))
+    expect(next.customEx[0]).toMatchObject({ id: ex.id, n: 'QA machine A', assisted: true, fullBody: true })
+    registerCustom(next.customEx)
+    next.active = { id: 'second', start: Date.now(), mass: 80 }
+    const [entry] = buildSessionEntries(next, next.routines[0])
+    expect(entry.group).toEqual(before.group)
+    expect(effectiveLoad(entry.planned.resistance, 30, 80)).toBe(50)
+    expect(forecast(next, entry, 0, 30)).toBe(14)
+    expect(entry.sets[0].w).toBe(25)
+  })
+
   it('is the primary tapped first, while the stored list keeps the map order', () => {
     customExSheet(null)
     const form = renderTop()

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useUI } from '../store/useUI.js'
+import { useUI, validateSession } from '../store/useUI.js'
 import { useStore } from '../store/useStore.js'
 import { t, tn, dateLocale } from '../lib/i18n.js'
 import { vibrate } from '../lib/sound.js'
@@ -925,18 +925,22 @@ const exName = id => (EXIDX[id] ? exerciseNameText(EXIDX[id]) : id)
 function startOrAdd(update, name, cfgs, close) {
   const sg = cfgs.length > 1 ? 'xm' + uid() : null
   let added = false
-  update(s => {
+  const accepted = update(s => {
     const entries = cfgs.map(cfg => ({ id: cfg.id, ...buildSessionEntry(s, cfg.id, cfg, null, null), ...(sg ? { sg } : {}) }))
     if (s.active) {
       added = true
-      s.active.entries.push(...entries.map(e => joinSessionNoProg(s.active, e)))
+      s.active.entries.push(...entries.map(e => joinSessionNoProg(s.active, { ...e, sessionOnly: true, addedInSession: true })))
     } else {
       s.active = { id: uid(), d: todayISO(), start: Date.now(), tz: deviceZone(), routineIds: [], name, bw: null, cur: 0, entries, workoutView: s.workoutView || 'cards' }
     }
-  })
-  if (added) { useUI.getState().toast(t('Added to this workout. Finish strong!')); return }
-  useUI.getState().stopRest?.()
-  closeThenNav(close, '/workout')
+  }, true, s => !added || validateSession(s))
+  if (!accepted) return false
+  if (added) useUI.getState().toast(t('Added to this workout. Finish strong!'))
+  else {
+    useUI.getState().stopRest?.()
+    closeThenNav(close, '/workout')
+  }
+  return true
 }
 
 function FinisherDoor({ door, close, did }) {
@@ -944,8 +948,8 @@ function FinisherDoor({ door, close, did }) {
   const update = useStore(s => s.update)
   const moves = door.moves.filter(([id]) => EXIDX[id])
   const go = e => {
-    did(e.currentTarget)
-    startOrAdd(update, t(door.name), moves.map(([id, sets, sec]) => ({ ...defaultConfig(id, 'time'), id, sets, sec, restSec: door.rest })), close)
+    const cfgs = moves.map(([id, sets, sec]) => ({ ...defaultConfig(id, 'time'), id, sets, sec, restSec: door.rest }))
+    if (startOrAdd(update, t(door.name), cfgs, close)) did(e.currentTarget)
   }
   return <>
     <div className="xm-big-name">{t(door.name)}</div>
@@ -961,7 +965,7 @@ function ExerciseDoor({ door, close, did }) {
   if (!EXIDX[door.id]) return null
   const timed = door.sec > 0
   const cfg = timed ? { ...defaultConfig(door.id, 'time'), id: door.id, sets: door.sets, sec: door.sec } : { ...defaultConfig(door.id, 'reps'), id: door.id, sets: door.sets, reps: door.reps }
-  const go = e => { did(e.currentTarget); startOrAdd(update, exName(door.id), [cfg], close) }
+  const go = e => { if (startOrAdd(update, exName(door.id), [cfg], close)) did(e.currentTarget) }
   return <>
     <div className="xm-big-name">{exName(door.id)}</div>
     <div className="xm-dose-big">{door.sets} × {timed ? clock(door.sec) : door.reps}</div>

@@ -164,6 +164,8 @@ test('projections show only the shared categories, without media or notes', () =
     routines: [{ id: 'r1', name: 'Push', ex: [{ id: 'bench', video: 'v' }] }], week: { 1: 'r1' },
     dayNotes: { '2026-11-02': { text: 'sick' } }, dayPhotos: { 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa': { d: '2026-11-01', m: { kind: 'image', hash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', mime: 'image/jpeg' }, _ts: 1 }, ['b'.repeat(64)]: { _ts: 2 } }, measurements: [{ d: '2026-11-01', waist: 80, t: 1 }],
   };
+  S.workouts[0].mass = 81.5;
+  S.workouts[0].entries[0].group = { stage: 1, context: [[['bench', 'inactive', 'other'], 8, 12], true, []] };
   const lv = { metrics: 'view', workouts: 'view', plans: 'off', bodyweight: 'off', measurements: 'off', photos: 'off', notes: 'off', nutrition: 'off' };
   const p = project(S, lv, { today: '2026-11-05' });
   assert.deepEqual(p.shared, ['metrics', 'workouts']);
@@ -177,6 +179,12 @@ test('projections show only the shared categories, without media or notes', () =
   // With notes and photos shared, the notes come along and photos as a count.
   const p2 = project(S, { ...lv, notes: 'view', photos: 'view', plans: 'view' }, { today: '2026-11-05' });
   assert.equal(p2.workouts.list[0].note, 'private');
+  for (const view of [p, p2]) {
+    const shown = view.workouts.list[0];
+    assert.equal(shown.mass, undefined);
+    assert.equal(shown.entries[0].group, undefined);
+    assert.deepEqual(shown.entries[0].sets, S.workouts[0].entries[0].sets);
+  }
   assert.equal(p2.notes.days['2026-11-02'].text, 'sick');
   assert.equal(p2.photos.count, 1);
   assert.equal(p2.plans.routines[0].ex[0].video, undefined);

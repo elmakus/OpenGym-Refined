@@ -18,6 +18,7 @@
  * and links go through the same gates as everywhere else (sanitizeCustomMedia).
  */
 import { dropBrokenRows } from './backup-sane.js'
+import { outboundState } from './state-json.js'
 import { zipStore, readZip, looksLikeZip } from './zip.js'
 import { referencedFiles, normalizeMediaRef, workoutMediaOf, cleanUrl, MEDIA_MIMES } from './media-refs.js'
 import { sniffKind } from './media-sniff.js'
@@ -84,7 +85,7 @@ export function sanitizeCustomMedia(state) {
  * fetchToStore). `missing` counts those that could not be had; the export goes ahead without them.
  */
 export async function exportBackupZip(S, { media = mediaStore, fetchOne = null, now } = {}) {
-  const entries = [{ name: BACKUP_JSON, blob: new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }) }]
+  const entries = [{ name: BACKUP_JSON, blob: new Blob([JSON.stringify(outboundState(S), null, 2)], { type: 'application/json' }) }]
   let missing = 0
   for (const f of referencedFiles(S)) {
     let rec = await media.get(f.hash)
@@ -149,7 +150,7 @@ export async function readBackupFile(file) {
  * kind's cap, and hash to its name. Kept as pending — the server has not seen them from this
  * device. Resolves { stored, skipped }.
  */
-export async function storeBackupMedia(files, { media = mediaStore, limits = DEFAULT_LIMITS } = {}) {
+export async function storeBackupMedia(files, { media = mediaStore, limits = DEFAULT_LIMITS, current } = {}) {
   let stored = 0, skipped = 0
   const cap = { image: limits.imageMB, gif: limits.gifMB, video: limits.videoMB, audio: limits.audioMB || AUDIO_MB }
   for (const { hash, entry } of files) {
@@ -159,6 +160,7 @@ export async function storeBackupMedia(files, { media = mediaStore, limits = DEF
       if (!s || !MEDIA_MIMES[s.mime] || entry.size > (cap[s.kind] || 0) * MB) throw new Error('refused')
       const bytes = new Uint8Array(await entry.blob.arrayBuffer())
       if ((await sha256Hex(bytes)) !== hash) throw new Error('tampered')
+      if (current && !current()) break
       await media.put(hash, new Blob([bytes], { type: s.mime }), { mime: s.mime, pending: true })
       stored++
     } catch { skipped++ }

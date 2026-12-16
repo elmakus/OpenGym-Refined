@@ -18,6 +18,7 @@
 // deadline: whatever is not decoded by then is left out and that exercise prints as text.
 import { EXIDX, imgSrc, figureOf, isCustomEx } from './exercises.ts'
 import { mediaOf } from './media-refs.js'
+import { materialize } from './exercise-groups.ts'
 
 /** The largest catalogue picture a printout may carry, in px on either side. */
 export const PRINT_PICTURE_MAX_PX = 180
@@ -47,7 +48,7 @@ export function printedExerciseIds(S, routineId) {
     ? (S?.routines || []).filter(r => r.id === routineId)
     : (S?.routines || [])
   const ids = new Set()
-  for (const r of routines) for (const e of r?.ex || []) if (e?.id) ids.add(e.id)
+  for (const r of routines) for (const e of materialize(S, r)?.ex || []) if (e?.id) ids.add(e.id)
   return [...ids]
 }
 

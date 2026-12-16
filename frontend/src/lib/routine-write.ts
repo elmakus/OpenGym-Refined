@@ -17,7 +17,7 @@ import { exerciseOf, isCardio, isBodyweightEq } from './exercises.ts'
 import { fromSpeed, speedUnitOf } from './speed.js'
 import { clampIncline, inclineFits } from './incline.js'
 import { POLICIES_FOR, ROUTINE_POLICIES, policyFor, profileRule } from './progression.ts'
-import { normalizeRepRange } from './rep-range.js'
+import { normalizeRepRange, RANGE_POLICIES } from './rep-range.js'
 import { tidyFolder, cleanFolder, foldersOf, FOLDER_MAX } from './routine-folders.js'
 import { cleanOwnRow, MAX_OWN_WARMUPS, OWN_PCT_MIN, OWN_PCT_MAX, OWN_REPS_MAX } from './warmup-ramp.js'
 import { bandsOf, usesBands, MAX_SET_BANDS } from './bands.js'
@@ -150,10 +150,7 @@ export const ROUTINE_LIMITS = { maxExercises: 40, maxSets: 20, maxReps: 100, max
 // JS getDay() order, the state's own (S.week is keyed 0 Sunday … 6 Saturday).
 export const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 
-// The rules whose reps climb a range (`repsMin` .. `reps`), the ones the editor shows "Reps from"
-// and "Reps up to" for (sheets.jsx climbsRange).
-// Accumulation climbs one too, from the bottom of the range to its top (lib/training-max.ts).
-export const RANGE_POLICIES = ['double', 'steady', 'triple', 'accumulation']
+export { RANGE_POLICIES }
 // A rule given as `policy`: one of the app's, or 'default' to take the override away (the slot
 // follows its routine, the routine follows the profile).
 export const POLICY_INPUTS = [...POLICIES_FOR.reps, 'time', 'default']
@@ -277,7 +274,7 @@ function slotOf(S: RoutineProfile, ex: RoutineExerciseInput | null | undefined, 
     const policy = policyFor(slot, routine, mode, profileRule(S))
     if (low == null) { /* said above */ }
     else if (mode !== 'reps') problems.push({ field: `${at}.reps_min`, problem: 'a rep range is for an exercise done in reps' })
-    else if (!RANGE_POLICIES.includes(policy)) problems.push({ field: `${at}.reps_min`, problem: `a rep range only climbs under double, steady, triple or accumulation progression and this exercise follows ${policy}; pass policy (on the exercise or the routine) as well` })
+    else if (!RANGE_POLICIES.includes(policy)) problems.push({ field: `${at}.reps_min`, problem: `a rep range only climbs under adp, double, steady, triple or accumulation progression and this exercise follows ${policy}; pass policy (on the exercise or the routine) as well` })
     else if (!(Math.round(low) < (slot.reps || 0))) problems.push({ field: `${at}.reps_min`, problem: 'must be below reps, which is the top of the range' })
     else {
       const range = normalizeRepRange(slot.reps, Math.round(low), slot.side ? 2 : 1)

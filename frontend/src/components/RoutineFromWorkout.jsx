@@ -1,5 +1,5 @@
 import { useStore } from '../store/useStore.js'
-import { useUI } from '../store/useUI.js'
+import { useUI, editPlan } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
 import { fmtDate, exCount } from '../lib/format.ts'
 import { routineSources, saveSessionAsRoutine } from '../lib/session-routines.js'
@@ -11,11 +11,10 @@ import Icon from './Icon.jsx'
    the routine opens right away to be tidied up. Your workouts stay as they are. */
 function RoutineFromWorkout({ close, onSaved }) {
   const workouts = useStore(s => s.S.workouts)
-  const update = useStore(s => s.update)
   const list = routineSources(workouts)
   const pick = w => {
     let id = null
-    try { update(s => { id = saveSessionAsRoutine(s, w, w.name) }) }
+    try { if (!editPlan(s => { id = saveSessionAsRoutine(s, w, w.name) })) return }
     catch { useUI.getState().toast(t('That workout has no exercises to copy.')); return }
     close()
     useUI.getState().toast(t('Saved as a routine. Your workout stays as it was.'))

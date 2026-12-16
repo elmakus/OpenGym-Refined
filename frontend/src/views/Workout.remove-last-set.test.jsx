@@ -25,7 +25,7 @@ function setActive(entries, { view = 'list', collapse = true, cur = 0, editing =
   S.workoutView = view
   S.collapseCompleted = collapse
   S.wc = { ...S.wc, setShortcuts: true }   // the Add warm-up / Remove set / Add set row
-  S.active = { id: 'rm-last', d: '2026-12-02', start: Date.now(), routineId: null, name: 'Remove', bw: null, cur, entries, workoutView: view, ...(editing ? { editingWorkoutId: 'w1' } : {}) }
+  S.active = { id: 'rm-last', d: '2026-12-02', start: Date.now(), routineId: null, name: 'Remove', bw: null, cur, entries, workoutView: view, ...(editing ? { editingWorkoutId: 'w1' } : { backfill: { durationMin: 40 } }) }
   useStore.setState({ S, user: null })
 }
 const active = () => useStore.getState().S.active
@@ -52,7 +52,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('deleteActiveSet reports a finished exercise', () => {
+describe('deleteActiveSet reports a finished exercise in a past log', () => {
   it('calls back when the removed set was the last open one', () => {
     setActive([entry('1001', [row(80, true), row(80, true), row(80)])])
     const done = vi.fn()

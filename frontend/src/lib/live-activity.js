@@ -28,8 +28,7 @@
 // `state.g` carries the few choices from Settings (look, which session details, the clocks, the
 // rest's buttons). The surfaces pick what to draw from the set they show and the moment (a set to
 // do, a hold, a rest, a rest before a new exercise, all done), so a set the Lock Screen moves on to
-// by itself is drawn right too. More buttons queue more events: adjust, restAdd, prev, warm,
-// addSet, pause. The workout screen's strip runs its buttons through the same events
+// by itself is drawn right too. More buttons queue more events: adjust, restAdd, prev, pause. The workout screen's strip runs its buttons through the same events
 // (runLiveAction), so every surface ends up in one applier, once per event id.
 //
 // No animations, ever (Gym visual licence). Phone apps only, apart from the in-app card.
@@ -37,7 +36,7 @@ import { stripBidi } from './bidi.js'
 import { MOBILE, nativePlatform } from './mobile.js'
 import { EXIDX, imgSrc, figureOf } from './exercises.ts'
 import { t } from './i18n.js'
-import { exerciseNameText, fmtNum } from './format.ts'
+import { exerciseNameText, fmtNum, fmtPlate } from './format.ts'
 import { setLabel, supersetUnits, fmtSec, fmtMetres } from './history.ts'
 import { viewRow, exUnitTag, exUnitOf } from './ex-unit.js'
 import { isWarmupRow } from './workout-model.ts'
@@ -51,16 +50,18 @@ import { ACTIONS, REST_ADD_SEC } from './live-layout.js'
 import { setBandsOf, bandText, bandsOf } from './bands.js'
 import { glanceOf, kindOf, plainLift, detailsFor, workButtons, restButtons, sessionDetails, detailRoom, bodyweightOf, KINDS } from './live-glance.js'
 import { setValues, sessionValues, heartSource, clip, effortText } from './live-tiles.js'
-import { adjustFor, stepped, NO_EFFORT, withNumbers } from './live-adjust.js'
+import { adjustFor, stepped, NO_EFFORT } from './live-adjust.js'
+import { loadChoices } from './plates.ts'
 import { isPaused } from './workout-pause.js'
 import { liveHeartRate, onLiveHeartRate } from './phone-workout.js'
-import { makeWarmupAt, makeWorkAt, canBeWarmup, modeOf, EFFORT, effortOf } from './history.ts'
+import { hiddenReps, changeSet, mayLog, repStepValue, weightLocked } from './live-logging.ts'
+import { EFFORT, effortOf } from './history.ts'
 
 export const LIVE_VERSION = 4
 const APPLIED_KEY = 'gym_live_applied'
 const APPLIED_MAX = 300
 const SEND_DEBOUNCE_MS = 300
-// After the tap of a button only the page can draw (Previous exercise, Warm-up, Add set) the answer
+// After the tap of a button only the page can draw (Previous exercise) the answer
 // goes out at once, with no timer in between (drainLiveEvents, sendNow): that send is the first
 // thing the tap shows, and the tap mostly comes from the Lock Screen, where the page is hidden. A
 // hidden page's timers are held to the full second and may not run at all before the phone puts
@@ -70,7 +71,6 @@ const SEND_DEBOUNCE_MS = 300
 // drops a notification's updates past about five a second, and iOS may hold a Live Activity back
 // that is updated very often: the very slowness this is about.
 const TAP_DEBOUNCE_MS = 60
-const PAGE_DRAWN = ['prev', 'warm', 'addSet']
 // A send the native side turned down as older than a tap (`stale`) is tried again this often, each
 // time after a fresh drain. Still turned down then, the tap is one the page cannot get (a drain
 // that fails, an entry it cannot read): the next try goes without `seen`, which the native side
@@ -136,7 +136,10 @@ function setView (S, A, { entryIdx, setIdx, restAfter, unit }, needs = null, wit
   const n = warmup ? (e.sets || []).filter(isWarmupRow).indexOf(s) + 1 : work.indexOf(s) + 1
   let label = ''
   // An exercise in a weight unit of its own (#657) reads in it, and says which.
-  try { label = stripBidi(setLabel(e.id, viewRow(S, e.id, s), target, speedUnitOf(S))) + exUnitTag(S, e.id) } catch { label = '' }
+  if (hiddenReps(S, e, s)) {
+    const tiles = setValues(S, A, entryIdx, setIdx, ['target', 'weight'])
+    label = tiles.target || tiles.weight || ''
+  } else try { label = stripBidi(setLabel(e.id, viewRow(S, e.id, s), target, speedUnitOf(S))) + exUnitTag(S, e.id) } catch { label = '' }
   return {
     exId: String(e.id),
     entryIdx,
@@ -196,7 +199,7 @@ function setExtras (S, A, entryIdx, setIdx, needs, withAdj) {
     const sec = num(Number(row.sec)) ?? num(Number(e.target?.sec))
     if (sec != null) {
       out.sh = secText(sec)
-      out.bg = out.sh + (Number(row.w) > 0 ? ` · ${fmtNum(Number(row.w))} ${unit}` : '')
+      out.bg = out.sh + (Number(row.w) > 0 ? ` · ${fmtPlate(Number(row.w))} ${unit}` : '')
     }
   } else if (kind === 'carry') {
     const m = num(Number(row.m)) ?? num(Number(e.target?.m))
@@ -221,14 +224,14 @@ function setExtras (S, A, entryIdx, setIdx, needs, withAdj) {
       out.ck = [...Object.keys(extra), ...(out.ck || [])]
     }
   } else if (kind === 'band') {
-    const r = num(Number(row.r))
+    const r = hiddenReps(S, e, s) ? null : num(Number(row.r))
     const names = bandText(setBandsOf(s), bandsOf(S))
     if (r != null) {
       out.sh = `${fmtNum(Math.round(r))}×`
       out.bg = names ? `${fmtNum(Math.round(r))} × ${names}` : `${fmtNum(Math.round(r))}×`
     }
   } else if (!plain) {
-    const r = num(Number(row.r))
+    const r = hiddenReps(S, e, s) ? null : num(Number(row.r))
     if (r != null) out.sh = `${fmtNum(Math.round(r))}×`
   }
   if (out.bg) out.bg = clip(out.bg, 40)
@@ -440,36 +443,21 @@ export function applyAdjust (s, idx, setIdx, field, value) {
   const e = A?.entries?.[idx]
   const row = e?.sets?.[setIdx]
   const v = num(value)
-  if (!row || row.done || v == null || !['w', 'r', 'e'].includes(field)) return false
-  let next
+  if (!row || row.done || v == null || !mayLog(e, setIdx)) return false
   if (field === 'e') {
     const sc = EFFORT[effortOf(s)] || EFFORT.rir
-    next = { ...row }
-    delete next.rir; delete next.rpe
-    if (v !== NO_EFFORT) next[sc.f] = Math.max(sc.min, Math.min(sc.max, v))
-  } else {
-    const x = field === 'r' ? Math.max(0, Math.round(v)) : Math.max(0, v)
-    if (row.sides && row.sides.L && row.sides.R) {
-      const side = !row.sides.L.done ? 'L' : 'R'
-      next = withNumbers({ ...row, sides: { ...row.sides, [side]: { ...row.sides[side], [field]: x } } }, {})
-    } else next = { ...row, [field]: x }
+    delete row.rir; delete row.rpe
+    if (v !== NO_EFFORT) row[sc.f] = Math.max(sc.min, Math.min(sc.max, v))
+    return true
   }
-  e.sets = e.sets.map((y, i) => (i === setIdx ? next : y))
-  return true
-}
-
-/** A planned reps set made a warm-up, or a warm-up back into a work set (the set's own menu does this). */
-export function applyWarmToggle (s, idx, setIdx) {
-  const e = s?.active?.entries?.[idx]
-  const row = e?.sets?.[setIdx]
-  if (!row || row.done) return false
-  let mode = 'reps'
-  try { mode = modeOf({ ...(e.target || {}), id: e.id }) } catch { mode = 'reps' }
-  if (mode !== 'reps') return false
-  if (isWarmupRow(row)) { e.sets = makeWorkAt(e.sets, setIdx); return true }
-  if (!canBeWarmup(row) || !e.sets.some((x, j) => j !== setIdx && !isWarmupRow(x))) return false
-  e.sets = makeWarmupAt(e.sets, setIdx)
-  return true
+  if (field !== 'w' && field !== 'r') return false
+  const side = row.sides ? (!row.sides.L.done ? 'L' : 'R') : undefined
+  if (field === 'r') {
+    const hidden = hiddenReps(s, e, row, side ? row.sides[side] : row)
+    const [n, origin] = hidden ? repStepValue(s, e, setIdx, 1, side) : [Math.max(0, Math.round(v)), 'manual']
+    return changeSet(s, e, setIdx, field, n, side, origin)
+  }
+  return changeSet(s, e, setIdx, field, v, side)
 }
 
 function entryIndexOf (A, ev) {
@@ -490,12 +478,12 @@ export function applyLiveEvents (events, getState) {
     if (!ev || typeof ev.id !== 'string') continue
     if (applied.includes(ev.id)) { done.push(ev.id); continue }
     const A = getState()?.S?.active
-    const ours = A && Array.isArray(A.entries) && !A.editingWorkoutId && (!ev.wid || ev.wid === String(A.id))
+    const ours = A && Array.isArray(A.entries) && A.massPrompt !== 'pending' && !A.editingWorkoutId && (!ev.wid || ev.wid === String(A.id))
     if (ev.type === 'setDone' && ours) {
       if (!handlers) break
       const idx = entryIndexOf(A, ev)
       const set = idx >= 0 ? A.entries[idx].sets?.[ev.setIdx] : null
-      if (set && !set.done) handlers.setDone(idx, ev.setIdx, { at: num(ev.at) })
+      if (set && !set.done && mayLog(A.entries[idx], ev.setIdx)) handlers.setDone(idx, ev.setIdx, { at: num(ev.at) })
     } else if (ev.type === 'next' && ours) {
       if (!handlers) break
       const to = nextExerciseTarget(A, ev.fromEntryIdx)
@@ -515,17 +503,9 @@ export function applyLiveEvents (events, getState) {
       if (!handlers) break
       const to = prevExerciseTarget(A, ev.fromEntryIdx)
       if (to != null) handlers.next?.(to)
-    } else if ((ev.type === 'adjust' || ev.type === 'warm') && ours) {
-      const st = getState()
+    } else if (ev.type === 'adjust' && ours) {
       const idx = entryIndexOf(A, ev)
-      // − + through the workout screen's own setter when it is there (the cascade to the sets after),
-      // else straight into the stored workout, as the Home Screen widget's numbers go.
-      const own = idx >= 0 && ev.type === 'adjust' && num(ev.value) != null && handlers?.adjust?.(idx, ev.setIdx, ev.field, ev.value)
-      if (idx >= 0 && !own && st?.update) st.update(s => { if (ev.type === 'warm') applyWarmToggle(s, idx, ev.setIdx); else applyAdjust(s, idx, ev.setIdx, ev.field, ev.value) })
-    } else if (ev.type === 'addSet' && ours) {
-      if (!handlers) break
-      const idx = entryIndexOf(A, ev)
-      if (idx >= 0) handlers.addSet?.(idx)
+      if (idx >= 0 && mayLog(A.entries[idx], ev.setIdx)) getState().update?.(s => applyAdjust(s, idx, ev.setIdx, ev.field, ev.value))
     } else if (ev.type === 'pause' && ours) {
       if (!handlers) break
       // The state asked for, not a toggle: two taps heard late end where the last one said.
@@ -612,10 +592,10 @@ export function drainLiveEvents () {
       const { events = [] } = (await p.LiveActivity.drain()) || {}
       seenIds = events.filter(ev => ev && typeof ev.id === 'string').map(ev => ev.id)
       // Before applying: the store's change schedules the send while applyLiveEvents still runs.
-      if (events.some(ev => ev && PAGE_DRAWN.includes(ev.type))) tapSoon = true
+      if (events.some(ev => ev?.type === 'prev')) tapSoon = true
       const done = applyLiveEvents(events, getStateRef)
       pendingTaps = events.filter(ev => ev && typeof ev.id === 'string' && !done.includes(ev.id)).length
-      direct = events.some(ev => ev && PAGE_DRAWN.includes(ev.type) && done.includes(ev.id))
+      direct = events.some(ev => ev?.type === 'prev' && done.includes(ev.id))
       if (done.length) await getStateRef()?.saveNow?.()
       if (done.length) await p.LiveActivity.ack({ ids: done })
       return done
@@ -649,7 +629,7 @@ const newId = () => `app-${Date.now().toString(36)}-${(seq++).toString(36)}-${Ma
  */
 export function liveActionEvent (k, S, { timer = null, now = Date.now() } = {}) {
   const A = S && S.active
-  if (!A || !Array.isArray(A.entries) || A.editingWorkoutId || !ACTIONS[k]) return null
+  if (!A || !Array.isArray(A.entries) || A.editingWorkoutId || A.massPrompt === 'pending' || !ACTIONS[k]) return null
   const up = upcomingSets(S)
   const cur = up[0] || null
   const base = { id: newId(), wid: String(A.id || ''), at: now }
@@ -661,14 +641,21 @@ export function liveActionEvent (k, S, { timer = null, now = Date.now() } = {}) 
     case 'prev': return { ...base, type: 'prev', fromEntryIdx: A.cur || 0 }
     case 'restSkip': return resting ? { ...base, type: 'restSkip' } : null
     case 'restAdd': return resting ? { ...base, type: 'restAdd', sec: REST_ADD_SEC } : null
-    case 'warm': return at ? { ...base, type: 'warm', ...at } : null
-    case 'addSet': return { ...base, type: 'addSet', exId: String(A.entries[A.cur || 0]?.id ?? ''), entryIdx: A.cur || 0 }
+    case 'warm':
+    case 'addSet': return null
     case 'pause': return { ...base, type: 'pause', on: !isPaused(A) }
     case 'finish': return { ...base, type: 'finish' }
     default: {
       const f = FIELD_OF[k]
       if (!f || !at) return null
-      const v = stepped(adjustFor(S, A, cur.entryIdx, cur.setIdx, [f], 1), f, /Down$/.test(k) ? -1 : 1)
+      const e = A.entries[cur.entryIdx], i = cur.setIdx, row = e.sets[i]
+      if (!mayLog(e, i) || (f === 'w' && weightLocked(e, i))) return null
+      const side = row.sides ? (!row.sides.L.done ? 'L' : 'R') : undefined
+      const dir = /Down$/.test(k) ? -1 : 1
+      const part = side ? row.sides[side] : row
+      const v = f === 'w' && part.w == null ? loadChoices(S, { ...e.target, id: e.id }).step(null, dir)
+        : f === 'r' && hiddenReps(S, e, row, part) ? repStepValue(S, e, i, dir, side)[0]
+        : stepped(adjustFor(S, A, cur.entryIdx, i, [f], 1), f, dir)
       return v == null ? null : { ...base, type: 'adjust', field: f, value: v, ...at }
     }
   }

@@ -145,12 +145,26 @@ describe('the routines list', () => {
     expect(S().routines.map(r => r.id)).toEqual(['a', 'b', 'c'])
   })
 
+  it('keeps the edited copy when the original duplicate Undo arrives late', () => {
+    mount('routines')
+    swipe(rowOf('Push A'), 100, 330)
+    const pending = useUI.getState().toastAction
+    act(() => useStore.getState().update(s => { s.routines[1].name = 'Changed' }))
+    const before = S()
+    act(() => pending.run())
+    expect(S()).toBe(before)
+    expect(S().routines[1].name).toBe('Changed')
+    expect(useUI.getState().toastMsg).toContain('Too late')
+  })
+
   it('an Undo that finds the routine already back says so instead of nothing', () => {
     mount('routines')
     act(() => { deleteRoutineWithUndo('b') })
     const pending = useUI.getState().toastAction
     act(() => useStore.getState().update(s => { s.routines.splice(1, 0, routine('b', 'Pull A')) }))   // a sync brought it back
+    const before = S()
     act(() => pending.run())
+    expect(S()).toBe(before)
     expect(S().routines.map(r => r.id)).toEqual(['a', 'b', 'c'])
     expect(useUI.getState().toastMsg).toBe('It’s already back.')
   })

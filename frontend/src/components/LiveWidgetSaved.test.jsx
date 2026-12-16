@@ -99,7 +99,7 @@ describe('a profile saved before the rework', () => {
     expect(mocks.S.liveWidget.buttons).toMatchObject({ adjust: true, pause: true })
   })
   it('a kind with its own picks opens Per exercise type with “Own setup” on and those picks ticked', async () => {
-    mocks.S.liveWidget = { kinds: { lift: { d: ['notes'], b: ['pause', 'addSet'] } } }
+    mocks.S.liveWidget = { kinds: { lift: { d: ['notes'], b: ['pause', 'wUp'] } } }
     await render(<LiveWidgetCustomise />)
     const row = name => [...host.querySelectorAll('.lrow')].find(r => r.querySelector('.lrow-t')?.textContent === name)
     const on = name => row(name).querySelector('[role="switch"]').getAttribute('aria-checked') === 'true'
@@ -107,7 +107,8 @@ describe('a profile saved before the rework', () => {
     expect(on('Notes')).toBe(true)
     expect(on('Effort')).toBe(false)
     expect(on('Pause')).toBe(true)
-    expect(on('Add set')).toBe(true)
+    expect(on('More weight')).toBe(true)
+    expect(row('Add set')).toBeUndefined()
     expect(on('Next exercise')).toBe(false)
   })
   it('the master switch is no part of the profile: nothing of it is ever written to S', async () => {

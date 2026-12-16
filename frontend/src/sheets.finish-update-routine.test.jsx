@@ -105,6 +105,16 @@ describe('finish summary: Update routine', () => {
     expect(merged.ex[0].sets).toBe(4)
   })
 
+  it.each(['keep', 'undo'])('never applies %s to another owner with the same routine', async action => {
+    install([bench(), raise()])
+    await finish()
+    if (action === 'undo') act(() => button('Keep 2 changes').click())
+    const before = S()
+    useStore.setState({ user: { id: 'different' } })
+    act(() => action === 'keep' ? button('Keep 2 changes').click() : useUI.getState().runToastAction())
+    expect(S()).toBe(before)
+  })
+
   it('names a removal in words of its own, not as a drop set (QA 1.4.7)', async () => {
     try {
       _setLangState('de', de, null, null)

@@ -94,7 +94,7 @@ export function GlancePreview ({ S, surface, sample, G, off = false }) {
     <div ref={fit} key={cardKey} className={'gl-fit' + (settled === cardKey ? ' gl-settled' : '')} style={minH ? { minHeight: minH } : null}>
       {surface === 'lock' && <GlanceLock view={view} live={live} now={now} stillSrc={still} />}
       {surface === 'island' && <GlanceIsland view={view} live={live} now={now} stillSrc={still} pill={shortOf(live.state.cur) || view.count} />}
-      {surface === 'android' && <GlanceNotification view={view} live={live} now={now} stillSrc={still} />}
+      {surface === 'android' && <GlanceNotification view={view} now={now} stillSrc={still} />}
       {surface === 'app' && <div className="card gl-card gl-card-preview"><GlanceStrip live={live} /></div>}
     </div>
     {off && <span className="gl-off" aria-hidden="true">{t('Off')}</span>}
@@ -208,7 +208,7 @@ const ownKinds = G => KINDS.filter(k => G.kinds[k])
 
 const NOTE = {
   ios: () => t('Needs iOS 17 or later. On a locked phone, iOS may ask for Face ID or your passcode first. Finish opens the app.'),
-  android: () => t('A Live Update by the clock on Android 16, a regular notification before that. While a rest runs, it shows the rest’s own buttons.'),
+  android: () => t('A Live Update by the clock on Android 16, a regular notification before that. Tap to open the workout.'),
   web: () => t('The Lock Screen and the notification come with the phone apps. This is how they look there.'),
 }
 
@@ -340,7 +340,7 @@ export default function LiveWidgetSettings () {
     </StickyPreview>
     <p className="vh" aria-live="polite">{said}</p>
 
-    <Section title={t('Look')} footer={G.look === 'clean' ? t('The set, the clock and the buttons, with up to two extras.')
+    <Section title={t('Look')} footer={G.look === 'clean' ? android ? null : t('The set, the clock and the buttons, with up to two extras.')
       : android ? t('Adds a progress bar and up to four extras.') : t('Adds a progress bar, the record hint and up to four extras.')}>
       <div className="gl-look">
         <Segmented value={G.look} onChange={v => { set(g => { g.look = v }); jump('look') }}
@@ -348,14 +348,14 @@ export default function LiveWidgetSettings () {
       </div>
     </Section>
 
-    <Section title={t('During a set')} footer={<>{ownNote && <>{ownNote} </>}{t('Log set is always there. These join it when they make sense, as many as the screen has room for.')}</>}>
-      <Opt id="adjust" icon="slider" tint="var(--blue)" title={t('Weight and reps')} note={notes.adjust}
-        sub={android ? t('Less weight and More weight in the notification. They take both free places, so the other buttons step aside.') : t('− and + on the weight and the reps, and a tap to rate the effort.')}
+    <Section title={t('During a set')} footer={android ? ownNote : <>{ownNote && <>{ownNote} </>}{t('Log set is always there. These join it when they make sense, as many as the screen has room for.')}</>}>
+      {!android && <><Opt id="adjust" icon="slider" tint="var(--blue)" title={t('Weight and reps')} note={notes.adjust}
+        sub={t('− and + on the weight and the reps, and a tap to rate the effort.')}
         checked={G.buttons.adjust} onChange={sw('buttons', 'adjust')} />
       <Opt id="nextEx" icon="skipForward" tint="var(--indigo, var(--blue))" title={t('Next exercise')} note={notes.nextEx} sub={t('For when someone took your machine.')}
         checked={G.buttons.nextEx} onChange={sw('buttons', 'nextEx')} />
       <Opt id="pause" icon="pause" tint="var(--grey)" title={t('Pause')} note={notes.pause} sub={t('Pauses the whole workout, clock and all.')}
-        checked={G.buttons.pause} onChange={sw('buttons', 'pause')} />
+        checked={G.buttons.pause} onChange={sw('buttons', 'pause')} /></>}
       {effortOn && <Opt id="effort" icon="gauge" tint="var(--purple)" title={effortWord ? t('Effort ({0})', effortWord) : t('Effort')} name={t('Effort')} note={notes.effort}
         sub={t('How hard the last set was, until you rate this one.')} checked={G.show.effort} onChange={sw('show', 'effort')} />}
       {recordHintsOn(S) && <Opt id="record" icon="trophy" tint="var(--yellow)" title={t('Record hints')} note={notes.record}
@@ -368,7 +368,6 @@ export default function LiveWidgetSettings () {
     <Section title={t('During a rest')}>
       <Opt id="next" icon="chevronRight" tint="var(--blue)" title={t('What’s next')} note={notes.next} sub={t('During a rest, the set coming up or the next exercise.')}
         checked={G.show.next} onChange={sw('show', 'next')} />
-      {/* Android's rest card is the rest timer's own, and it always has + 15s. */}
       {!android && <Opt id="addRest" icon="timer" tint="var(--green)" title={t('+15 s on rests')} note={notes.addRest} sub={t('For when the rest needs a little more rest.')}
         checked={G.buttons.addRest} onChange={sw('buttons', 'addRest')} />}
     </Section>
@@ -391,7 +390,7 @@ export default function LiveWidgetSettings () {
     </Section>
 
     <Section footer={phone ? NOTE[os]() : null}>
-      <Row icon="slider" iconTint="var(--grey)" title={t('Per exercise type')} subtitle={t('Pick details and buttons for strength, bands, holds, cardio and carries.')}
+      <Row icon="slider" iconTint="var(--grey)" title={t('Per exercise type')} subtitle={android ? null : t('Pick details and buttons for strength, bands, holds, cardio and carries.')}
         value={own.length ? own.map(kindName).join(', ') : undefined} accessory="chevron" onClick={() => open('live-custom')} />
       {MOBILE && <Row icon="info" iconTint="var(--grey)" title={t('Not showing up?')} accessory="chevron" onClick={() => openLiveHelp(os)} />}
       {!isDefaultGlance(G) && <Row icon="reset" iconTint="var(--grey)" title={t('Back to the defaults')} onClick={reset} />}
@@ -414,7 +413,7 @@ export function detailNote (S, G, kind, k) {
 
 /**
  * Where each picked button fits, from the real view of the kind's sample (lib/live-notes.js): the
- * Lock Screen has room for four (Log set included), the Dynamic Island and Android for three, and
+ * Lock Screen has room for four (Log set included), the Dynamic Island for three, and
  * on iPhone a plain lift's − + pairs sit beside the numbers and take no place. A button that is
  * not drawn for another reason (no later exercise, no effort scale) gets no room note.
  * `{ k: note|null }`.
@@ -474,7 +473,7 @@ export function LiveWidgetCustomise () {
     <StickyPreview>
       <GlancePreview S={S} surface={surface} sample={sample} G={G} />
     </StickyPreview>
-    <Section footer={own ? t('These picks replace the main page’s switches for {0}.', name) : t('Follows the main page. Switch this on to pick the details and buttons for this type yourself.')}>
+    <Section footer={own ? t('These picks replace the main page’s switches for {0}.', name) : os === 'android' ? null : t('Follows the main page. Switch this on to pick the details and buttons for this type yourself.')}>
       <Row icon="slider" iconTint="var(--grey)" title={t('Own setup for {0}', name)}>
         <Switch aria-label={t('Own setup for {0}', name)} checked={own} onChange={setOwn} />
       </Row>
@@ -487,7 +486,7 @@ export function LiveWidgetCustomise () {
         return <Pick key={k} id={'d-' + k} title={detailName(k)} note={note} checked={on} onChange={() => set(x => ({ ...x, d: toggle(x.d, k) }))} />
       })}
     </Section>}
-    {own && <Section title={t('Buttons')} footer={t('Log set is always there. These join it when they make sense, as many as the screen has room for.')}>
+    {own && os !== 'android' && <Section title={t('Buttons')} footer={t('Log set is always there. These join it when they make sense, as many as the screen has room for.')}>
       {buttonKeys.map(k => {
         const on = buttons.includes(k)
         return <Pick key={k} id={'b-' + k} title={t(ACTIONS[k].label)} note={on ? notes[k] : null} checked={on} onChange={() => set(x => ({ ...x, b: toggle(x.b, k) }))} />

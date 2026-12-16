@@ -6,21 +6,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { DEF, useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
-import { finishWorkout, holdsLine, workoutDetailSheet } from './sheets.jsx'
+import { finishWorkoutNow, holdsLine, workoutDetailSheet } from './sheets.jsx'
 import { EXDB } from './lib/exercises-data.js'
 import { isHold } from './lib/exercises.ts'
+import { buildSessionEntries } from './lib/session-start.js'
+import { buildCompletedWorkout } from './lib/finish-workout.ts'
+import { finishCompare } from './lib/finish-compare.js'
+import { setWeightDecimals, weightDecimals } from './lib/format.ts'
+import { _setLangState } from './lib/i18n-core.ts'
+import pl from './locales/pl.js'
 
 const clone = v => JSON.parse(JSON.stringify(v))
 const HOLD = EXDB.find(e => isHold(e.id) && e.bp !== 'cardio').id
 const LIFT = EXDB.find(e => e.bp !== 'cardio' && e.eq === 'barbell').id
 const mounted = []
-function topSheet() {
+async function topSheet() {
   const sheet = useUI.getState().sheets.at(-1)
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
   mounted.push(root)
-  act(() => root.render(sheet.render(() => useUI.getState().closeSheet(sheet.id))))
+  await act(async () => root.render(sheet.render(() => useUI.getState().closeSheet(sheet.id))))
   return host
 }
 const hold = (sec, more = {}) => ({ sec, w: 0, done: true, ...more })
@@ -55,13 +61,53 @@ describe('timed holds in the finish summary', () => {
       .toBe('L 0:30, 0:30  ·  R 0:30, 0:25')
   })
 
-  it('a session of planks shows them, with last time and what the next session opens at', () => {
+  it.each([['en', 1], ['en', 2], ['pl', 1], ['pl', 2]])('keeps the per-hand timed pin from Last through the next Start (%s, %i decimals)', async (lang, decimals) => {
+    const original = weightDecimals()
+    const polish = lang === 'pl'
+    const pin = polish ? '12,25' : '12.25'
+    const lift = { id: '0289', sets: 1, dbLoad: 'each', mode: 'time', sec: 30, prog: 'time', inc: 5 }
+    const routine = { id: 'r1', name: 'Timed', ex: [lift] }
+    const dumbbells = { kg: { weights: [10, 12.25, 14] } }
+    const start = Date.now() - 86400000
+    const entries = buildSessionEntries({ ...clone(DEF), dumbbells }, routine)
+    entries[0].sets[0] = hold(25, { w: 12.25 })
+    const last = buildCompletedWorkout({ id: 'last', d: '2026-11-09', start, routineId: routine.id, entries }, { end: start + 25000 })
+    install([], { routines: [routine], workouts: [last] })
+    useStore.getState().update(s => {
+      s.dumbbells = dumbbells
+      s.active.entries = buildSessionEntries(s, routine)
+      s.active.entries[0].sets[0].done = true
+    })
+    try {
+      setWeightDecimals(decimals)
+      _setLangState(lang, polish ? pl : {})
+      act(() => finishWorkoutNow())
+      const { S } = useStore.getState()
+      const saved = S.workouts.at(-1)
+      expect(finishCompare(S, saved)[0]).toMatchObject({
+        lastHolds: [{ w: 12.25, sec: 25 }], holds: [{ w: 12.25, sec: 30 }], nextHold: { w: 12.25, sec: 35, kind: 'up' },
+      })
+      expect(buildSessionEntries(S, routine)[0].sets[0]).toMatchObject({ w: 12.25, sec: 35, done: false })
+      const text = (await topSheet()).textContent
+      expect(text).toContain((polish ? 'Dziś' : 'Today') + ': ' + pin + ' kg × 0:30')
+      expect(text).toContain((polish ? 'Ostatnio' : 'Last time') + ': ' + pin + ' kg × 0:25')
+      expect(text).toContain((polish ? 'Następnym razem' : 'Next time') + ': ' + pin + ' kg × 0:35')
+      expect(holdsLine([{ sec: 30, w: 14 }, { sec: 15, w: 12.25 }], 'kg')).toBe('14×0:30 · ' + pin + '×0:15')
+      act(() => { workoutDetailSheet(saved) })
+      expect((await topSheet()).querySelector('.wd-set').textContent).toContain('0:30 · ' + pin)
+    } finally {
+      _setLangState('en', {})
+      setWeightDecimals(original)
+    }
+  })
+
+  it('a session of planks shows them, with last time and what the next session opens at', async () => {
     const routine = { id: 'r1', name: 'Core', prog: 'time', ex: [cfg] }
     const before = { id: 'w0', d: '2026-11-08', start: new Date(2026, 10, 8, 18).getTime(), end: new Date(2026, 10, 8, 18, 20).getTime(), name: 'Core', routineIds: ['r1'],
       entries: [{ id: HOLD, rid: 'r1', target: { ...cfg }, sets: [hold(45), hold(40), hold(30)] }] }
     install([{ id: HOLD, rid: 'r1', target: { ...cfg }, sets: [hold(45), hold(45), hold(45)] }], { routines: [routine], workouts: [before] })
-    act(() => finishWorkout())
-    const host = topSheet()
+    act(() => finishWorkoutNow())
+    const host = await topSheet()
     const box = block(host)
     expect(box, 'the block is there for a holds-only session').toBeTruthy()
     const lines = [...box.querySelectorAll('.item .small')].map(n => n.textContent)
@@ -71,32 +117,47 @@ describe('timed holds in the finish summary', () => {
     expect(box.querySelector('[aria-label="Up on last time"]')).toBeTruthy()
   })
 
-  it('a first plank without a routine: today only, marked First time', () => {
+  it.each([true, false])('labels right-only work without inventing a comparison (prior pair %s)', async prior => {
+    const target = { id: '0189', side: true, reps: 16, sets: 1 }
+    const side = (r, done = true) => ({ w: 15, r, done })
+    const before = { id: 'before', d: '2026-11-08', start: Date.now() - 2 * 86400000,
+      entries: [{ id: target.id, target, sets: [{ ...side(16), sides: { L: side(8), R: side(8) } }] }] }
+    install([{ id: target.id, target, sets: [{ ...side(7, false), sides: { L: side(8, false), R: side(7) } }] }],
+      { workouts: prior ? [before] : [] })
+    act(() => finishWorkoutNow())
+    const box = block(await topSheet())
+    expect(box.querySelector('.small').textContent).toMatch(/Today: .*15 kg × .*R 7/)
+    expect(box.textContent.includes('First time')).toBe(!prior)
+    expect(box.querySelectorAll('.item .small')).toHaveLength(1)
+    expect(box.querySelector('.item [aria-label]')).toBeNull()
+  })
+
+  it('a first plank without a routine: today only, marked First time', async () => {
     install([{ id: HOLD, target: { ...cfg }, sets: [hold(45), hold(45)] }])
-    act(() => finishWorkout())
-    const box = block(topSheet())
+    act(() => finishWorkoutNow())
+    const box = block(await topSheet())
     expect([...box.querySelectorAll('.item .small')].map(n => n.textContent)).toEqual(['Today: 0:45, 0:45'])
     expect(box.textContent).toContain('First time')
   })
 
-  it('per side and mixed: sides are named, and reps and holds of one exercise share its row', () => {
+  it('per side and mixed: sides are named, and reps and holds of one exercise share its row', async () => {
     install([
       { id: HOLD, target: { ...cfg, side: true, sets: 1 }, sets: [hold(30, { side: 'L' }), hold(25, { side: 'R' })] },
       { id: LIFT, target: { id: LIFT, sets: 3, reps: 5, weight: 60, mode: 'reps' }, sets: [{ w: 60, r: 5, done: true }, { w: 60, r: 5, done: true }, hold(20, { w: 60 })] },
     ])
-    act(() => finishWorkout())
-    const rows = [...block(topSheet()).querySelectorAll('.item')].map(n => n.querySelector('.small').textContent)
+    act(() => finishWorkoutNow())
+    const rows = [...block(await topSheet()).querySelectorAll('.item')].map(n => n.querySelector('.small').textContent)
     expect(rows).toEqual(['Today: L 0:30  ·  R 0:25', 'Today: 60 kg × 5, 5  ·  60 kg × 0:20'])
   })
 
-  it('History detail names the side of a per-side hold too', () => {
+  it('History detail names the side of a per-side hold too', async () => {
     const w = { id: 'w1', d: '2026-11-08', start: new Date(2026, 10, 8, 18).getTime(), end: new Date(2026, 10, 8, 18, 20).getTime(), name: 'Core', vol: 0, prs: [], routineIds: [],
       entries: [{ id: HOLD, target: { ...cfg, side: true, sets: 1 }, sets: [hold(30, { side: 'L' }), hold(25, { side: 'R' })] }] }
     const st = clone(DEF)
     Object.assign(st, { unit: 'kg', routines: [], workouts: [w], active: null })
     useStore.setState({ S: st, user: null })
     act(() => { workoutDetailSheet(w) })
-    const sets = [...topSheet().querySelectorAll('.wd-set')].map(n => n.textContent)
+    const sets = [...(await topSheet()).querySelectorAll('.wd-set')].map(n => n.textContent)
     expect(sets).toEqual(['L 0:30', 'R 0:25'])
   })
 })

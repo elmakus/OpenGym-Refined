@@ -1,24 +1,7 @@
 // Settings → Workout → Forgotten workouts (1.4.5): a workout left running after the gym.
 //
-// One decision, made here and followed by every screen that can ask: the phone (an in-app card and
-// a local notification with Keep going / Finish), the Apple Watch (WatchCore Idle) and Wear OS
-// (WatchLogic.kt Idle), which get the choices below in their snapshot (lib/watch-sync.js,
-// settings.forgotten) and the gym leave as workout.leftGymAt.
-//
-//   quiet for `askMin` minutes   "Still training?"  Keep going / Finish
-//   left the gym (geofence)      "Looks like you left the gym"  Finish now / Keep going / Discard,
-//                                at once, whatever the clock says (only with the gym reminder set
-//                                up on this phone and "End by itself when I leave the gym" on)
-//   nobody answers for `graceMin` it finishes by itself. Never discards: a forgotten workout is a
-//                                real one, and Reopen brings it back for 24 hours.
-//
-// A rest or a hold running is a workout going on, however long. The end that is saved is the last
-// logged set plus its usual rest, never "now": a workout ended by itself an hour later still reads
-// as the 52 minutes it was (sessionEnd does the reach of the sets; the rest is added here).
-//
-// Times in ms. The choices are this device's (localStorage), like the gym reminder they lean on:
-// the places only exist on this phone, and a laptop has no business ending a phone's workout.
-import { sessionEnd } from './finish-workout.ts'
+// On this phone an unanswered reminder stays a question. The native
+// watch snapshot and Reopen keep their existing formats.
 import { hasCompletedWork } from './workout-model.ts'
 
 export const FORGOTTEN_KEY = 'gym_forgotten_v1'
@@ -32,8 +15,6 @@ export const REOPEN_MS = 24 * 3600 * 1000
 export const ASK_CHOICES = Object.freeze([30, 45, 60, 90, 0])
 export const GRACE_CHOICES = Object.freeze([2, 5, 10])
 export const FORGOTTEN_DEFAULTS = Object.freeze({ askMin: 45, graceMin: 5, leaveGym: null })
-// A rest nobody set: the app's own default.
-const DEFAULT_REST_SEC = 90
 const MIN = 60 * 1000
 
 // Told whenever a choice or the running workout's leave changes: the watches get a new snapshot.
@@ -67,7 +48,7 @@ export function writeForgottenPrefs(patch, storage = globalThis.localStorage) {
   return next
 }
 
-/** Whether a gym leave ends the workout: the switch, or with no choice made, the gym reminder. */
+/** Whether leaving the gym prompts the user: the switch, or with no choice made, the gym reminder. */
 export const leaveGymOn = (prefs, gymReminderOn) => (prefs?.leaveGym == null ? !!gymReminderOn : prefs.leaveGym) && !!gymReminderOn
 
 /** For the watches (snapshot settings.forgotten): minutes, 0 = never asks. */
@@ -88,14 +69,6 @@ export function lastSetOf(A) {
   return best
 }
 
-/** The rest that would have followed that set: its own, its exercise's, the app's. */
-export function usualRestSec(last, restSec = DEFAULT_REST_SEC) {
-  const own = num(last?.set?.rest) || num(last?.entry?.target?.restSec) || num(last?.entry?.restSec)
-  if (own) return own
-  if (last?.entry?.target?.restOff) return 0
-  return restSec > 0 ? restSec : 0
-}
-
 /**
  * What idle time counts from: the last set, the start, the phone used in the workout
  * (`activeAt`: a tick, an edit, the app opened on it), a "Keep going" answered (`snoozeAt`).
@@ -104,53 +77,27 @@ export function idleSince(A, { activeAt = 0, snoozeAt = 0 } = {}) {
   return Math.max(lastSetOf(A)?.at || 0, num(A?.start), num(activeAt), num(snoozeAt))
 }
 
-/** When a workout that ended by itself really ended: the reach of its sets plus the usual rest. */
-export function honestEnd(A, { restSec = DEFAULT_REST_SEC, now = Date.now() } = {}) {
-  const last = lastSetOf(A)
-  // Nothing logged: it ended where it began (or where it was last touched, if later).
-  if (!last) return Math.min(now, Math.max(num(A?.start), 0) || now)
-  // The reach of the run of sets (a cardio row's own minutes included), however long ago.
-  const reach = sessionEnd(A, Number.MAX_SAFE_INTEGER)
-  return Math.min(now, Math.max(reach, last.at) + usualRestSec(last, restSec) * 1000)
-}
-
 /**
- * The decision, for `now`. Returns { state, reason?, deadline?, askAt?, endAt? }:
- *   none     no workout to look after (none running, a saved one being edited, a past one logged)
- *   active   nothing to ask; `askAt` says when the question would come (for a notification)
- *   ask      "Still training?"   (reason 'idle')
- *   left     "Looks like you left the gym"  (reason 'left')
- *   end      nobody answered: finish now, saved as ending at `endAt`
- * `askedAt`: when this device (or its notification) first put the question; until then the grace
- * has not started, so a phone that was in a drawer never ends a workout it never asked about,
- * unless its notification went out (the caller passes the notification's time then).
+ * A question may be due now (ask or left) or later (active, with askAt).
+ * `askedAt` is when this device or its notification first asked.
  * `leftAt`: when the phone left the gym, if it did during this workout. `resting`: a rest or a
  * hold is counting down.
  */
 export function decideForgotten({ A, now = Date.now(), prefs = FORGOTTEN_DEFAULTS, leaveGym = false,
-  leftAt = 0, askedAt = 0, snoozeAt = 0, activeAt = 0, resting = false, restSec = DEFAULT_REST_SEC } = {}) {
+  leftAt = 0, askedAt = 0, snoozeAt = 0, activeAt = 0, resting = false } = {}) {
   if (!A || A.editingWorkoutId || A.backfill) return { state: 'none' }
   // Paused on purpose (lib/workout-pause.js): not forgotten.
   if (num(A.pausedAt)) return { state: 'active' }
   if (resting) return { state: 'active' }
   const since = idleSince(A, { activeAt, snoozeAt })
-  const grace = (GRACE_CHOICES.includes(prefs?.graceMin) ? prefs.graceMin : FORGOTTEN_DEFAULTS.graceMin) * MIN
-  const end = reason => ({ state: 'end', reason, endAt: honestEnd(A, { restSec, now }) })
-  // Left the gym after the last thing that counts: asked at once, ends after the grace.
-  const left = num(leftAt)
-  if (leaveGym && left && left > since) {
-    const deadline = left + grace
-    return now >= deadline ? end('left') : { state: 'left', reason: 'left', deadline }
-  }
+  if (leaveGym && num(leftAt) > since) return { state: 'left', reason: 'left' }
   const askMin = ASK_CHOICES.includes(prefs?.askMin) ? prefs.askMin : FORGOTTEN_DEFAULTS.askMin
   if (!askMin) return { state: 'active' }
   const askAt = since + askMin * MIN
   if (now < askAt) return { state: 'active', askAt }
   // Asked before the last thing that counts is a question already answered.
   const asked = num(askedAt) >= askAt ? num(askedAt) : 0
-  if (!asked) return { state: 'ask', reason: 'idle', askAt, deadline: now + grace, askNow: true }
-  const deadline = asked + grace
-  return now >= deadline ? end('idle') : { state: 'ask', reason: 'idle', askAt, deadline }
+  return { state: 'ask', reason: 'idle', askAt, ...(!asked ? { askNow: true } : {}) }
 }
 
 /* ---------- what the phone remembers while a workout runs ---------- */

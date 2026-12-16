@@ -1,5 +1,6 @@
 // The printable plan (#149) and one routine on its own page (#282).
 import { afterEach, describe, it, expect, vi } from 'vitest'
+import { materialize } from './exercise-groups.ts'
 import { planPrintHTML, printPlan } from './plan-share.js'
 import { PLACEHOLDER_PICTURE, MEDIA_CREDIT } from './print-pictures.js'
 import { EXIDX, registerCustom } from './exercises.ts'
@@ -23,6 +24,15 @@ const S = {
 const text = html => html.replace(/<style>[\s\S]*?<\/style>/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 
 describe('planPrintHTML', () => {
+  it('prints the active member of one earned group with its own weight', () => {
+    const r = { id: 'r', name: 'Group', ex: [{ id: '0025', sets: 3, reps: 8, weight: 80,
+      members: [{ id: '0289', weight: 24 }, { id: '0027' }] }] }
+    const key = JSON.stringify([materialize(S, r).ex[0].group.context, 2])
+    const body = text(planPrintHTML({ ...S, routines: [r], groupStages: { [key]: { earned: true } } }, ''))
+    expect(body).toContain('24 kg')
+    expect(body).not.toContain('80 kg')
+  })
+
   it('prints the week and every routine by default', () => {
     const html = planPrintHTML(S, 'Ana')
     expect(html).toContain('<title>Weekly Training Plan</title>')

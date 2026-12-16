@@ -82,8 +82,10 @@ describe('a backup restored after a reset', () => {
     const T1 = Date.now() - 3600e3
     signedIn({ ...clone(DEF), _ts: T1, resetAt: T1, resetIds: resetIdsOf(PROFILE) }, 4)
     const backup = { ...clone(PROFILE), _ts: 50 }   // an old backup: no stamp
+    api.mockResolvedValueOnce({ state: clone(useStore.getState().S), rev: 4 })
+    const check = await useStore.getState().importConflict(backup)
     api.mockResolvedValueOnce({ ok: true, rev: 5 })
-    useStore.getState().importBackup(backup)
+    await useStore.getState().importBackup(backup, { check })
     await useStore.getState().pushState()
     const put = puts().at(-1)
     expect(ids(put.state.workouts)).toEqual(['w1', 'w2'])

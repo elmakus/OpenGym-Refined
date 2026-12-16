@@ -98,7 +98,8 @@ const inflate = bytes => pipe(new DecompressionStream('deflate-raw'), bytes, MAX
 export const cleanFrom = v => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, FROM_MAX) : '')
 
 const stripWeights = e => {
-  const { weight, pyramidWeight, ...rest } = e
+  const { weight, pyramidWeight, tm, tmU, ...rest } = e
+  if (e.members) rest.members = e.members.map(stripWeights)
   return rest
 }
 

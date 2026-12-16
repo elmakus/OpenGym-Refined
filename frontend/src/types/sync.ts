@@ -2,7 +2,7 @@
 // The merge reads two copies of the profile document that can come from any app version, a backup
 // or the server, so it trusts nothing: every field it reads is checked the way the JavaScript always
 // checked it. These types say what it looks for, not what it can count on.
-import type { SetRow, Workout } from './model.ts'
+import type { GroupStages, SetRow, Workout } from './model.ts'
 
 /** A JSON object whose fields are not described: an entry, a settings map, a copy. */
 export type Bag = Record<string, unknown>
@@ -125,6 +125,7 @@ export type ResetIds = Record<string, string[]>
 
 /** A copy of the profile document, as the merge reads it. */
 export interface SyncDoc extends GymDoc {
+  groupStages?: GroupStages
   _ts?: number
   unit?: unknown
   /** The last unit switch: when, and whether it converted the numbers. */

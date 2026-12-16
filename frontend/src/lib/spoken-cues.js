@@ -19,9 +19,10 @@
 // instead of that moment's line. A clip and a spoken line never talk over each other: a line
 // waits for a clip to finish, and a clip for the lines before it (by an estimate of how long
 // they take to say, since a phone's voice only says when it took a line, not when it is done).
+import { hiddenReps } from './live-logging.ts'
 import { isWarmupRow, isSideSet } from './workout-model.ts'
 import { modeOf, supersetUnits } from './history.ts'
-import { fmtNum } from './format.ts'
+import { fmtNum, fmtPlate } from './format.ts'
 import { t, tn, tnf, exerciseNameFor } from './i18n-core.ts'
 import { EXIDX } from './exercises.ts'
 import { viewEntry, exUnitOf } from './ex-unit.js'
@@ -64,7 +65,7 @@ export function nextSetAfter(active, forIdx) {
   return null
 }
 
-const weightWords = (w, unit) => (unit === 'lb' ? tnf('{0} pound', '{0} pounds', w, fmtNum(w)) : tnf('{0} kilo', '{0} kilos', w, fmtNum(w)))
+const weightWords = (w, unit) => (unit === 'lb' ? tnf('{0} pound', '{0} pounds', w, fmtPlate(w)) : tnf('{0} kilo', '{0} kilos', w, fmtPlate(w)))
 
 /**
  * What to say for set `i` of `entry` ("Set 3, 80 kilos, 8 reps"). `name` (the exercise's) goes
@@ -77,7 +78,9 @@ export function setCueText(S, entry, i, { name = null } = {}) {
   const unit = exUnitOf(S, entry.id)
   const mode = modeOf({ ...(entry.target || {}), id: entry.id })
   const parts = [isWarmupRow(s) ? t('Warm-up') : t('Set {0}', setNumber(view.sets, i))]
-  const w = Number(s.w) || 0
+  const side = isSideSet(s) ? (s.sides.L.done ? s.sides.R : s.sides.L) : null
+  const part = side || s
+  const w = Number(part.w) || 0
   if (mode === 'cardio') {
     const min = Number(s.min) || 0
     if (min > 0) parts.push(tnf('{0} minute', '{0} minutes', min, fmtNum(min)))
@@ -87,12 +90,9 @@ export function setCueText(S, entry, i, { name = null } = {}) {
     if (sec > 0) parts.push(tn('{0} second', '{0} seconds', sec))
   } else {
     if (w > 0) parts.push(weightWords(w, unit))
-    if (isSideSet(s)) {
-      const r = Number(s.sides.L.r) || 0
-      if (r > 0) parts.push(tn('{0} rep per side', '{0} reps per side', r))
-    } else {
-      const r = Number(s.r) || 0
-      if (r > 0) parts.push(tn('{0} rep', '{0} reps', r))
+    const r = Number(part.r)
+    if (r > 0 && !hiddenReps(S, entry, s, part)) {
+      parts.push(side ? tn('{0} rep per side', '{0} reps per side', r) : tn('{0} rep', '{0} reps', r))
     }
   }
   const line = parts.join(', ')

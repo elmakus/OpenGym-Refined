@@ -329,6 +329,7 @@ describe('bodyweight exercises', () => {
     expect(p.kind).toBe('hold')
     expect(p.sets).toBeUndefined()
     expect(p.why[0]).toMatch(/harder variation/)
+    expect(p.harderVariation).toBe(true)
   })
 
   it('leaves a belted set to the normal policies — there is a load to add now', () => {

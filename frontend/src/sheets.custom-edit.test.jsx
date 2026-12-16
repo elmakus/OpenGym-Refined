@@ -110,6 +110,21 @@ describe('a custom exercise stored without the flag', () => {
     expect(host.querySelector('.thumb-x')).toBeTruthy()
   })
 
+  it('refuses a change that would turn an untrained group member into cardio', () => {
+    const ex = { ...legacy(), custom: true, eq: 'cable' }
+    seed(ex, { routines: [{ id: 'r', name: 'Group', ex: [
+      { id: '0025', reps: 12, repsMin: 8, sets: 3, members: [{ id: ex.id }, { id: '0652' }] },
+    ] }] })
+    customExSheet(ex)
+    const form = renderTop()
+    const before = S()
+    click(form, '.chip', 'Cardio')
+    click(form, 'button', 'Save')
+    expect(S()).toBe(before)
+    expect(useUI.getState().sheets).toHaveLength(1)
+    expect(useUI.getState().toastMsg).toContain('three different rep exercises')
+  })
+
   it('equipment from an import that the list lacks counts as picked, so Save works', () => {
     const ex = { ...legacy(), eq: 'custom', custom: true }
     seed(ex)

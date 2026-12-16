@@ -1,13 +1,13 @@
 // Types for the training libraries (lib/workout-model.ts, format, onerm, progression, history):
 // the shapes those files build and read beyond the profile document in model.ts.
-import type { Cluster, Drop, SetRow } from './model.ts'
+import type { Cluster, Drop, PerformedGroup, SetRow } from './model.ts'
 
 /** A per-side row's two limbs (issue #60). */
 export type Side = 'L' | 'R'
 
 /** One limb of a per-side row, as lib/workout-model.ts sideOf normalises it. */
 export interface SideRow extends SetRow {
-  w: number
+  w: number | null
   r: number
   done: boolean
   /** 'manual' once the user changed this side's load by hand. */
@@ -45,7 +45,7 @@ export interface Best1RM extends BestSet { d: string; t: number }
 export interface OneRmRecord extends BestSet { prev: number }
 
 /** A progression rule (lib/progression.ts POLICIES). */
-export type ProgPolicy = 'off' | 'linear' | 'greyskull' | 'double' | 'steady' | 'triple' | 'undulating' | 'density' | 'ladder' | 'time' | 'wendler' | 'accumulation'
+export type ProgPolicy = 'off' | 'linear' | 'adp' | 'greyskull' | 'double' | 'steady' | 'triple' | 'undulating' | 'density' | 'ladder' | 'time' | 'wendler' | 'accumulation'
 
 /**
  * An exercise's settings as a routine slot, an entry's `target` or a picked config carries them
@@ -53,6 +53,7 @@ export type ProgPolicy = 'off' | 'linear' | 'greyskull' | 'double' | 'steady' | 
  */
 export interface ExerciseCfg {
   id?: string
+  group?: PerformedGroup
   sets?: number
   reps?: number
   repsMin?: number
@@ -112,7 +113,47 @@ export interface ExerciseCfg {
 }
 
 /** What a routine's exercise asked for, as stamped on an entry (`entry.planned`, issue #275). */
+export type Resistance = 'external' | 'assisted' | 'unknownHelp' | 'body' | 'unweighted' | 'weighted' | 'unknown'
+
+export type LoadBasis = 'assistance' | 'each' | 'total' | 'side' | 'added' | 'plates' | 'system'
+export type Observation = { d?: string; set: number; w: number; r: number; side?: Side }
+export type LoadChoice = {
+  target?: number
+  choice?: 'nearest' | 'direction' | 'step' | 'down' | 'up' | 'minimum' | 'maximum' | 'grid' | 'lighter' | 'epley' | 'hold' | 'unavailableBar'
+  tie?: number
+  /** Reps on a tied Epley alternative when the rep change broke the tie. */
+  tieReps?: number
+  inc?: number
+  /** A count-based warm-up stopped at the working load before snapping. */
+  workLimit?: true
+}
+export type NativeRule = 'restart' | 'all' | 'double' | 'pending' | 'limit' | 'reps' | 'lastReps' | 'sets' |
+  'shorter' | 'longer' | 'density' | 'body' | 'bodyLimit' | 'ladder' | 'ladderNext' | 'ladderTop' | 'deload' | 'epley' | 'undulating'
+
+/** Only facts that supplied this row. Dates and ordinals identify evidence without retaining a workout. */
+export type LoadReason = Readonly<LoadChoice & { selected: number | null } & (
+  | { kind: 'plan' | 'session' | 'confirmed' | 'optional' | 'bar' | 'body' }
+  | { kind: 'missing'; cause: 'history' | 'equipment' | 'work' }
+  | { kind: 'last' | 'weekly'; d?: string; set?: number; w: number; r?: number;
+      left?: LoadChoice & { selected: number }; right?: LoadChoice & { selected: number } }
+  | ({ kind: 'fallback'; massMissing?: true } & Observation)
+  | { kind: 'inherit'; set: number }
+  | { kind: 'lighter'; w: number; pct: number }
+  | { kind: 'ramp'; w: number; pct?: number; from?: number; inverse?: boolean; loggedFrom?: number }
+  | { kind: 'estimate'; inputs: Observation[]; midpoint: number; estimate: number }
+  | { kind: 'adp'; source: Observation; min: number; max: number; change?: number; capped?: true; massMissing?: true;
+      floorGoal?: number; floorSets?: number; floorCheck?: { sets: number; goal: number; met: boolean }; harderVariation?: boolean }
+  | { kind: 'native'; rule: NativeRule; policy: string; d?: string; w: number; goal: number; low?: number; ok: boolean;
+      reps?: number; sets?: number; stalls?: number; last?: number; missed?: { set: number; r?: number };
+      rest?: number; before?: number; max?: number; factor?: number; base?: number }
+)>
+export type CaptureLoad = (reason: LoadReason) => void
+
 export interface Planned {
+  first?: boolean
+  policy?: string
+  resistance?: Resistance
+  repsMax?: number
   sets?: number
   reps?: number
   repsMin?: number
@@ -146,6 +187,7 @@ export interface SessionRead {
 /** A past session for an exercise (lib/progression.ts sessionsFor): its read, day and plan. */
 export interface Session extends SessionRead {
   d?: string
+  group?: PerformedGroup
   /** The routine it was trained in. */
   rid?: string
   planned?: Planned
@@ -175,6 +217,7 @@ export interface Prescription {
   next?: unknown
   target1RM?: number | null
   deloadFactor?: number
+  harderVariation?: true
   why?: Why
 }
 

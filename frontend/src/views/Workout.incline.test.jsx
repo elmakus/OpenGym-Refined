@@ -83,14 +83,14 @@ describe('the incline column', () => {
   })
 
   it('copies the level onto a set added below', () => {
-    mount(BIKE, [{ min: 20, speed: 25, level: 9, done: true }])
+    mount(BIKE, [{ min: 20, speed: 25, level: 9, done: true }], { editingWorkoutId: 'old' })
     const add = [...container.querySelectorAll('button')].find(b => /Add set/.test(b.textContent))
     act(() => add.click())
     expect(useStore.getState().S.active.entries[0].sets[1]).toMatchObject({ min: 20, speed: 25, level: 9, done: false })
   })
 
   it('copies the grade onto a set added below', () => {
-    mount(TREADMILL, [{ min: 20, speed: 5, incline: 8, done: true }])
+    mount(TREADMILL, [{ min: 20, speed: 5, incline: 8, done: true }], { editingWorkoutId: 'old' })
     const add = [...container.querySelectorAll('button')].find(b => /Add set/.test(b.textContent))
     act(() => add.click())
     expect(useStore.getState().S.active.entries[0].sets[1]).toMatchObject({ min: 20, speed: 5, incline: 8, done: false })

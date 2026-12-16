@@ -19,8 +19,7 @@ import org.json.JSONObject;
 
 /**
  * The running workout as one ongoing notification (#760), the Android side of what the iPhone's
- * Live Activity shows. The page sends the card (LiveActivityPlugin, lib/live-activity.js); it is kept
- * here so the buttons work with the page asleep or the process gone (WorkoutCardReceiver).
+ * Live Activity shows. Tapping the card opens the app for logging and timer controls.
  *
  * One notification, never two: the card and the rest countdown share COUNTDOWN_ID. While a rest
  * runs, RestTimerService owns that id and draws the rest with the next set under it; when the rest
@@ -246,12 +245,6 @@ final class WorkoutNotification {
         progress(b, state.optInt("done", 0), state.optInt("total", 0), accent);
         // The chip's own text: a rest counts down in it by itself, a set shows how far along you are.
         if (!resting) chip(b, WorkoutCard.chipText(state.optInt("done", 0), state.optInt("total", 0)));
-        String wid = wid(attrs);
-        if (cur != null) {
-            b.addAction(action(ctx, WorkoutCardReceiver.LOG, wid, WorkoutCard.key(cur), WorkoutCard.label(attrs, "done", "Log set"), 61));
-            if (resting) b.addAction(action(ctx, WorkoutCardReceiver.SKIP, wid, WorkoutCard.key(cur), WorkoutCard.label(attrs, "skipRest", "Skip rest"), 62));
-            else if (WorkoutCard.nextUnitStart(state) != null) b.addAction(action(ctx, WorkoutCardReceiver.NEXT, wid, WorkoutCard.key(cur), WorkoutCard.label(attrs, "nextExercise", "Next exercise"), 63));
-        }
         return b.build();
     }
 
@@ -261,7 +254,7 @@ final class WorkoutNotification {
      * exercise and its set with the details, or during a rest or a hold the clock and what's next;
      * the still as the large icon when asked for; the one clock a notification has (the rest, the
      * hold, or the time since the start when asked for); the bar on the detailed look; the set in a
-     * few letters in the status-bar chip; up to three buttons that mean something now.
+     * few letters in the status-bar chip.
      */
     static Notification glanceCard(Context ctx, JSONObject attrs, JSONObject state) {
         int accent = accentOf(attrs);
@@ -301,61 +294,7 @@ final class WorkoutNotification {
             String shortSet = "work".equals(phase) ? WorkoutCard.shortText(cur) : "";
             chip(b, !shortSet.isEmpty() && shortSet.length() < 7 ? shortSet : WorkoutCard.chipText(state.optInt("done", 0), state.optInt("total", 0)));
         }
-        String wid = wid(attrs);
-        boolean resting = WorkoutCard.resting(state, now);
-        int code = 64;
-        // Android lists the actions in order: the primary (Log set) first.
-        for (String k : WorkoutCard.buttons(state, now, 3)) {
-            Notification.Action a = layoutAction(ctx, attrs, state, k, wid, cur, resting, code++);
-            if (a != null) b.addAction(a);
-        }
         return b.build();
-    }
-
-    /** One of the glance's buttons, or null when it means nothing now (Skip rest with no rest). */
-    private static Notification.Action layoutAction(Context ctx, JSONObject attrs, JSONObject state, String k, String wid, JSONObject cur, boolean resting, int code) {
-        String title = WorkoutCard.tileLabel(state, "a." + k);
-        String setKey = WorkoutCard.key(cur);
-        switch (k) {
-            case "log":
-                return cur == null ? null : action(ctx, WorkoutCardReceiver.LOG, wid, setKey, WorkoutCard.label(attrs, "done", "Log set"), code);
-            case "restSkip":
-                return resting ? action(ctx, WorkoutCardReceiver.SKIP, wid, setKey, WorkoutCard.label(attrs, "skipRest", "Skip rest"), code) : null;
-            case "next":
-                return cur != null && WorkoutCard.nextUnitStart(state) != null ? action(ctx, WorkoutCardReceiver.NEXT, wid, setKey, WorkoutCard.label(attrs, "nextExercise", "Next exercise"), code) : null;
-            case "restAdd":
-                return resting ? action(ctx, WorkoutCardReceiver.ADD_REST, wid, setKey, title.isEmpty() ? "+15 s" : title, code) : null;
-            case "wDown": case "wUp": case "rDown": case "rUp": case "effort": {
-                if (cur == null) return null;
-                String field = "effort".equals(k) ? "e" : k.startsWith("w") ? "w" : "r";
-                JSONObject adj = cur.optJSONObject("adj");
-                if (adj == null || adj.optJSONObject(field) == null) return null;
-                int dir = k.endsWith("Down") ? -1 : 1;
-                // The effort button says where it stands ("RIR 2"); − and + say what they change.
-                String t = "e".equals(field) ? WorkoutCard.text(state, "effort") : title;
-                Intent i = new Intent(ctx, WorkoutCardReceiver.class).setAction(WorkoutCardReceiver.ADJ)
-                        .putExtra(WorkoutCardReceiver.EXTRA_WID, wid).putExtra(WorkoutCardReceiver.EXTRA_SET, setKey)
-                        .putExtra(WorkoutCardReceiver.EXTRA_FIELD, field).putExtra(WorkoutCardReceiver.EXTRA_DIR, dir);
-                return new Notification.Action.Builder(null, t.isEmpty() ? (dir < 0 ? "\u2212" : "+") : t, PendingIntent.getBroadcast(ctx, code, i, FLAGS)).build();
-            }
-            case "prev": case "warm": case "addSet": case "pause": {
-                if (cur == null && !"pause".equals(k)) return null;
-                String t = "pause".equals(k) && state.optBoolean("paused", false) ? WorkoutCard.tileLabel(state, "a.resume") : title;
-                Intent i = new Intent(ctx, WorkoutCardReceiver.class).setAction(WorkoutCardReceiver.QUEUE)
-                        .putExtra(WorkoutCardReceiver.EXTRA_WID, wid).putExtra(WorkoutCardReceiver.EXTRA_SET, setKey)
-                        .putExtra(WorkoutCardReceiver.EXTRA_KIND, k);
-                return t.isEmpty() ? null : new Notification.Action.Builder(null, t, PendingIntent.getBroadcast(ctx, code, i, FLAGS)).build();
-            }
-            case "finish": {
-                if (title.isEmpty()) return null;
-                Intent i = new Intent(ctx, MainActivity.class).setAction(Intent.ACTION_VIEW)
-                        .setData(Uri.parse("opengym://start?do=finish"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                return new Notification.Action.Builder(null, title, PendingIntent.getActivity(ctx, code, i, FLAGS)).build();
-            }
-            default:
-                return null;
-        }
     }
 
     /** The exercise's still from the app package, 128 px at most, or null. Never an animation. */
@@ -377,7 +316,7 @@ final class WorkoutNotification {
      * Android 16 and later, a rest while the card is up: the rest as the Live Update, with the set
      * after it underneath. Custom layouts cannot be promoted, so this replaces the rest card there.
      */
-    static Notification rest(Context ctx, long leftMs, long totalMs, boolean paused, String pause, String resume, String plus, String skip) {
+    static Notification rest(Context ctx, long leftMs, long totalMs, boolean paused) {
         JSONObject attrs = attributes(ctx), state = state(ctx);
         if (attrs == null || state == null) return null;
         int accent = accentOf(attrs);
@@ -403,9 +342,6 @@ final class WorkoutNotification {
         } else {
             b.setProgress(total, Math.min(gone, total), false);
         }
-        b.addAction(new Notification.Action.Builder(null, paused ? resume : pause, RestAlert.control(ctx, RestAlert.ACTION_PAUSE, 51)).build());
-        b.addAction(new Notification.Action.Builder(null, plus, RestAlert.control(ctx, RestAlert.ACTION_PLUS, 53)).build());
-        b.addAction(new Notification.Action.Builder(null, skip, RestAlert.control(ctx, RestAlert.ACTION_SKIP, 54)).build());
         return b.build();
     }
 
@@ -429,14 +365,6 @@ final class WorkoutNotification {
         String line = cur.optString("setLine", "");
         String big = WorkoutCard.big(cur);
         return head + ": " + cur.optString("exName", "") + (line.isEmpty() ? "" : ", " + line) + (big.isEmpty() ? "" : " \u00b7 " + big);
-    }
-
-    private static Notification.Action action(Context ctx, String what, String wid, String setKey, String title, int code) {
-        Intent i = new Intent(ctx, WorkoutCardReceiver.class).setAction(what)
-                .putExtra(WorkoutCardReceiver.EXTRA_WID, wid)
-                .putExtra(WorkoutCardReceiver.EXTRA_SET, setKey);
-        PendingIntent pi = PendingIntent.getBroadcast(ctx, code, i, FLAGS);
-        return new Notification.Action.Builder(null, title, pi).build();
     }
 
     /** A tap on the card: back to the running workout (lib/widget-links.js, opengym://start). */

@@ -3,12 +3,30 @@
    its own changes (an older app, an API planner) must hold in this side's merge. */
 import { describe, expect, it } from 'vitest'
 import * as S from '../../../api/sync-stamps.js'
-import { highestStamp, mergeDeletions, mergeEdits, mergeStates, stampChange, stampEntry, stampEdits, stampRestore } from './sync-merge.ts'
+import { highestStamp, mergeDeletions, mergeEdits, mergeStates, stampChange, stampEntry, stampEdits, stampRestore, STAMPED_MAPS } from './sync-merge.ts'
 
 const clone = v => JSON.parse(JSON.stringify(v))
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296 } }
 
 describe('api/sync-stamps.js matches sync-merge.js', () => {
+  it('merges group awards per key and preferences independently over a revision conflict', () => {
+    expect(S.STAMPED_MAPS).toEqual(STAMPED_MAPS)
+    const base = { _ts: 5, groupStages: {}, hideSuggestedReps: false, trendMonths: 3 }
+    const award = { earned: true, _ts: 12 }
+    const a = { ...base, groupStages: { second: award }, hideSuggestedReps: true }
+    const b = { ...base, groupStages: { third: { ...award, _ts: 10 } }, trendMonths: 0 }
+    expect(S.highestStamp(a)).toBe(12)
+    expect(highestStamp(a)).toBe(12)
+    a._ts = stampChange(base, a, 13)
+    b._ts = stampChange(base, b, 11)
+    expect(a.edited).toEqual({ hideSuggestedReps: 13 })
+    expect(b.edited).toEqual({ trendMonths: 11 })
+    S.stampPut(base, a, { overRead: true, stamped: true, now: 13 })
+    for (const joined of [mergeStates(a, b), mergeStates(b, a)]) {
+      expect(joined).toMatchObject({ hideSuggestedReps: true, trendMonths: 0, groupStages: { ...a.groupStages, ...b.groupStages } })
+      expect(joined.edited.groupStages).toBeUndefined()
+    }
+  })
   it('on random records and entries', () => {
     for (let seed = 1; seed < 300; seed++) {
       const R = rng(seed)

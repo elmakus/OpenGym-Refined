@@ -13,8 +13,14 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const mocks = vi.hoisted(() => {
   const state = { S: null, user: null, sync: null, config: null, MOBILE: false, push: false, sheets: [], navs: [], toast: null }
   state.snapshot = () => ({
-    S: state.S, user: state.user, coachLocal: null, sync: state.sync, config: state.config,
-    update: mut => { const next = structuredClone(state.S); mut(next); state.S = next },
+    S: state.S, user: state.user, ownerSession: () => state.user || state, coachLocal: null, sync: state.sync, config: state.config,
+    update(mut, _push, validate) {
+      const next = structuredClone(state.S)
+      const result = mut(next)
+      if (validate && !validate(next, state.S, result)) return false
+      state.S = next
+      return true
+    },
     replaceState: vi.fn(), setUser: vi.fn(), pullState: vi.fn(), pushState: vi.fn(), setUnit: vi.fn(),
     resetEverything: vi.fn(), resetDemo: vi.fn(), importBackup: vi.fn(), importConflict: vi.fn(),
   })
@@ -25,11 +31,12 @@ vi.mock('../store/useStore.js', () => {
   useStore.getState = mocks.snapshot
   return { useStore, DEF: { reminder: { time: '17:30' } }, hasData: () => false }
 })
-vi.mock('../store/useUI.js', () => {
+vi.mock('../store/useUI.js', async original => {
+  const { editPlan } = await original()
   const snap = () => ({ toast: mocks.toast, openSheet: render => { mocks.sheets.push(render); return { close: vi.fn() } } })
   const useUI = selector => selector ? selector(snap()) : snap()
   useUI.getState = snap
-  return { useUI }
+  return { useUI, editPlan }
 })
 vi.mock('react-router-dom', () => ({ useNavigate: () => (...a) => mocks.navs.push(a), useLocation: () => ({ pathname: '/settings', search: '' }) }))
 vi.mock('../lib/api.js', () => ({ api: vi.fn(path => Promise.resolve(path === '/api/account/passkeys' ? { passkeys: [] } : {})), webauthnOK: () => false, passkeyLogin: vi.fn(), passkeyRegister: vi.fn(), IS_ANDROID: false }))
@@ -462,7 +469,7 @@ describe('the pages', () => {
     expect(rowTitled('Exercise animations').querySelector('.lrow-s')).toBeNull()
     expect([...host.querySelectorAll('.sect-f')].some(f => /screen stays on/.test(f.textContent))).toBe(false)
     mount('advanced')
-    expect(titles()).toEqual(['Default progression', 'Deload weeks', 'Suggest a deload when I need one', 'Planned sessions start from', 'Last time means', 'Keep timing after target', 'Timed holds start by themselves', 'Weight and reps buttons',
+    expect(titles()).toEqual(['Default progression', 'Deload weeks', 'Suggest a deload when I need one', 'Planned sessions start from', 'Last time means', 'Keep timing after target', 'Timed holds start by themselves', 'Hide suggested reps', 'Weight and reps buttons',
       'Drop and burst shortcuts on every set', 'Swipe actions', 'Exercise chips at the top', 'Muscle map at the top', 'Superset buttons in the exercise header', 'Move, swap and remove buttons below the exercise'])
   })
 
@@ -499,6 +506,23 @@ describe('the pages', () => {
     act(() => off.click())
     expect(mocks.S.progDefault).toBe('off')
     act(() => r.unmount()); h.remove()
+  })
+
+  it('leaves the default alone if its inherited range would conflict with a group', () => {
+    bindUI(useUI)
+    mocks.S.routines = [
+      { id: 'group', name: 'Group', ex: [{ id: '0017', sets: 3, repsMin: 13, reps: 15, members: [{ id: '0652' }, { id: '2330' }] }] },
+      { id: 'single', name: 'Single', ex: [{ id: '2330', sets: 3, reps: 15 }] },
+    ]
+    mount('advanced')
+    act(() => rowTitled('Default progression').click())
+    const h = document.createElement('div')
+    const r = createRoot(h)
+    act(() => r.render(mocks.sheets.at(-1)(vi.fn())))
+    const before = mocks.S
+    act(() => [...h.querySelectorAll('button')].find(e => e.textContent.startsWith('Asymmetric double progression')).click())
+    expect(mocks.S).toBe(before)
+    act(() => r.unmount())
   })
 
   it('Collapse completed exercises is saved for every session and drops a running session\'s own choice', () => {

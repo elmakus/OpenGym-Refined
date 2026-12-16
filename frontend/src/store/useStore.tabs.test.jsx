@@ -244,3 +244,206 @@ describe('routines edited on two devices', () => {
     expect(A.getState().S.routines[0]._ts).toBeGreaterThan(0)
   })
 })
+
+describe('two valid plans that reserve the same exercise and range', () => {
+  const slot = { id: '0017', sets: 3, prog: 'adp', repsMin: 10, reps: 15, members: [{ id: '0652', bodyweight: true }, { id: '2330', prog: 'adp' }] }
+  const group = { id: 'a', name: 'Triple', ex: [slot] }
+  const other = { id: 'b', name: 'Standalone', ex: [{ id: '2330', sets: 2, prog: 'adp', repsMin: 10, reps: 15 }] }
+  const correct = s => Object.assign(s.routines[0].ex[0], { repsMin: 8, reps: 12 })
+  const seed = () => {
+    const srv = server({ ...clone(DEF), _ts: 100, workouts: [w('old')], _rev: 1 })
+    savedCopy({ ...srv.doc, routines: [other], workouts: [w('old'), w('here')], groupStages: { later: { earned: true, _ts: 8 } } }, 1)
+    localStorage.setItem('gym_state_wid', 'initial')
+    srv.otherDevice(s => { s.routines = [clone(group)]; s._wid = 'remote' }, 200)
+    return srv
+  }
+  const refused = A => {
+    expect(A.getState().sync).toMatchObject({
+      status: 'error', pending: true, lastError: { code: 'plan', issue: { kind: 'reserved', id: '2330', range: [10, 15], routine: expect.stringMatching(/Triple|Standalone/) } },
+    })
+    expect(localStorage.getItem('gym_dirty')).toBe('1')
+  }
+
+  it.each(['409', 'offline', 'no base', 'rewound'])('refuses %s, retains debt and rereads on Sync now after a correction', async kind => {
+    const srv = seed()
+    if (kind === 'no base') { localStorage.removeItem('gym_sync'); localStorage.setItem('gym_dirty', '1') }
+    if (kind === 'rewound') localStorage.setItem('gym_sync', JSON.stringify({ rev: 2, ts: 100, wid: 'old' }))
+    const A = await openTab()
+    const before = A.getState().S
+    const base = localStorage.getItem('gym_sync')
+    if (kind === 'offline') {
+      h.api = async () => { throw new TypeError('offline') }
+      await A.getState().pushState()
+      h.api = srv.handler
+    }
+    if (kind === '409') await Promise.all([A.getState().pushState(), A.getState().pushState()])
+    else await A.getState().pullState()
+    refused(A)
+    expect(A.getState().S).toBe(before)
+    expect(saved().routines).toEqual([other])
+    expect(localStorage.getItem('gym_sync')).toBe(base)
+    expect(A.getState().sync.lastSynced).toBe(0)
+    expect(srv.doc.routines).toEqual([group])
+    expect(srv.puts()).toHaveLength(kind === '409' ? 1 : 0)
+    const attempts = srv.log.length
+    srv.otherDevice(s => { s.workouts.push(w('new')) }, 300)
+    A.getState().update(correct)
+    await A.getState().syncNow()
+    expect(srv.log.slice(attempts).map(x => x.method)).toEqual(['GET', 'PUT'])
+    expect(srv.puts().at(-1)).toMatchObject({ baseRev: 3, baseWid: 'remote' })
+    expect(A.getState().sync.status).toBe('ok')
+    expect(localStorage.getItem('gym_dirty')).toBeNull()
+    expect(srv.doc.routines.map(r => r.name).sort()).toEqual(['Standalone', 'Triple'])
+    expect(srv.doc.groupStages.later.earned).toBe(true)
+    expect(ids(srv.doc).sort()).toEqual(['here', 'new', 'old'])
+  })
+
+  it.each(['restart', 'offline'])('keeps both conflicting plans after %s without a revision marker', async interruption => {
+    const srv = seed()
+    localStorage.removeItem('gym_sync')
+    localStorage.setItem('gym_dirty', '1')
+    let A = await openTab()
+    await A.getState().pullState()
+    refused(A)
+    if (interruption === 'restart') A = await openTab()
+    else {
+      h.api = async () => { throw new TypeError('offline') }
+      await A.getState().syncNow()
+      expect(A.getState().sync.offline).toBe(true)
+      h.api = srv.handler
+    }
+    A.getState().update(s => { s.restSec++ })
+    const attempts = srv.log.length
+    await A.getState().pushState()
+    expect(srv.log.slice(attempts).map(x => x.method)).toEqual(['PUT'])
+    expect(srv.puts()[0]).toMatchObject({ baseRev: 0, state: { routines: [other] } })
+    expect(localStorage.getItem('gym_sync')).toBeNull()
+    expect(srv.doc._rev).toBe(2)
+    refused(A)
+    await A.getState().syncNow()
+    expect(srv.doc.routines).toEqual([group])
+    expect(saved().routines).toEqual([other])
+    refused(A)
+    A.getState().update(correct)
+    await A.getState().syncNow()
+    expect(srv.log.slice(-2).map(x => x.method)).toEqual(['GET', 'PUT'])
+    expect(srv.puts().at(-1)).toMatchObject({ baseRev: 2, baseWid: 'remote' })
+    expect(srv.doc.routines).toHaveLength(2)
+    expect(A.getState().sync.status).toBe('ok')
+  })
+
+  it.each([1, 2])('ends %i Sync now calls when the debounced PUT meets a plan conflict', async calls => {
+    const srv = seed()
+    const A = await openTab()
+    A.getState().update(s => { s.restSec++ })
+    await Promise.all(Array.from({ length: calls }, () => A.getState().syncNow()))
+    refused(A)
+    expect(srv.log.map(x => x.method)).toEqual(['PUT'])
+    const B = await openTab()
+    await B.getState().pullState()
+    refused(B)
+    expect(srv.log.map(x => x.method)).toEqual(['PUT', 'GET'])
+    srv.otherDevice(correct, 310)
+    await B.getState().syncNow()
+    expect(srv.doc.routines).toHaveLength(2)
+    expect(srv.doc.workouts).toHaveLength(2)
+  })
+
+  it('accepts an identical triple on another day', async () => {
+    const srv = seed()
+    localStorage.setItem('gym_dirty', '1')
+    const A = await openTab()
+    A.getState().update(s => { s.routines[0].ex = [clone(slot)] }, false)
+    await A.getState().pullState()
+    expect(srv.doc.routines).toHaveLength(2)
+    expect(A.getState().sync.status).toBe('ok')
+  })
+
+  it.each(['update', 'storage', 'pull'])('leaves a competing write unconsumed until the edit resolves it on %s', async event => {
+    const srv = seed()
+    if (event === 'pull') localStorage.setItem('gym_dirty', '1')
+    const listeners = vi.spyOn(window, 'addEventListener')
+    const A = await openTab()
+    const storage = listeners.mock.calls.filter(([key]) => key === 'storage')
+    listeners.mockRestore()
+    const before = A.getState().S
+    savedCopy(srv.doc, 2)
+    localStorage.setItem('gym_state_wid', 'remote-tab')
+    const base = localStorage.getItem('gym_sync')
+    if (event === 'pull') {
+      // The network merge is valid. Only the final join with the saved tab adds the conflict.
+      srv.otherDevice(s => { s.routines = []; s.workouts.push(w('new')) }, 300)
+      await A.getState().pullState()
+      expect(srv.log.map(x => x.method)).toEqual(['GET'])
+    } else if (event === 'storage') {
+      for (const [, fn] of storage) fn(new StorageEvent('storage', { key: 'gym_state_wid', newValue: 'remote-tab' }))
+    } else expect(A.getState().update(s => { s.restSec = 123 })).toBe(false)
+    refused(A)
+    expect(localStorage.getItem('gym_sync')).toBe(base)
+    expect(localStorage.getItem('gym_state_wid')).toBe('remote-tab')
+    expect(saved().routines).toEqual([group])
+    expect(A.getState().S).toBe(before)
+    expect(A.getState().update(correct)).toBe(true)
+    expect(saved().routines.map(r => r.name).sort()).toEqual(['Standalone', 'Triple'])
+    await A.getState().syncNow()
+    expect(srv.doc.routines).toHaveLength(2)
+    if (event === 'pull') expect(ids(srv.doc).sort()).toEqual(['here', 'new', 'old'])
+  })
+
+  it('lets the signed-in editor correct the same guest copy while adoption is held', async () => {
+    localStorage.removeItem('gym_owner')
+    const srv = server({ ...clone(DEF), _ts: 100, routines: [group], _rev: 1 })
+    const A = await openTab(null)
+    const { editPlan } = await vi.importActual('./useUI.js')
+    A.getState().update(s => { s.routines = [clone(other)] })
+    const guest = A.getState().ownerSession()
+    expect(guest).toBeTruthy()
+    A.getState().setUser({ id: 'u1' }, { adopt: true })
+    await expect(A.getState().adoptProfile(async () => true)).rejects.toMatchObject({ code: 'plan' })
+    refused(A)
+    expect(localStorage.getItem('gym_state_owner')).toBe('')
+    expect(editPlan(correct, guest)).toBe(false)
+    const wid = localStorage.getItem('gym_state_wid')
+    localStorage.setItem('gym_state_wid', 'different-copy')
+    expect(A.getState().ownerSession()).toBeNull()
+    localStorage.setItem('gym_state_wid', wid)
+    expect(editPlan(correct, A.getState().ownerSession())).toBe(true)
+    expect(saved().routines[0].ex[0].repsMin).toBe(8)
+    expect(A.getState().sync.held).toBe(true)
+    expect(srv.puts()).toHaveLength(0)
+    await A.getState().adoptProfile(async () => true)
+    expect(srv.doc.routines).toHaveLength(2)
+    expect(srv.puts().map(p => p.baseRev)).toEqual([1])
+  })
+
+  it.each(['guest', 'same account', 'stash'])('keeps the %s adoption recoverable until a valid combination is possible', async source => {
+    const srv = seed()
+    if (source === 'guest') localStorage.removeItem('gym_owner')
+    if (source === 'same account') localStorage.setItem('gym_dirty', '1')
+    if (source === 'stash') {
+      localStorage.setItem('gym_stash', JSON.stringify({ '|u1': { uid: 'u1', state: saved() } }))
+      localStorage.removeItem('gym_state_v1')
+      localStorage.removeItem('gym_sync')
+    }
+    const A = await openTab(null)
+    A.getState().setUser({ id: 'u1' }, { adopt: true })
+    const before = A.getState().S
+    const base = localStorage.getItem('gym_sync')
+    await expect(A.getState().adoptProfile(async () => true)).rejects.toMatchObject({ code: 'plan' })
+    refused(A)
+    expect(A.getState().sync.held).toBe(true)
+    expect(JSON.parse(localStorage.getItem('gym_adopt')).uid).toBe('u1')
+    expect(localStorage.getItem('gym_sync')).toBe(base)
+    expect(A.getState().S).toBe(before)
+    expect(srv.puts()).toHaveLength(0)
+    if (source === 'stash') {
+      expect(JSON.parse(localStorage.getItem('gym_stash'))['|u1'].state.routines).toEqual([other])
+      srv.otherDevice(correct, 320)
+    } else A.getState().update(correct)
+    await A.getState().adoptProfile(async () => true)
+    expect(A.getState().sync.held).toBe(false)
+    expect(localStorage.getItem('gym_stash')).toBeNull()
+    expect(srv.doc.routines).toHaveLength(2)
+    expect(ids(srv.doc)).toContain('here')
+  })
+})

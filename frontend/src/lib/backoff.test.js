@@ -240,7 +240,8 @@ describe('backoffPctAt / backoffPctOf', () => {
     expect(backoffPctAt(24, 75, 2, [10, 12.5, 15, 17.5, 20, 22.5, 24])).toBe(17.5)
   })
   it('a session at a share builds its back-off rows on the gym\'s plates', () => {
-    const S = { unit: 'kg', exWeights: {}, plates: { kg: { 10: 2, 5: 2, 2.5: 2, _ts: 1 } }, workouts: [] }
+    // Both the 77.5 kg top set and the 70 kg back-off must be loadable.
+    const S = { unit: 'kg', exWeights: {}, plates: { kg: { 10: 2, 5: 1, 3.75: 1, _ts: 1 } }, workouts: [] }
     const c = { id: LIFT, sets: 3, reps: 5, weight: 77.5, inc: 5, backoff: true, backoffPct: 90 }
     const r = { id: 'r', prog: 'off', ex: [c] }
     const e = buildSessionEntries({ ...S, routines: [r] }, r)[0]

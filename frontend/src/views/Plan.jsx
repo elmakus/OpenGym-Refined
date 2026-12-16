@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
-import { useUI } from '../store/useUI.js'
+import { useUI, editPlan } from '../store/useUI.js'
 import { DAYN, DAYS, weekOrder, weekStartOf, uid, exCount, routineCount, todayISO, fmtDate } from '../lib/format.ts'
 import { t } from '../lib/i18n.js'
 import { nameIn, said } from '../lib/a11y-name.js'
@@ -53,22 +53,26 @@ const readView = () => {
  *  list place, weekdays, reschedules and loop included (lib/routines.js routineSnapshot). */
 export function deleteRoutineWithUndo(id) {
   const st = useStore.getState()
+  const owner = st.ownerSession()
   const snap = routineSnapshot(st.S, id)
   if (!snap) return false
   const before = st.S
-  st.update(s => { deleteRoutine(s, id) })
+  if (!editPlan(s => { deleteRoutine(s, id) })) return false
   // What the removal moved (weekdays, reschedules, the loop), for the Undo to mark as put back:
   // a change another device made to one of them before it saw the removal then still wins.
   snap.marks = undoMarks(before, useStore.getState().S)
-  useUI.getState().toast(t('“{0}” gone.', snap.routine.name), { action: t('Undo'), onAction: () => undoDeleteRoutine(snap) })
+  useUI.getState().toast(t('“{0}” gone.', snap.routine.name), { action: t('Undo'), onAction: () => undoDeleteRoutine(snap, owner) })
   return true
 }
-export function undoDeleteRoutine(snap) {
-  let ok = false
-  useStore.getState().update(s => { ok = restoreRoutine(s, snap); if (ok && snap.marks) markUndone(s, snap.marks) })
-  // False when a sync brought it back first (another device's Undo, or its later edit).
-  if (!ok) useUI.getState().toast(t('It’s already back.'))
-  return ok
+export function undoDeleteRoutine(snap, owner) {
+  if (useStore.getState().S.routines.some(r => r.id === snap.routine.id)) {
+    useUI.getState().toast(t('It’s already back.'))
+    return false
+  }
+  return editPlan(s => {
+    if (!restoreRoutine(s, snap)) return false
+    if (snap.marks) markUndone(s, snap.marks)
+  }, owner)
 }
 
 /** Takes a routine out of the loop (the swipe and the edit-mode minus), with an Undo. The removal
@@ -82,6 +86,7 @@ export function takeOutOfLoop(idOrAt, setSeq, seq, label) {
   const at = typeof idOrAt === 'number' ? idOrAt : seq.indexOf(idOrAt)
   if (at < 0 || at >= seq.length) return false
   const id = seq[at]
+  const owner = useStore.getState().ownerSession()
   const before = useStore.getState().S
   const snap = structuredClone({ rotation: before.rotation ?? null, queue: before.queue ?? null, dayPlan: before.dayPlan ?? {}, dayPlanIds: before.dayPlanIds ?? {} })
   setSeq(seq.filter((x, i) => i !== at))
@@ -89,17 +94,17 @@ export function takeOutOfLoop(idOrAt, setSeq, seq, label) {
   const mark = loopMark(after)
   const marks = undoMarks(before, after)
   const name = id === REST ? t('Rest day') : before.routines.find(r => r.id === id)?.name ?? id
-  useUI.getState().toast(t('“{0}” is out of the loop.', name), { action: t('Undo'), onAction: () => undoTakeOut({ id, at, label, snap, mark, marks }) })
+  useUI.getState().toast(t('“{0}” is out of the loop.', name), { action: t('Undo'), onAction: () => undoTakeOut({ id, at, label, snap, mark, marks, owner }) })
   return true
 }
 // What the loop looked like right after a removal: the saved loop, the pass and the mode switch.
 const loopMark = S => JSON.stringify([S.rotation ?? null, S.queue ?? null, S.scheduleMode ?? null])
-export function undoTakeOut({ id, at, label, snap, mark, marks }) {
+export function undoTakeOut({ id, at, label, snap, mark, marks, owner }) {
   if (id !== REST && !useStore.getState().S.routines.some(r => r.id === id)) {
     useUI.getState().toast(t('Too late, that one’s gone'))
     return false
   }
-  useStore.getState().update(s => {
+  return editPlan(s => {
     if (loopMark(s) === mark) {
       s.rotation = snap.rotation
       s.queue = snap.queue
@@ -135,8 +140,7 @@ export function undoTakeOut({ id, at, label, snap, mark, marks }) {
     const next = ids.slice()
     next.splice(Math.min(at, next.length), 0, id)
     saveRotation(s, next, s.queue?.label || s.rotation?.label || label)
-  })
-  return true
+  }, owner)
 }
 
 // The flash a row lands with when a swipe brought it (a duplicate, an undo): one per new value.
@@ -211,9 +215,9 @@ export default function Plan() {
 
 // An empty routine, opened in its editor. From the Routines tab's header, and from the Schedule's
 // empty state: "Build my own plan" on Home lands there, and it said "Make one" without a way to.
-function newRoutine(update, nav) {
+function newRoutine(nav) {
   const r = { id: uid(), name: t('New routine'), emoji: DEFAULT_GLYPH, ex: [] }
-  update(s => { s.routines.push(r) })
+  if (!editPlan(s => { s.routines.push(r) })) return
   nav('/plan/r/' + r.id)
 }
 
@@ -341,7 +345,7 @@ function Schedule({ S, update, nav, mode }) {
 
     {!S.routines.length && <EmptyState className="plan-empty" icon="clipboard" title={t('No routines yet.')} text={t('Make one, or grab the starter plan to get going.')}>
       <Button variant="tinted" icon="clipboard" onClick={starterPlanSheet}>{t('Load starter plan')}</Button>
-      <Button variant="plain" icon="plus" onClick={() => newRoutine(update, nav)}>{t('New routine')}</Button>
+      <Button variant="plain" icon="plus" onClick={() => newRoutine(nav)}>{t('New routine')}</Button>
       {/* Workouts but no routines, an imported history mostly (#1010): start from those. */}
       {routineSources(S.workouts, 1).length > 0 && <Button variant="plain" icon="history" onClick={() => routineFromWorkoutSheet(id => nav('/plan/r/' + id))}>{t('From a past workout')}</Button>}
     </EmptyState>}
@@ -487,23 +491,29 @@ function Routines({ S, update, nav }) {
   // array (the Start screen, the day sheets, the routine pickers), so moving a routine here moves
   // it everywhere (#142). A hold moves one, in Edit too (EditRoutines, HeldRoutines).
 
-  const addRoutine = () => newRoutine(update, nav)
+  const addRoutine = () => newRoutine(nav)
   // The same delete as RoutineEdit's "Delete routine" button (lib/routines.js), with an Undo in
   // place of its confirm (v1.3.11): the swipe and the edit-mode minus both land here.
   const remove = r => deleteRoutineWithUndo(r.id)
   // The swipe's other side: a copy right below the original, named the way "Copy routine" names
   // one, and staying on this list rather than opening it.
   const duplicate = r => {
+    const owner = useStore.getState().ownerSession()
     const copy = copyRoutine(r, t('Copy'))
-    update(s => {
+    if (!editPlan(s => {
       const at = s.routines.findIndex(x => x.id === r.id)
-      s.routines.splice(at < 0 ? s.routines.length : at + 1, 0, copy)
-    })
+      if (at < 0 || JSON.stringify(s.routines[at]) !== JSON.stringify(r)) return false
+      s.routines.splice(at + 1, 0, copy)
+    }, owner)) return
+    const added = useStore.getState().S.routines.find(x => x.id === copy.id)
     setFlash({ id: copy.id, n: ++flashSeq })
     // With its own Undo: the toast takes the place of any Undo still showing (one toast at a
     // time), so the newest swipe is at least the one you can take back.
     useUI.getState().toast(t('Copied as “{0}”.', copy.name), { action: t('Undo'), onAction: () => {
-      update(s => { if (s.routines.some(x => x.id === copy.id)) deleteRoutine(s, copy.id) })
+      editPlan(s => {
+        if (!s.routines.some(x => x.id === copy.id && JSON.stringify(x) === JSON.stringify(added))) return false
+        deleteRoutine(s, copy.id)
+      }, owner)
     } })
   }
   // The weekdays a routine is on, short, in the order the week runs.

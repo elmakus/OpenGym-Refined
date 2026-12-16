@@ -36,6 +36,7 @@ function trainActive(day, typedReps) {
     x.done = true
   })))
   act(() => finishWorkout())
+  act(() => useUI.getState().sheets.at(-1).render(() => {}).props.sections[0].items[0].onClick())
   useUI.setState({ sheets: [] })
 }
 

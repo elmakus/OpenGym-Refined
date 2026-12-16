@@ -23,11 +23,13 @@ describe('machine kinds in a backup', () => {
     useStore.getState().importBackup(clone(BACKUP))
     expect(useStore.getState().S.equipProfiles.find(p => p.id === 'gym').machines).toEqual(['leg-press', 'lat-pulldown'])
   })
-  it('"Merge them in" keeps the backup\'s list for a profile both copies have', () => {
+  it('"Merge them in" keeps the backup\'s list for a profile both copies have', async () => {
     localStorage.setItem('gym_sync', JSON.stringify({ rev: 6, ts: 200 }))
     useStore.setState({ S: { ...clone(DEF), _ts: 200, equipProfiles: [gym()] }, user: { id: 'u1' }, ready: true, sync: { offline: false, pending: false, lastSynced: 0 } })
     const server = { ...clone(DEF), _ts: 300, equipProfiles: [gym(['smith'])], _rev: 7 }
-    useStore.getState().importBackup(clone(BACKUP), { mergeWith: { state: server, rev: 7 } })
+    api.mockResolvedValueOnce({ state: server, rev: 7 })
+    const check = await useStore.getState().importConflict(BACKUP)
+    await useStore.getState().importBackup(BACKUP, { check, merge: true })
     expect(useStore.getState().S.equipProfiles.find(p => p.id === 'gym').machines).toEqual(['leg-press', 'lat-pulldown'])
   })
   it('a list in a backup that is not a list, or holds junk, filters as if there were none', async () => {

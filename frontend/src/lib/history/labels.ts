@@ -1,6 +1,6 @@
 // The lines a set and a plan read as: one logged set ("87.5×8", "L 15×8 · R 15×7", "20 min @ 8
 // km/h"), what a plan asks for per set ("3 × 8–12"), and a planned exercise's one-line summary.
-import { fmtNum } from '../format.ts'
+import { fmtNum, fmtPlate } from '../format.ts'
 import { fmtSpeed } from '../speed.js'
 import { fmtDist, fmtPace } from '../distance.js'
 import { setBandsOf, bandText } from '../bands.js'
@@ -65,7 +65,8 @@ function setLabelText(id: string | undefined, s: SetRow, cfg?: ExerciseCfg | nul
   // Hold each rep (lib/rep-hold.ts): " · hold 5 s" after a rep set done with one, the set's own
   // or the plan's it was logged under. A warm-up is not held; a set without a hold reads as before.
   const hold = mode === 'reps' && !isWarmupRow(s) ? holdTail(repHoldOf(cfg, s)) : ''
-  const amount = (w: number): string => fmtNum(w) + (wUnit ? ' ' + wUnit : '')
+  const formatLoad = mode === 'time' || (mode === 'reps' && !s.done) ? fmtPlate : fmtNum
+  const amount = (w: number): string => formatLoad(w) + (wUnit ? ' ' + wUnit : '')
   if (mode === 'time') return fmtSec(s.sec) + (s.w! > 0 ? ` · ${amount(s.w!)}` : '') + fail
   // A carry or a sled (Reddit, #1011): the distance, then the load, "40 m · 32".
   if (mode === 'distance') return fmtMetres(s.m) + (s.w! > 0 ? ` · ${amount(s.w!)}` : '') + fail
@@ -76,9 +77,10 @@ function setLabelText(id: string | undefined, s: SetRow, cfg?: ExerciseCfg | nul
   // one-arm exercise (one bell, so both meanings are the same number), read as they always did.
   const meaning = !bw && bellsIn(c) === 2 ? dbLoadOf(c.dbLoad) : null
   const load = (w: number | null | undefined, reps: string | number): string => (bw ? ltrRun((w! > 0 ? `+${amount(w!)} × ` : '') + reps)
-    : meaning === 'each' ? `${t('{0} each', amount(w || 0))} × ${reps}`
-      : meaning === 'total' ? `${t('{0} total', amount(w || 0))} × ${reps}`
-        : ltrRun(wUnit ? `${amount(w || 0)} × ${reps}` : `${fmtNum(w || 0)}×${reps}`))
+    : w == null ? ltrRun(`–×${reps}`)
+      : meaning === 'each' ? `${t('{0} each', amount(w))} × ${reps}`
+        : meaning === 'total' ? `${t('{0} total', amount(w))} × ${reps}`
+          : ltrRun(wUnit ? `${amount(w)} × ${reps}` : `${formatLoad(w)}×${reps}`))
   // A rest-pause set's reps read as its bursts, "60×10+4+2" (burstRepsOf).
   const repsOf = (side: SetRow): string | number => burstRepsOf(side, c)
   // One side's "weight×reps" (or bodyweight "reps" / "+belt × reps"), the same shape a whole
@@ -95,7 +97,8 @@ function setLabelText(id: string | undefined, s: SetRow, cfg?: ExerciseCfg | nul
     const partial = s.sides.L.done !== s.sides.R.done
     return (['L', 'R'] as const).map(key => {
       const side = s.sides[key]
-      return `${t(key)} ${partial && !side.done ? '–' : oneSide(side) + effortTail(side)}`
+      const blank = side.r == null || (partial && !side.done && !side.repOrigin)
+      return `${t(key)} ${blank ? '–' : oneSide(side) + effortTail(side)}`
     }).join(' · ') + (setBandsOf(s).length ? ' · ' + bandText(setBandsOf(s)) : '') + fail + hold
   }
   // Bands (lib/bands.js, Reddit): "15 × Red + Yellow", or "20×15 + Red" with a weight as well.

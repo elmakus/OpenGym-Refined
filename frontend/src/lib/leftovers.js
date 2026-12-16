@@ -8,6 +8,7 @@
 //                           start) already holds: those exercises come with it anyway
 //   leadEntries(S, lead)    the session entries for them, built like Start builds a routine's
 import { buildCombinedEntries } from './session-merge.js'
+import { materialize } from './exercise-groups.ts'
 import { canonicalExId } from './exercises.ts'
 
 // An offer older than this is a different week's plan, not a session to finish.
@@ -41,7 +42,8 @@ export function leftoversOf(S, today) {
   for (const rid of rids) {
     const r = (S.routines || []).find(x => x && x.id === rid)
     if (!r) continue
-    const left = (r.ex || []).filter(e => e && e.id != null && !done.has(canonicalExId(String(e.id))))
+    const left = (materialize(S, r).ex || []).filter(e => e && e.id != null && !done.has(canonicalExId(String(e.id))) &&
+      !(e.group && w.entries.some(x => x?.group && JSON.stringify(x.group.context) === JSON.stringify(e.group.context))))
     if (!left.length) continue
     routines.push({ id: r.id, name: r.name })
     for (const e of left) ex.push({ rid: r.id, id: String(e.id) })

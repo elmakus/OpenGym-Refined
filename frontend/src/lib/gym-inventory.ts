@@ -30,11 +30,16 @@
 //     top-level copy, which is what an older app edits.
 // With no profile at all nothing here does anything: the top-level fields are the inventory.
 import { t } from './i18n-core.ts'
-import { dropGrid } from './plates.ts'
+import { loadChoices } from './plates.ts'
+import { refreshAdp } from './adp.ts'
+import { weightLocked } from './live-logging.ts'
+import { isSideSet, isWarmupRow } from './workout-model.ts'
+import { helps, meaningOf } from './work-evidence.ts'
 import { exConverted } from './ex-unit.js'
-import { modeOf } from './history.ts'
+import { modeOf, barFloor } from './history.ts'
+import { keepLiveWeight, rerampWarmups } from './history/warmups.ts'
 import { MARKED, marked, known, foreign, editedAt, bare, sameContent, under, seeded, adopted, gone, barsOf, gymBarsAt, gymBarsSaid } from './gym-marker.ts'
-import type { Bag, Gym, GymDoc, GymSlot, MarkedEntry, SidedSet } from '../types/sync.ts'
+import type { Bag, Gym, GymDoc, GymSlot, MarkedEntry } from '../types/sync.ts'
 import type { State } from '../types/model.ts'
 
 export const INV_KEYS: string[] = ['plates', 'dumbbells', 'barDefaults', 'stackWeights']
@@ -381,47 +386,39 @@ export const gymHasStack = (S: GymDoc | null | undefined, id: unknown, exId: str
   return isMap(e) && Array.isArray(e.weights) && e.weights.length > 0
 }
 
-const tidy = (w: number): number => Math.round(w * 1000) / 1000
-/**
- * After a switch mid-workout: every set not done yet moved onto what the new gym has, the heaviest
- * load at or under the planned one that its plates, dumbbells or the machine's stack make (the
- * drop-set grid, lib/plates.js dropGrid). Exercises that the inventory does not touch, sets already
- * done and exercises kept in a unit of their own stay as they are. Mutates S.active (a draft's);
- * returns how many sets moved.
- */
+/** Revalidate automatic loads after an inventory change. A typed draft must
+ * be confirmed or corrected by the lifter, never rounded behind their back. */
 export function reRoundOpenSets(S: GymDoc | null | undefined): number {
   const a = S?.active
-  if (!isMap(a) || !Array.isArray(a.entries)) return 0
+  if (!a || !Array.isArray(a.entries) || a.editingWorkoutId || a.backfill) return 0
   let moved = 0
-  const entries = a.entries.map(e => {
-    if (!e || !Array.isArray(e.sets)) return e
-    const cfg = { ...(e.target || {}), id: e.id }
-    if (modeOf(cfg) !== 'reps' || exConverted(S, e.id)) return e
-    const grid = dropGrid(S as Partial<State>, cfg)
-    if (typeof grid !== 'function') return e
-    const snap = <T>(w: T): T | number => {
-      const v = Number(w)
-      if (!(v > 0)) return w
-      const n = tidy(Number(grid(v)))
-      return Number.isFinite(n) && n > 0 ? n : w
+  const state = S as State
+  const entries = a.entries.map(entry => {
+    if (!entry || !Array.isArray(entry.sets)) return entry
+    const cfg = { ...entry.target, id: entry.id }
+    const mode = modeOf(cfg)
+    if ((mode !== 'reps' && mode !== 'time') || exConverted(S, entry.id)) return entry
+    const loads = loadChoices(state, cfg)
+    const e = clone(entry)
+    refreshAdp(state, e, loads)
+    const assisted = helps(meaningOf(e))
+    const keep = keepLiveWeight(assisted && !!loads.list)
+    for (const [i, row] of e.sets.entries()) {
+      if (row.w == null || loads.valid(row.w) || keep(row)) continue
+      if (row.side && weightLocked(e, i)) continue
+      const pick = {}
+      row.w = loads.suggested(row.w, pick)
+      if (row.loadReason) row.loadReason = { ...row.loadReason, ...pick, selected: row.w }
+      if (isSideSet(row)) row.sides.L.w = row.sides.R.w = row.w
     }
-    let touched = false
-    const sets = e.sets.map((s: SidedSet) => {
-      if (!isMap(s)) return s
-      if (s.sides && isMap(s.sides.L) && isMap(s.sides.R)) {
-        if (s.sides.L.done || s.sides.R.done || s.done) return s
-        const L = snap(s.sides.L.w), R = snap(s.sides.R.w), w = snap(s.w)
-        if (L === s.sides.L.w && R === s.sides.R.w && w === s.w) return s
-        touched = true; moved++
-        return { ...s, w, sides: { ...s.sides, L: { ...s.sides.L, w: L }, R: { ...s.sides.R, w: R } } }
-      }
-      if (s.done === true) return s
-      const w = snap(s.w)
-      if (w === s.w) return s
-      touched = true; moved++
-      return { ...s, w }
-    })
-    return touched ? { ...e, sets } : e
+    if (mode === 'reps') {
+      // A logged or typed work load can outlive every legal, non-harder rung.
+      const work = e.sets.find(r => !isWarmupRow(r))?.w
+      const ramp = work != null && loads.conservative(work) == null ? null : loads.ramp
+      e.sets = rerampWarmups(e.sets, ramp, barFloor(state, e.id), assisted, keep)
+    }
+    moved += e.sets.filter((r, i) => r.w !== entry.sets[i]?.w).length
+    return e
   })
   if (moved) S!.active = { ...a, entries }
   return moved

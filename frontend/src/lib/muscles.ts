@@ -199,6 +199,16 @@ function canonicalUnique(values: unknown[] | null | undefined, legacy: boolean =
   return out
 }
 
+/** A trend belongs to one declared primary, with no body-part fallback. */
+export function primaryMuscle(entry: MuscleEx | null | undefined) {
+  const ex = metadataOf(entry)
+  const target = canonicalMuscle(ex?.tg)
+  const stated = explicitPartsOf(ex)?.primary
+  if (!stated?.length) return target
+  const primary = canonicalUnique(stated)
+  return target && primary.includes(target) ? target : primary[0] ?? null
+}
+
 /** Canonical unique muscle groups, accepting new primary/secondary arrays and legacy fields. */
 export function muscleGroupsOf(entry: MuscleEx | null | undefined): string[] {
   const ex = metadataOf(entry)

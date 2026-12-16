@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { progressionGuidance } from './progression-copy.js'
 
 describe('policy-labelled progression guidance', () => {
+  it('keeps the harder variation hint without disclosing hidden reps or changing the prescription', () => {
+    const key = '{0} sets of {1}. Time to add weight or try a harder variation.'
+    const plan = { policy: 'adp', kind: 'hold', reps: 10, harderVariation: true, why: [key, 6, 10] }
+    expect(progressionGuidance(plan, true).why).toEqual([key, 6, '–'])
+    expect(progressionGuidance({ ...plan, reps: 8, why: [key, 6, 8] }, true)).toEqual(progressionGuidance(plan, true))
+    expect(progressionGuidance(plan).why).toEqual([key, 6, 10])
+  })
+
   it('keeps the calculated outcome and identifies the policy that produced it', () => {
     const why = ['Every rep last time. {0} {1} more.', 2.5, 'kg']
 
@@ -38,4 +46,10 @@ describe('policy-labelled progression guidance', () => {
     const missed = ['Not every set made it. Same {0} reps at {1} {2} again.', 9, 65, 'kg']
     expect(progressionGuidance({ policy: 'accumulation', kind: 'hold', why: missed })).toEqual({ policyLabel: 'Accumulation / intensification', why: missed })
   })
+})
+
+it('suppresses numerical guidance even without a top-level rep hint', () => {
+  const plan = { policy: 'linear', kind: 'up', why: ['Aim for {0}.', 13] }
+  expect(progressionGuidance(plan, true)).toBeNull()
+  expect(progressionGuidance({ ...plan, kind: 'programme' }, true)).toBeNull()
 })

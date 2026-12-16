@@ -19,6 +19,7 @@
  * KEY_CATEGORY below; a key no category names is a setting, readable by any token that reads
  * anything and writable by none, and the keys in NEVER are not handed to any token at all. */
 import crypto from 'node:crypto';
+import { keepUnknown } from './sync-stamps.js';
 
 export const TOKEN_PREFIX = 'ogt_';
 export const TOKEN_LEVELS = ['off', 'view', 'apply'];
@@ -59,7 +60,7 @@ export const KEY_CATEGORY = {
 // Your own sounds (`sounds`, v1.4.5) are recordings of yours like the photos. A gym check-in
 // card (`gymCards`, and `lastGymCardId` naming the one last shown) holds the code that opens the
 // turnstile: no category, and no setting either.
-const NEVER = new Set(['dayPhotos', 'exMedia', 'dayForm', 'avatar', 'sounds', 'gymCards', 'lastGymCardId', 'active', 'coach', 'integrations', '_unstamped', '_prior', 'deleted', 'edited', 'undone']);
+const NEVER = new Set(['dayPhotos', 'exMedia', 'dayForm', 'avatar', 'sounds', 'gymCards', 'lastGymCardId', 'active', 'coach', 'integrations', '_unstamped', '_prior', 'deleted', 'edited', 'undone', 'groupStages']);
 const NEVER_RE = /photo|avatar|video|secret|token|password|integration/i;
 // What the server keeps itself and the token reads along with the document, never writes.
 const BOOK = new Set(['_rev', '_wid', '_wids', '_ts']);
@@ -208,11 +209,31 @@ const writable = (k, scopes) => {
 /** The categories a key belongs to (for the sharing log), or []. */
 export const categoriesOf = k => (Array.isArray(keyClass(k)) ? keyClass(k) : []);
 
+// Reset keys encode whole exercise groups. The frozen mass and group on a log
+// also carry private facts beyond the exercise and sets that were performed.
+function projected(k, v) {
+  if (k === 'resetIds' && v && Object.hasOwn(v, 'groupStages')) {
+    const { groupStages, ...rest } = v;
+    return rest;
+  }
+  if (k !== 'workouts' || !Array.isArray(v)) return v;
+  return v.map(w => {
+    if (!w || typeof w !== 'object' || Array.isArray(w)) return w;
+    const { mass, ...log } = w;
+    if (Array.isArray(w.entries)) log.entries = w.entries.map(e => {
+      if (!e || !Object.hasOwn(e, 'group')) return e;
+      const { group, ...entry } = e;
+      return entry;
+    });
+    return log;
+  });
+}
+
 /** The part of document `S` a token with `scopes` may read. A read-only setting rides along. */
 export function scopedState(S, scopes) {
   const out = {};
   if (!S || typeof S !== 'object' || Array.isArray(S)) return out;
-  for (const [k, v] of Object.entries(S)) if (readable(k, scopes)) out[k] = v;
+  for (const [k, v] of Object.entries(S)) if (readable(k, scopes)) out[k] = projected(k, v);
   return out;
 }
 
@@ -235,14 +256,14 @@ export function mergeScoped(cur, sent, scopes) {
   const touched = new Set();
   for (const [k, v] of Object.entries(sent)) {
     if (BOOK.has(k)) continue;
-    if (writable(k, scopes)) {
-      if (!same(base[k], v)) {
-        if (v === undefined) delete next[k]; else next[k] = JSON.parse(JSON.stringify(v));
-        for (const c of KEY_CATEGORY[k]) if (allows(scopes, c, 'apply')) touched.add(c);
-      }
+    if (readable(k, scopes) && same(projected(k, base[k]), v)) continue;
+    if (writable(k, scopes) && (k !== 'workouts' || same(projected(k, v), v))) {
+      if (v === undefined) delete next[k]; else next[k] = JSON.parse(JSON.stringify(v));
+      // Match the same workouts and entries as stampPut, before it counts a hidden field as an edit.
+      if (k === 'workouts' && Array.isArray(v)) keepUnknown({ workouts: base.workouts }, next);
+      for (const c of KEY_CATEGORY[k]) if (allows(scopes, c, 'apply')) touched.add(c);
       continue;
     }
-    if (readable(k, scopes) && same(base[k], v)) continue;
     throw new ScopeError(403, 'scope', `this token may not change ${JSON.stringify(k).slice(0, 60)}`);
   }
   return { next, touched: [...touched] };

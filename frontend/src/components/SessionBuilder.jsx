@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../store/useStore.js'
-import { useUI } from '../store/useUI.js'
+import { useUI, editPlan } from '../store/useUI.js'
 import { t, tn, exerciseNameFor, exerciseNameClass, dateLocale } from '../lib/i18n.js'
 import { uid } from '../lib/format.ts'
 import { exOr } from '../lib/exercises.ts'
@@ -25,7 +25,6 @@ const amount = c => isoRun(c.mode === 'time' ? `${c.sets} × ${c.sec} s` : `${c.
 
 export function SessionBuilder ({ terms, close }) {
   const S = useStore(s => s.S)
-  const update = useStore(s => s.update)
   const [minutes, setMinutes] = useState(40)
   const [seed, setSeed] = useState(1)
   const [swaps, setSwaps] = useState([])   // [index, seed] in order, replayed over the base
@@ -40,7 +39,7 @@ export function SessionBuilder ({ terms, close }) {
   const start = () => startBuiltSession(session.picks.map(p => p.cfg), title, close)
   const save = () => {
     const r = sessionRoutine(session, { id: uid(), name: title })
-    update(s => { s.routines.push(r) })
+    if (!editPlan(s => { s.routines.push(r) })) return
     close()
     useUI.getState().toast(t('Saved as “{0}”.', r.name))
     nav('/plan/r/' + r.id)

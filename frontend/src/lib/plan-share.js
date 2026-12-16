@@ -13,7 +13,9 @@ import { normalizeTempo } from './tempo.js'
 import { cleanRepHold } from './rep-hold.ts'
 import { warmupModeOf, ownRowsOf } from './warmup-ramp.js'
 import { routineNoteOf } from './routine-note.ts'
-import { EXIDX, canonicalExId, isBodyweightEq, isCustomEx } from './exercises.ts'
+import { groupMembers, materialize, memberFields, withCustomDefaults } from './exercise-groups.ts'
+import { slotExerciseIds } from './exercise-merge.js'
+import { EXIDX, builtinById, canonicalExId, isBodyweightEq, isCardio, isCustomEx } from './exercises.ts'
 import { cleanBackups } from './routine-backups.js'
 import { cleanUrl } from './media-refs.js'
 import { modeOf, exLine, MAX_PLANNED_WARMUPS } from './history.ts'
@@ -61,6 +63,13 @@ function declaredPlanUnit(data) {
     declared = unit
   }
   return declared
+}
+
+// Apply the same field rules to the three configurations without expanding a routine position.
+function mapSlot(e, transform) {
+  const first = transform(e)
+  if (e.members) first.members = e.members.map(m => memberFields(transform(m)))
+  return first
 }
 
 function convertedExercise(e, sourceUnit, destinationUnit) {
@@ -118,14 +127,15 @@ function convertedBundle(bundle, destinationUnit) {
     unit: destinationUnit,
     routines: (bundle.routines || []).map(r => ({
       ...r,
-      ex: (r.ex || []).map(e => convertedExercise(e, sourceUnit, destinationUnit))
+      ex: (r.ex || []).map(slot => mapSlot(slot, e => convertedExercise(e, sourceUnit, destinationUnit)))
     }))
   }
 }
 
 // Keep only the meaningful config fields, so the file stays small and readable.
-function cleanEx(e, unit) {
-  const o = { id: e.id, sets: e.sets }
+function cleanEx(e, unit, exercise = e.id) {
+  const o = { id: e.id }
+  if (e.sets != null) o.sets = e.sets
   const mode = modeOf(e)
   if (mode === 'cardio') {
     // Written out for the same reason as 'time' below: swings set to cardio would otherwise
@@ -148,6 +158,7 @@ function cleanEx(e, unit) {
     if (e.m != null) o.m = e.m
     if (e.weight) o.weight = e.weight
   } else {
+    if (e.mode === 'reps' && isCardio(exercise)) o.mode = 'reps'
     if (e.reps != null) o.reps = e.reps
     if (e.weight) o.weight = e.weight
     // Pyramid sets are the prescription itself; without them a "12 · 8 · 6 · Max · 12" arrives as 5 × 12.
@@ -161,7 +172,7 @@ function cleanEx(e, unit) {
   }
   // How the exercise is logged travels too (issues #31/#32) — the bodyweight flag only when
   // it disagrees with the catalogue, since agreeing is what the other end already assumes.
-  if (e.bodyweight != null && e.bodyweight !== isBodyweightEq(e.id)) o.bodyweight = e.bodyweight
+  if (e.bodyweight != null && e.bodyweight !== isBodyweightEq(exercise)) o.bodyweight = e.bodyweight
   // Reps work and timed holds (a per-side hold is an L and an R hold per set); never cardio.
   if (e.side && mode !== 'cardio') o.side = true
   // Progression settings travel with the plan — a shared Greyskull routine that arrives
@@ -314,6 +325,7 @@ function cleanCustom(c) {
   const url = cleanUrl(c.url)
   if (url) o.url = url
   if (typeof c.eq === 'string' && c.eq) o.eq = c.eq
+  for (const k of ['assisted', 'fullBody', 'singleBell']) if (typeof c[k] === 'boolean') o[k] = c[k]
   // From before the 1.4.5 split (no `mv: 2`, an older app's file or exercise): "Lats & upper back"
   // was one muscle, so it is both, and what goes on is in the new model and says so.
   const split = list => (c.mv === MUSCLE_MODEL || !Array.isArray(list) ? list : list.flatMap(m => (m === 'upper-back' ? ['lats', 'upper-back'] : [m])))
@@ -337,9 +349,9 @@ export function buildPlanBundle(S, name) {
     ...(r.prog ? { prog: r.prog } : {}),
     ...(r.excludeFromProgression === true ? { excludeFromProgression: true } : {}),
     ...(routineNoteOf(r) ? { note: routineNoteOf(r) } : {}),
-    ex: (r.ex || []).map(e => cleanEx(e, unit))
+    ex: (r.ex || []).map(slot => mapSlot(slot, e => cleanEx(e, unit)))
   }))
-  const usedIds = new Set(routines.flatMap(r => r.ex.map(e => e.id)))
+  const usedIds = new Set(routines.flatMap(r => r.ex.flatMap(slotExerciseIds)))
   const customEx = (S.customEx || [])
     .filter(c => usedIds.has(c.id))
     .map(cleanCustom)
@@ -393,15 +405,18 @@ export function parsePlan(raw, destinationUnit = 'kg') {
   }
   const sourceUnit = declaredPlanUnit(data)
   const customEx = (Array.isArray(data.customEx) ? data.customEx : []).filter(c => c && c.id)
-  const known = new Set(customEx.map(c => c.id))
+  const known = new Map(customEx.map(c => [c.id, c]))
   let dropped = 0
   const routines = data.routines.filter(r => r && Array.isArray(r.ex)).map(r => ({
     ...r,
-    ex: r.ex.filter(e => {
+    ex: r.ex.map(e => e?.members ? withCustomDefaults(e, known) : e).filter(e => {
+      if (e?.members !== undefined) {
+        if (groupMembers(e).length !== 3 || !slotExerciseIds(e).every(id => known.has(id) || builtinById(canonicalExId(id)))) throw notPlan()
+      }
       const ok = !!e && (known.has(e.id) || !!EXIDX[e.id])
       if (!ok) dropped++
       return ok
-    }).map(e => {
+    }).map(slot => mapSlot(slot, e => {
       // The exercises pass through as written, so the fields that carry numbers into the
       // planner get the same clamps on the way in that they get on the way out. A drawing's id
       // (the female figure of an exercise) becomes the exercise's own.
@@ -428,14 +443,15 @@ export function parsePlan(raw, destinationUnit = 'kg') {
       const warmChoice = cleanWarmupChoice(e)
       const inc = Number(e.inc)   // a string step passed "> 0" and then reached the weight sums as one
       const engine = { ...cleanFailureSets(e, modeOf(e)), ...cleanTmFields(e, modeOf(e), sourceUnit || destination) }
-      const { tm: _tm, tmU: _tmU, tmInc: _tmInc, accPct: _accPct, intSets: _intSets, intReps: _intReps, intPct: _intPct, intWins: _intWins, backoffPct: _backoffPct, backoffReps: _backoffReps, failureSets: _failureSets, ...e2 } = e
+      const { group, groupStages, members, bounds, tm: _tm, tmU: _tmU, tmInc: _tmInc, accPct: _accPct, intSets: _intSets, intReps: _intReps, intPct: _intPct, intWins: _intWins, backoffPct: _backoffPct, backoffReps: _backoffReps, failureSets: _failureSets, ...e2 } = e
       const { warmupSets, warmup: _warmup, warmupRows: _warmupRows, intensifier, restSec, restOff: _restOff, warmupRestSec, warmupRestOff: _warmOff, sideRestSec: _sideRest, sideRestOff: _sideOff, subs: _subs, subCfg: _subCfg, nextRestSec: _nextRestSec, nextRestOff: _nextRestOff, pyramid: _pyramid, pyramidRest: _pyramidRest, pyramidWeight: _pyramidWeight, sgName: _sgName, sgRest: _sgRest, sgGap: _sgGap, sgCircuit: _sgCircuit, incline: _incline, level: _level, tempo: _tempo, repHold: _repHold, inc: _inc, ...passthrough } = e2
       if (!known.has(passthrough.id)) passthrough.id = canonicalExId(passthrough.id)
-      return convertedExercise({ ...passthrough, ...engine, ...cleanNextRest(e), ...(pyramid.length ? { pyramid } : {}), ...(pyramidRest.length ? { pyramidRest } : {}), ...(pyramidWeight.length ? { pyramidWeight } : {}), ...(warm ? { warmupSets: warm } : {}), ...warmChoice, ...(intens ? { intensifier: intens } : {}), ...(rest ? { restSec: rest } : restOff ? { restOff: true } : {}), ...(warmOff ? { warmupRestOff: true } : warmRest ? { warmupRestSec: warmRest } : {}), ...(sideOff ? { sideRestOff: true } : sideRest ? { sideRestSec: sideRest } : {}), ...(subs.length ? { subs } : {}), ...(sgName ? { sgName } : {}), ...(sgRest ? { sgRest } : {}), ...(sgGap ? { sgGap } : {}), ...(sgCircuit ? { sgCircuit } : {}), ...(incline > 0 ? { incline } : {}), ...(level > 0 ? { level } : {}), ...(Number.isFinite(inc) && inc > 0 ? { inc } : {}), ...(normalizeTempo(_tempo) ? { tempo: normalizeTempo(_tempo) } : {}), ...(modeOf(e) === 'reps' && cleanRepHold(_repHold) ? { repHold: cleanRepHold(_repHold) } : {}) }, sourceUnit || destination, destination)
-    })
+      const cfg = convertedExercise({ ...passthrough, ...engine, ...cleanNextRest(e), ...(pyramid.length ? { pyramid } : {}), ...(pyramidRest.length ? { pyramidRest } : {}), ...(pyramidWeight.length ? { pyramidWeight } : {}), ...(warm ? { warmupSets: warm } : {}), ...warmChoice, ...(intens ? { intensifier: intens } : {}), ...(rest ? { restSec: rest } : restOff ? { restOff: true } : {}), ...(warmOff ? { warmupRestOff: true } : warmRest ? { warmupRestSec: warmRest } : {}), ...(sideOff ? { sideRestOff: true } : sideRest ? { sideRestSec: sideRest } : {}), ...(subs.length ? { subs } : {}), ...(sgName ? { sgName } : {}), ...(sgRest ? { sgRest } : {}), ...(sgGap ? { sgGap } : {}), ...(sgCircuit ? { sgCircuit } : {}), ...(incline > 0 ? { incline } : {}), ...(level > 0 ? { level } : {}), ...(Number.isFinite(inc) && inc > 0 ? { inc } : {}), ...(normalizeTempo(_tempo) ? { tempo: normalizeTempo(_tempo) } : {}), ...(modeOf(e) === 'reps' && cleanRepHold(_repHold) ? { repHold: cleanRepHold(_repHold) } : {}) }, sourceUnit || destination, destination)
+      return slot.members ? cleanEx(cfg, destination, known.get(cfg.id)) : cfg
+    }))
   }))
   // Exercise units (#657): only kg or lb, and only for exercises the plan still holds.
-  const inPlan = new Set(routines.flatMap(r => r.ex.map(e => e.id)))
+  const inPlan = new Set(routines.flatMap(r => r.ex.flatMap(slotExerciseIds)))
   const exUnit = Object.fromEntries(Object.entries(data.exUnit && typeof data.exUnit === 'object' && !Array.isArray(data.exUnit) ? data.exUnit : {})
     .map(([id, u]) => [known.has(id) ? id : canonicalExId(id), u])
     .filter(([id, u]) => (u === 'kg' || u === 'lb') && inPlan.has(id)))
@@ -483,7 +499,7 @@ export function mergePlan(s, bundle, { schedule, rename = false } = {}) {
   if (!destination) unitError()
   const source = convertedBundle(bundle, destination)
   s.customEx = s.customEx || []
-  const exIdMap = {}
+  const exIdMap = Object.create(null)
   ;(source.customEx || []).forEach(c => {
     const candidates = s.customEx.filter(x => (x.n || '').toLowerCase() === (c.n || '').toLowerCase() && x.bp === c.bp)
     const equipment = customEquipment(c)
@@ -512,7 +528,7 @@ export function mergePlan(s, bundle, { schedule, rename = false } = {}) {
       ...(r.prog ? { prog: r.prog } : {}),
       ...(r.excludeFromProgression === true ? { excludeFromProgression: true } : {}),
       ...(routineNoteOf(r) ? { note: routineNoteOf(r) } : {}),
-      ex: (r.ex || []).map(e => ({ ...e, id: exIdMap[e.id] || canonicalExId(e.id) }))
+      ex: (r.ex || []).map(slot => mapSlot(slot, e => ({ ...e, id: exIdMap[e.id] || canonicalExId(e.id) })))
     })
   })
   if (schedule) {
@@ -819,7 +835,8 @@ export function planPrintHTML(S, owner, { routineId, probe = false, pictures = n
   const unit = S.unit || 'kg'
   const speedUnit = speedUnitOf(S)
   const single = routineId ? (S.routines || []).find(r => r.id === routineId) || null : null
-  const routines = routineId ? [single].filter(Boolean) : (S.routines || []).filter(r => r.ex && r.ex.length)
+  const routines = (routineId ? [single].filter(Boolean) : (S.routines || []).filter(r => r.ex && r.ex.length))
+    .map(r => materialize(S, r))
   const pics = {}
   if (pictures && typeof pictures === 'object') {
     for (const r of routines) for (const e of r.ex || []) if (isPrintPicture(pictures[e.id])) pics[e.id] = pictures[e.id]

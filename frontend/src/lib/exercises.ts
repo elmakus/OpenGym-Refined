@@ -3,6 +3,7 @@ import MUSCLE_MAP from './exercise-muscle-map.json' with { type: 'json' }
 import V13_IDS from './catalogue-v13-ids.json' with { type: 'json' }
 import { t, getVersion, exerciseNameSearchText, bindOwnExercise } from './i18n-core.ts'
 import { exerciseAliases, aliasSnapshot } from './exercise-aliases.js'
+import type { ExerciseCfg } from '../types/training.ts'
 import type { State, WeightUnit } from '../types/model.ts'
 import type { CatalogueExercise, ExOrId, Exercise } from '../types/library.ts'
 
@@ -352,6 +353,12 @@ export function defaultIncrement(exId: string | undefined, unit?: string): numbe
   const heavy = ex && HEAVY_BP.includes(ex.bp) && !BELL_EQ_ID.includes(ex.eq)
   if (unit === 'lb') return heavy ? 10 : 5
   return heavy ? 5 : 2.5
+}
+
+// Resolve the load step for reps-mode weight controls and progression. Timed exercises use
+// `inc` for seconds, so their optional weight column must not call this helper.
+export function weightIncrement(cfg: ExerciseCfg | null | undefined, unit?: string): number {
+  return cfg && cfg.inc! > 0 ? cfg.inc! : defaultIncrement(cfg?.id, unit)
 }
 
 export function isAssisted(idOrEx: AssistedRef): boolean {

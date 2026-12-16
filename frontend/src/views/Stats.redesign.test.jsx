@@ -10,15 +10,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MUSCLES, loadOfWeeklyPlan } from '../lib/muscles.ts'
 import { TARGET_MUSCLES, DEFAULT_TARGETS } from '../lib/muscle-targets.js'
 import { buildDemoState } from '../lib/demoSeed.js'
+import { buildSessionEntries } from '../lib/session-start.js'
+import { changeSet, toggleLogged } from '../lib/live-logging.ts'
+import { buildCompletedWorkout } from '../lib/finish-workout.ts'
 import { DEF } from '../store/useStore.js'
 import Stats from './Stats.jsx'
 import { pickFrom, pickerOptions } from './stats-pick.test-util.js'
 
-const mocks = vi.hoisted(() => ({ S: null, nav: vi.fn(), charts: [], maps: [], history: vi.fn() }))
+const mocks = vi.hoisted(() => ({ S: null, owner: {}, nav: vi.fn(), charts: [], maps: [], history: vi.fn() }))
 vi.mock('../store/useStore.js', async importOriginal => {
   const actual = await importOriginal()
-  const useStore = selector => selector({ S: mocks.S })
-  useStore.getState = () => ({ S: mocks.S, update: () => {} })
+  const useStore = selector => selector({ S: mocks.S, ownerSession: () => mocks.owner, update: fn => fn(mocks.S) })
+  useStore.getState = () => ({ S: mocks.S, ownerSession: () => mocks.owner, update: () => {} })
   return { ...actual, useStore }
 })
 vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.nav }))
@@ -65,6 +68,119 @@ const rows = () => [...muscles().querySelectorAll('[data-muscle-volume]')]
 const rowOf = m => muscles().querySelector(`[data-muscle-volume="${m}"]`)
 const btn = (scope, text) => [...scope.querySelectorAll('button')].find(b => b.textContent.trim() === text)
 const click = el => act(() => el.click())
+
+it('shows independent Strength trends with all calendar periods, retained preference, original exclusions and history details', () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 2, 31, 15))
+  const workouts = [100, 100, 99.99, 99.99, 200].map((w, i) => ({
+    id: 'sample' + i, d: '2026-01-0' + (i + 1), start: new Date(2026, 0, i + 1).getTime(),
+    entries: [{ id: '0025', noProg: i === 4, sets: [{ w, r: 8, done: true }] }],
+  }))
+  const S = small({ workouts })
+  const before = clone(S)
+  mount(S)
+  const trends = () => card('#stats-lifts [data-strength-trends]')
+  expect(trends()).toBeTruthy()
+  expect(trends().textContent).toContain('3 months')
+  expect(trends().textContent).toContain('4 of 5')
+  expect(trends().textContent).toContain('barbell')
+  expect(trends().textContent).toContain('Stable')
+  expect(trends().textContent).toContain('0.0%')
+  expect(trends().textContent).not.toContain('-0.0%')
+  expect(trends().textContent).toMatch(/Jan/)
+  click(trends().querySelector('details button'))
+  expect(mocks.history).toHaveBeenCalledWith('0025')
+  mount(small({ workouts: [workouts[4]] }))
+  expect(trends().textContent).toContain('No comparable set with known resistance.')
+  expect(trends().textContent).toContain('Excluded or non-rep work')
+  mount(S)
+  expect(pickerOptions(trends(), 'Period')).toEqual([...Array.from({ length: 24 }, (_, i) => i ? (i + 1) + ' months' : '1 month'), 'All time'])
+  pickFrom(trends(), 'Period', '1 month')
+  expect(S).toEqual({ ...before, trendMonths: 1 })
+  mount({ ...S })
+  expect(trends().textContent).toContain('No data')
+  pickFrom(trends(), 'Period', '24 months')
+  mount({ ...mocks.S })
+  expect(trends().textContent).toContain('24 months')
+  pickFrom(trends(), 'Period', 'All time')
+  expect(mocks.S.trendMonths).toBe(0)
+  mount({ ...mocks.S })
+  expect(trends().textContent).toContain('4 of 5')
+})
+
+it('classifies before rounding and selects the disjoint windows from valid leap-month observations', () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2024, 2, 31, 15))
+  const days = ['02-28', '02-29', '03-01', '03-02', '03-03', '03-04', '03-31', '04-01']
+  const show = entries => {
+    const workouts = entries.map((e, i) => {
+      const d = '2024-' + days[i]
+      return { id: d, d, start: Date.parse(d + 'T12:00:00'), entries: [e] }
+    })
+    mount(small({ workouts, trendMonths: 1 }))
+    return card('[data-strength-trends] details button').textContent
+  }
+  const lift = (w, r = 10) => ({ id: '2330', sets: [{ w, r, done: true }] })
+  const six = [99, 50, 50, 55, 52, 51, 50.99, 99].map(w => lift(w))
+  const initial = show(six)
+  expect(initial).toContain('6 of 6 workouts valid')
+  expect(initial).toMatch(/29 Feb – 31 Mar|Feb 29 – Mar 31/)
+  expect(initial).toContain('Rising +2.0%')
+  six[3] = lift(55, 86)
+  const five = show(six)
+  expect(five).toContain('5 of 6 workouts valid')
+  expect(five).toContain('Stable +2.0%')
+  expect(five).toContain('Reps outside the model range')
+  const four = [99, 50, 50, 49, 49].map(w => lift(w))
+  expect(show(four)).toContain('Falling -2.0%')
+  four[4] = lift(49.01)
+  expect(show(four)).toContain('Stable -2.0%')
+  expect(show(four.slice(0, 4))).toContain('Not enough data')
+  const pair = (l, r) => ({ id: '2330', target: { side: true },
+    sets: [{ done: true, w: 30, r: l + r, sides: { L: { w: 30, r: l, done: true }, R: { w: 30, r, done: true } } }] })
+  const pairs = [10, 10, 10, 5, 5].map(l => pair(l, 20 - l))
+  expect(show(pairs)).toMatch(/Rising \+2\.4%.*Left -11\.3%.*Right \+16\.0%/)
+  expect(show(pairs.slice(0, 4))).not.toMatch(/Left|Right/)
+  // The two increases are 2.368% and 2.361%, both displayed as +2.4%.
+  expect(show([5, 5, 5, 6, 6].map(l => pair(l, l + 1))).match(/%/g)).toHaveLength(1)
+})
+
+it.each([
+  [40, 41.5, 'Rising +3.8%'], [20, 20.75, 'Rising +3.8%'], [40, 38.5, 'Falling -3.8%'],
+  [40, 41.49, 'Rising +3.7%'], [40, 39.98, 'Stable -0.1%'],
+])('shows one correctly rounded change for both sides from %s to %s kg', (from, to, expected) => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 2, 31, 15))
+  const routine = { id: 'r', ex: [{ id: '0189', side: true, sets: 1, repsMin: 12, reps: 20, prog: 'adp' }] }
+  const S = small({ routines: [routine] })
+  for (const [i, w] of [from, from, to, to].entries()) {
+    const d = '2026-03-0' + (i + 1), start = Date.parse(d + 'T12:00:00')
+    S.active = { id: d, d, routineId: routine.id, start, exposureStart: start }
+    S.active.entries = buildSessionEntries(S, routine)
+    const [e] = S.active.entries
+    expect(changeSet(S, e, 0, 'w', w, 'L')).toBe(true)
+    for (const [side, reps] of [['L', 6], ['R', 7]]) {
+      changeSet(S, e, 0, 'r', reps, side)
+      expect(toggleLogged(S, e, 0, side)).toBe(true)
+    }
+    S.workouts.push(clone(buildCompletedWorkout(S.active, { end: start + 60000 })))
+  }
+  S.active = null
+  mount(S)
+  const result = card('[data-strength-trends] details button').textContent
+  expect(result).toContain(expected)
+  expect(result).not.toMatch(/Left|Right/)
+})
+
+it('a deferred period choice belongs to the profile that opened it', () => {
+  const original = small({ trendMonths: 3 })
+  mount(original)
+  mocks.S = small({ trendMonths: 2 })
+  mocks.owner = {}
+  pickFrom(card('[data-strength-trends]'), 'Period', 'All time')
+  expect(mocks.S.trendMonths).toBe(2)
+  expect(original.trendMonths).toBe(3)
+})
 
 describe('Stats redesign: Overview', () => {
   it('shows the streak once, folds Challenges, lists three recent workouts and History has the rest', () => {

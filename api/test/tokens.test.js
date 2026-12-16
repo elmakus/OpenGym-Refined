@@ -216,3 +216,42 @@ test('mergeScoped: a plans token sets how an exercise is loaded (#1425)', () => 
   assert.equal('loadKind' in bw, false);
   assert.equal('barWeights' in bw, false);
 });
+
+test('earned stages, reset keys and frozen workout evidence stay private on scoped reads and edits', () => {
+  const S = doc();
+  const context = [[['done', 'inactive', 'other'], 10, 15], true, []];
+  const key = JSON.stringify([context, 2]);
+  S.groupStages = { [key]: { earned: true, _ts: 10 } };
+  S.resetIds = { groupStages: [key], workouts: ['w0'], dayNotes: ['2026-01-01'] };
+  S.workouts[0].mass = 81.5;
+  S.workouts[0].entries = [{ id: 'done', group: { context, stage: 1 }, sets: [{ w: 20, r: 8 }] }, { id: 'single', sets: [] }];
+  const before = structuredClone(S);
+  const write = { workouts: 'apply', plans: 'apply' };
+  for (const scopes of [{ notes: 'view' }, { bodyweight: 'view' }, { workouts: 'view' }, write]) {
+    const view = scopedState(S, scopes);
+    assert.ok(!JSON.stringify(view).includes('inactive'));
+    assert.ok(!Object.hasOwn(view, 'groupStages'));
+    assert.deepEqual(view.resetIds, { workouts: ['w0'], dayNotes: ['2026-01-01'] });
+    if (view.workouts) {
+      assert.ok(!Object.hasOwn(view.workouts[0], 'mass'));
+      assert.deepEqual(view.workouts[0].entries[0], { id: 'done', sets: [{ w: 20, r: 8 }] });
+    }
+    assert.deepEqual(mergeScoped(S, view, scopes), { next: S, touched: [] });
+  }
+  const edit = structuredClone(scopedState(S, write));
+  edit.workouts[0].entries.reverse();
+  edit.workouts[0].entries[1].sets[0].r = 9;
+  edit.workouts.unshift({ id: 'w2', entries: [{ id: 'done', sets: [] }] });
+  const { next, touched } = mergeScoped(S, edit, write);
+  assert.deepEqual(touched, ['workouts']);
+  assert.deepEqual(next.workouts[0], edit.workouts[0]);
+  assert.equal(next.workouts[1].entries[1].sets[0].r, 9);
+  assert.deepEqual(next.workouts[1].entries[1].group, S.workouts[0].entries[0].group);
+  assert.equal(next.workouts[1].mass, 81.5);
+  for (const k of ['groupStages', 'resetIds', '_rev', '_wid']) assert.deepEqual(next[k], S[k]);
+  assert.deepEqual(S, before);
+  for (const sent of [{ groupStages: {} }, { resetIds: S.resetIds }, { workouts: [{ id: 'w1', mass: 65 }] },
+    { workouts: [{ id: 'new', entries: [{ id: 'done', group: { context, stage: 2 } }] }] }]) {
+    assert.throws(() => mergeScoped(S, sent, write), e => e.status === 403 && e.code === 'scope');
+  }
+});

@@ -18,6 +18,7 @@
 // hint: three workouts in the last 30 days, so a new profile is not told its back is neglected.
 // The card can be put away for the day (S.recoveryHintDay) and switched off (S.recoveryHint).
 import { loadOfWorkouts, loadOfRoutine } from './muscles.ts'
+import { materialize } from './exercise-groups.ts'
 import { workoutAt, effectiveRoutines } from './history.ts'
 import { t } from './i18n.js'
 import { DAYN, fmtDate, todayISO } from './format.ts'
@@ -105,7 +106,7 @@ export function recoveryHint(S, { now = Date.now(), today = iso(now), fatigue = 
     return region ? { kind: 'rest', region, day: lastDay(REGIONS[region]) } : null
   }
   if (routines.length) {
-    const load = loadOfRoutine({ ex: routines.flatMap(r => r.ex || []) })
+    const load = loadOfRoutine({ ex: routines.flatMap(r => materialize(S, r).ex || []) })
     const heavy = recovering.filter(r => regionSets(load, r) >= HINT_HEAVY_SETS)
       .sort((a, b) => regionSets(load, b) - regionSets(load, a))
     if (heavy.length) return { kind: 'lighter', region: heavy[0], day: lastDay(REGIONS[heavy[0]]), routine: routines.map(r => r.name).join(' + ') }

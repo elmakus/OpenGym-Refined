@@ -10,7 +10,7 @@
 import { stripBidi } from './bidi.js'
 import { EXIDX } from './exercises.ts'
 import { t } from './i18n.js'
-import { exerciseNameText, fmtNum, fmtVol } from './format.ts'
+import { exerciseNameText, fmtNum, fmtPlate, fmtVol } from './format.ts'
 import { setLabel, supersetUnits, modeOf, isBw, EFFORT, effortOf, sessionVolume, exNoteFor } from './history.ts'
 import { viewRow, exUnitTag, exUnitOf } from './ex-unit.js'
 import { hasCompletedWork, isWarmupRow } from './workout-model.ts'
@@ -26,6 +26,7 @@ import { TILES } from './live-layout.js'
 import { recordBaseline, recordHint, recordHintText, recordHintsOn } from './set-records.js'
 import { sessionHistory } from './backfill.js'
 import { entryDbLoad } from './dumbbells.ts'
+import { visibleSet } from './live-logging.ts'
 import { formulaOf } from './onerm.ts'
 import { setBandsOf, bandText, bandsOf } from './bands.js'
 
@@ -152,19 +153,20 @@ export function setValues (S, A, entryIdx, setIdx, keys, opts = {}) {
   const row = (() => { try { return viewRow(S, e.id, s) } catch { return s } })()
   const work = (e.sets || []).filter(x => !isWarmupRow(x))
   const warm = !!isWarmupRow(s)
+  const visible = visibleSet(S, e, row)
   const put = (k, v) => { const c = clip(v, k === 'notes' ? NOTE_MAX : TEXT_MAX); if (c) out[k] = c }
   for (const k of keys) {
-    if (!TILES[k]?.set) continue
+    if (!TILES[k]?.set || (visible !== row && (k === 'reps' || k === 'pr'))) continue
     try {
       switch (k) {
         case 'ex': put(k, exName(e)); break
         case 'setOf': put(k, warm ? t('Warm-up') + ' ' + ((e.sets || []).filter(isWarmupRow).indexOf(s) + 1) : t('Set {0} of {1}', work.indexOf(s) + 1, work.length)); break
-        case 'target': put(k, stripBidi(setLabel(e.id, row, cfg, speedUnitOf(S))) + exUnitTag(S, e.id)); break
+        case 'target': if (visible) put(k, stripBidi(setLabel(e.id, visible, cfg, speedUnitOf(S))) + exUnitTag(S, e.id)); break
         case 'weight': {
           if (mode !== 'reps') break
           const w = numish(row.w)
-          if (isBw(cfg)) put(k, w > 0 ? `+${fmtNum(w)} ${exUnitOf(S, e.id)}` : t('Body weight'))
-          else if (w != null) put(k, `${fmtNum(w)} ${exUnitOf(S, e.id)}`)
+          if (isBw(cfg)) put(k, w > 0 ? `+${fmtPlate(w)} ${exUnitOf(S, e.id)}` : t('Body weight'))
+          else if (w != null) put(k, `${fmtPlate(w)} ${exUnitOf(S, e.id)}`)
           break
         }
         case 'reps': { const r = numish(row.r); if (mode === 'reps' && r != null) put(k, fmtNum(Math.round(r))); break }

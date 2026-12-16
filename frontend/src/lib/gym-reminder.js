@@ -122,12 +122,12 @@ export function statusOf(S, now = new Date()) {
 }
 
 function leftCopy() {
-  let prefs = { graceMin: 5, leaveGym: null }
+  let prefs = { leaveGym: null }
   try { prefs = readForgottenPrefs() } catch { /* no storage: the defaults */ }
   return {
     leaveGym: prefs.leaveGym !== false,
     leftTitle: t('Looks like you left the gym'),
-    leftBody: t('Finish the workout now? Otherwise it ends by itself in {0} minutes.', prefs.graceMin),
+    leftBody: t('Finish workout?'),
     leftFinish: t('Finish now'),
     leftKeep: t('Keep going'),
   }

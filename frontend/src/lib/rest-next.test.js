@@ -15,6 +15,7 @@ describe('the next set, in a line', () => {
 
   it('a hold, a cardio block, bodyweight reps, a per-side set, a warm-up and pounds', () => {
     expect(restNextLine(S([{ id: 'x1', n: 'Plank', target: { mode: 'time', sec: 45 }, sets: [{ done: false }] }]), 0)).toBe('Plank, 45 s')
+    expect(restNextLine(S([{ id: '0334', target: { mode: 'time' }, sets: [{ sec: 45, w: 12.25 }] }]), 0)).toContain('12.25 kg, 45 s')
     expect(restNextLine(S([{ id: 'x2', n: 'Treadmill', target: { mode: 'cardio' }, sets: [{ min: 20, done: false }] }]), 0)).toBe('Treadmill, 20 min')
     expect(restNextLine(S([{ id: 'x3', n: 'Pull-up', target: { mode: 'reps' }, sets: [{ w: 0, r: 8, done: false }] }]), 0)).toBe('Pull-up, 8 reps')
     expect(restNextLine(S([{ id: 'x4', n: 'Lunge', target: { mode: 'reps' }, sets: [{ sides: { L: { w: 20, r: 10, done: false }, R: { w: 20, r: 10, done: false } } }] }]), 0)).toBe('Lunge, 20 kg × 10 per side')
@@ -30,4 +31,19 @@ describe('the next set, in a line', () => {
     expect(restOverTitle('')).toBe('Rest’s over. Next set!')
     expect(restNextLine({}, 0)).toBe('')
   })
+})
+
+it('keeps the upcoming load and shows reps only for a visible open side', () => {
+  const sides = { L: { done: true, w: 20, r: 15 }, R: { done: false, w: 20, r: 13 } }
+  const pair = { r: 28, sides }
+  const st = S([{ ...bench, sets: [pair] }], { hideSuggestedReps: true })
+  const line = restNextLine(st, 0)
+  expect(line).toMatch(/, 20 kg$/)
+  sides.R.r = 8
+  pair.r = 23
+  expect(restNextLine(st, 0)).toBe(line)
+  sides.R.r = 13
+  pair.r = 28
+  sides.R.repOrigin = 'revealed'
+  expect(restNextLine(st, 0)).toMatch(/, 20 kg × 13 per side$/)
 })
