@@ -21,6 +21,12 @@ function nextRung(from: number, to: number, step: WarmupStep, floor: number, ass
   return from >= to ? to : snapRung((from + to) / 2, to, step, floor)
 }
 
+export function withRungWeight(row: SetRow, w: number | null): SetRow {
+  return isSideSet(row)
+    ? syncSideAggregate({ ...row, sides: { L: { ...row.sides.L, w }, R: { ...row.sides.R, w } } })
+    : { ...row, w }
+}
+
 /**
  * Recompute the warm-up block so it ramps toward the weight the work rows ACTUALLY carry.
  *
@@ -50,11 +56,7 @@ export function rerampWarmups(rows: SetRow[], step: WarmupStep | null = 2.5, flo
     const w = step == null ? null : isRungRow(out[i])
       ? rungWeight(out[i], target, step, floor, assisted)
       : nextRung(from, target, step, floor, assisted)
-    // A per-side warm-up ramps the same bar for both limbs: set each side's weight and resync
-    // the aggregate, so the L/R rows and the row's own `w` agree. A straight row sets `w` alone.
-    out[i] = isSideSet(out[i])
-      ? syncSideAggregate({ ...out[i], sides: { L: { ...out[i]!.sides!.L, w }, R: { ...out[i]!.sides!.R, w } } })
-      : { ...out[i], w }
+    out[i] = withRungWeight(out[i]!, w)
     from = w ?? 0
   }
   return out

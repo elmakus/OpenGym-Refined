@@ -23,6 +23,7 @@
 // your own scales with your progress instead of freezing at the day you saved it.
 import { isOn } from './modules.js'
 import { modeOf, isBw, isPerSide } from './history.ts'
+import { withRungWeight } from './history/warmups.ts'
 import { hasCompletedWork, isWarmupRow, makeSideSet } from './workout-model.ts'
 import { exerciseOf, isAssisted } from './exercises.ts'
 import { rungWeight } from './warmup-snap.js'
@@ -210,11 +211,19 @@ export function withWarmupBlock(S, cfg, rows, opts) {
   if (cfg?.warmup === 'own' && rows.some(isWarmupRow)) {
     const rungs = ownRowsOf(cfg)
     const position = row => rungs.findIndex(r => sameRung(r, row))
+    const work = workLoadOf(rows)
+    const retained = r => r.edited || hasCompletedWork(r) || r.rechecked || r.restSec != null || r.note || r.tag || r.media
     for (const old of rows.filter(isWarmupRow)) {
-      const i = block.findIndex(r => sameRung(r, old))
-      const fixed = old.edited || hasCompletedWork(old)
-      if (i >= 0) block[i] = fixed ? old : { ...old, ...block[i] }
-      else if (fixed || old.rechecked || old.restSec != null || old.note || old.tag || old.media) block.push(old)
+      let i = block.findIndex(r => sameRung(r, old))
+      if (i < 0 && !retained(old)) continue
+      // Keep edited rungs that still fit. A collapsed automatic rung keeps its notes and reps.
+      const fits = i >= 0 && old.w <= block[i].w && old.w > (block[i - 1]?.w ?? -1)
+      const fixed = hasCompletedWork(old) || old.weightOrigin === 'manual' || (old.edited && fits)
+      const w = block[i]?.w ?? rungWeight(old, work, opts?.grid, opts?.floor)
+      const row = fixed ? old : withRungWeight(old, w)
+      if (i < 0 && !fixed) i = block.findIndex(r => r.w === w && !retained(r))
+      if (i >= 0) block[i] = row
+      else block.push(row)
     }
     block.sort((a, b) => position(a) - position(b))
   }

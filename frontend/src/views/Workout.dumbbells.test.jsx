@@ -583,6 +583,20 @@ describe('live Cards', () => {
     const S = { ...clone(DEF), routines: [r], workoutView: 'cards', stackWeights: { 2330: { weights } } }
     return act(async () => mount(buildSessionEntries(S, r), S, r.id))
   }
+  it.each([false, true])('refreshes a noted Own rung when the two loads coincide (typed reps %s)', async typed => {
+    await ownRamp(Array.from({ length: 39 }, (_, i) => 5 + i * 2.5), [{ wp: 50, r: 8 }, { wp: 75, r: 5 }])
+    const work = weight(0)
+    type(work, '15')
+    expect(sets().map(s => s.w)).toEqual([7.5, 10, 15, 15])
+    act(() => useStore.getState().update(s => { s.active.entries[0].sets[1].note = 'Check grip' }))
+    if (typed) type(reps(1), '9')
+    type(work, '7.5')
+    expect(sets().map(s => s.w)).toEqual([5, 7.5, 7.5])
+    expect(sets()[0]).toMatchObject({ wp: 75, note: 'Check grip', r: typed ? 9 : 5 })
+    type(work, '15')
+    expect(sets().map(s => s.w)).toEqual([7.5, 10, 15, 15])
+    expect(sets()[1]).toMatchObject({ wp: 75, note: 'Check grip', r: typed ? 9 : 5 })
+  })
   it.each(['2330', BENCH])('rounds the computed Own warmup before comparing %s stock on edits and Start', async id => {
     const weights = [5, 10, 16.65, 16.66, 16.67]
     const stock = id === BENCH ? { dumbbells: { kg: { weights } } } : { stackWeights: { [id]: { weights } } }
