@@ -34,6 +34,8 @@ export function assistanceRung(x, work, grid) {
 export function rungWeight(rung, work, grid, floor = 0, assisted = false) {
   if (assisted) return assistanceRung(work * (2 - (rung.wp || 0) / 100), work, grid)
   if (!(work > 0)) return 0
+  // A fixed-bar rack can have a different lightest bar from the plate-loading default.
+  if (floor > 0 && Array.isArray(grid) && !grid.includes(floor)) floor = grid[0] ?? 0
   if (rung.wb) return Math.min(work, Math.max(0, floor))
   const pct = Number(rung.wp)
   if (!(pct > 0)) return 0

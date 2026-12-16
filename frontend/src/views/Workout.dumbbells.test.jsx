@@ -577,6 +577,26 @@ describe('live Cards', () => {
     const S = { ...clone(DEF), routines: [r], workoutView: 'cards', stackWeights: { 2330: { weights } } }
     return act(async () => mount(buildSessionEntries(S, r), S, r.id))
   }
+  it.each([
+    [{ wp: 50 }, [10, 15, 25, 30], 30, 15],
+    [{ wb: true }, [25, 35, 50], 50, 25],
+  ])('logs an Own rung %j on a fixed bar and refuses a manual off-list weight', async (rung, weights, work, expected) => {
+    const id = 'fixed-curl', customEx = [{ id, n: 'Fixed curl', eq: 'barbell', custom: true }]
+    const r = { id: 'r', ex: [{ id, sets: 2, reps: 10, prog: 'adp', warmup: 'own', warmupRows: [{ ...rung, r: 8 }] }] }
+    const S = { ...clone(DEF), customEx, routines: [r], workoutView: 'cards',
+      loadKind: { [id]: { kind: 'none' } }, stackWeights: { [id]: { weights } } }
+    registerCustom(customEx)
+    try {
+      await act(async () => mount(buildSessionEntries(S, r), S, r.id))
+      type(weight(0), String(work))
+      expect(sets().map(s => s.w)).toEqual([expected, work, work])
+      tick(0)
+      expect(sets()[0]).toMatchObject({ done: true, w: expected, r: 8 })
+      type(weight(0), '20')
+      expect(useUI.getState().toastMsg).toContain('Enter an available weight')
+      expect(sets()[0].w).toBe(expected)
+    } finally { registerCustom([]) }
+  })
   it.each(['direct', 'step', 'correct'])('builds the same Own ramp on a %s first work load', async path => {
     await ownRamp([25, 50, 55], [{ wp: 50, r: 5 }])
     const input = weight(0)

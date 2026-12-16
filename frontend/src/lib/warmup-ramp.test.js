@@ -60,6 +60,10 @@ describe('rounding to what the gym can load', () => {
     expect(rungWeight({ wp: 40 }, 40, 2.5, 20)).toBe(20)
     expect(rungRows([{ wp: 40, r: 5 }, { wp: 95, r: 1 }, { wp: 99, r: 1 }], { work: 40, grid: 2.5, floor: 20 }).map(r => r.w)).toEqual([20, 37.5])
   })
+  it('uses fixed bars for both percentage and bare-bar rungs when the default bar is unavailable', () => {
+    expect(rungWeight({ wp: 50 }, 30, [10, 15, 25, 30], 20)).toBe(15)
+    expect(rungWeight({ wb: true }, 50, [25, 35, 50], 20)).toBe(25)
+  })
   it('drops a rung that lands on the one before it', () => {
     // 50 kg bench: bar, then 70% = 35. A 30 kg bench: bar (20) and 70% = 21 → 20, one rung.
     expect(rungRows([{ wb: true, r: 10 }, { wp: 70, r: 3 }], { work: 30, grid: 2.5, floor: 20 }).map(r => [r.w, r.r])).toEqual([[20, 10]])

@@ -161,6 +161,24 @@ it('opens count and Own assistance ramps on non-harder pins and preserves their 
   expect(weightLadder(S, a, 45).v).toEqual([0, 5, 15, 30, 40, 45, 55])
 })
 
+it.each([50, 70, 80])('can log every Own assistance rung on the 5–100 kg stack below %i kg', mass => {
+  const pins = stackFromStep(5, 5, 20, true)
+  const S = { ...stack(pins), unit: 'kg', active: { id: 'a', start: 1000, mass }, workouts: [] }
+  const plan = { ...a, sets: 2, repsMin: 6, reps: 10, prog: 'adp',
+    warmup: 'own', warmupRows: [{ wp: 50, r: 8 }, { wp: 75, r: 5 }] }
+  for (const w of pins.filter(pin => pin < mass)) {
+    const [e] = buildSessionEntries(S, { id: 'r', ex: [plan] })
+    expect(changeSet(S, e, 0, 'w', w)).toBe(true)
+    expect(e.sets).toHaveLength(4)
+    for (const i of [0, 1]) {
+      expect(pins).toContain(e.sets[i].w)
+      expect(e.sets[i].w).toBeGreaterThanOrEqual(w)
+      expect(e.sets[i].w).toBeLessThan(mass)
+      expect(toggleLogged(S, e, i)).toBe(true)
+    }
+  }
+})
+
 it('preserves logged warmup limbs and handles native assistance steps below body mass', () => {
   const warm = { phase: 'warmup', w: 10, sides: { L: { w: 10, done: true }, R: { w: 10 } } }
   const step = loadChoices({}, { ...a, inc: 5 }, 80).ramp
