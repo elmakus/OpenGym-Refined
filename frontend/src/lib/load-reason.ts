@@ -91,7 +91,7 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
       !Number.isFinite(r.w)) return manual ? lines : [unavailable]
   const selected = r.selected == null ? '' : weight(r.selected)
   if (manual) {
-    if (!selected || r.kind === 'optional') return lines
+    if (!selected || (r.kind === 'optional' && r.selected === 0)) return lines
     if (r.kind !== 'last' || r.left == null || r.right == null) lines.push(t('The original suggestion was {0}.', selected))
   }
   const evidence = (a: Observation, live = false) => join(live ? t('This workout') : date(a.d), t('Set {0}', a.set),
@@ -130,7 +130,7 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
     case 'session': lines.push(join(t('This workout'), t('Target {0}', raw))); break
     case 'confirmed': lines.push(t('You previously confirmed {0}.', raw)); break
     case 'optional':
-    case 'body': return [...lines, t('No extra weight was prescribed.')]
+    case 'body': lines.push(t('No extra weight was prescribed.')); break
     case 'bar': return [...lines, join(t('Bar only'), selected)]
     case 'inherit':
       if (!(r.set > 0)) return [...lines, unavailable]

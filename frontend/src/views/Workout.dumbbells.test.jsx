@@ -15,6 +15,7 @@ import { overlayTakesBack } from '../lib/back.js'
 import { buildCompletedWorkout, savedIntervals } from '../lib/finish-workout.ts'
 import { outboundState } from '../lib/state-json.js'
 import { buildSessionEntries } from '../lib/session-start.js'
+import { defaultConfig } from '../lib/history.ts'
 import { goLighter } from '../lib/daily-form.js'
 import { finishCompare } from '../lib/finish-compare.js'
 import { todayISO } from '../lib/format.ts'
@@ -452,6 +453,52 @@ describe('Why this weight on live Android Cards', () => {
     check()
     tick(1)
     expect(sets()[1].loadReason).toEqual(frozen)
+  })
+
+  const carry = { id: '2917', ...defaultConfig('2917') }
+  const dumbbells = { kg: { weights: [1, 2, 2.5, 3, 4, 5, 6, 7, 7.5, 8, 9, 10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5, 30, 32.5, 35, 37.5, 40] } }
+  it.each(['en', 'pl'])('explains the carry minimum before and after a manual load and reopen in %s', lang => {
+    const polish = lang === 'pl'
+    if (polish) _setLangState('pl', pl)
+    start([carry], { dumbbells, lang, hideSuggestedReps: true })
+    const inspect = () => {
+      const timer = useUI.getState().timer
+      open(0, polish ? 'Dlaczego ten ciężar?' : 'Why this weight?')
+      const text = document.getElementById(popup().getAttribute('aria-describedby')).textContent
+      expect(text).toContain(polish ? 'Nie zaplanowano dodatkowego ciężaru.' : 'No extra weight was prescribed.')
+      expect(text).toContain(polish ? '1 kg na hantel to najmniejsza dostępna wartość.' : '1 kg per dumbbell is the minimum available.')
+      back()
+      expect(useUI.getState().timer).toBe(timer)
+      return text
+    }
+    expect(sets()[0]).toMatchObject({ w: 1, m: 20, loadReason: { kind: 'optional', target: 0, selected: 1, choice: 'minimum' } })
+    inspect()
+    type(reps(0), polish ? '7,5' : '7.5')
+    tick(0)
+    expect(sets()[0]).toMatchObject({ w: 7.5, m: 20, done: true })
+    const saved = clone(useStore.getState().S)
+    act(() => root.render(null))
+    useStore.setState({ S: saved })
+    act(() => root.render(<MemoryRouter><Workout /><RestTimer /><Modals /></MemoryRouter>))
+    expect(inspect()).toMatch(polish ? /7,5 kg na hantel wpisano ręcznie.*Pierwotna propozycja to 1 kg/ : /7\.5 kg per dumbbell manually.*original suggestion was 1 kg/)
+    const finished = buildCompletedWorkout(saved.active).entries[0].sets[0]
+    expect(finished).toMatchObject({ w: 7.5, m: 20, done: true })
+    expect(finished).not.toHaveProperty('loadReason')
+  })
+
+  it.each([[0, 0], [11, 10]])('keeps a carry at %i kg distinct from the automatic minimum', (weight, w) => {
+    start([{ ...carry, weight }], weight ? { dumbbells } : {})
+    expect(sets()[0].w).toBe(w)
+    open(0)
+    expect(popup().textContent).toContain(weight ? '10 kg per dumbbell is the next available value below the target.' : 'No extra weight was prescribed.')
+    expect(popup().textContent).not.toContain('minimum')
+    back()
+    if (!weight) {
+      type(reps(0), '7.5')
+      open(0)
+      expect(popup().textContent).toContain('7.5 kg per dumbbell manually')
+      expect(popup().textContent).not.toMatch(/original suggestion|0 kg/)
+    }
   })
 
   it.each([[100, 14, 'maximum'], [5, 7, 'minimum']])(
