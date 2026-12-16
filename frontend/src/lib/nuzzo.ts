@@ -9,7 +9,7 @@ const bench = [127.49, 100.02, 78.88, 62.62, 50.10, 40.45, 33.01, 27.25, 22.79, 
 const leg = [100.30, 87.62, 76.41, 66.47, 57.67, 49.87, 42.96, 36.86, 31.47, 26.74, 22.59, 18.96, 15.79, 13.05, 10.69, 8.69, 7.04, 1]
 function curve(id: string) {
   const key = canonicalExId(id)
-  if (key === '0025' || key === '6813') return bench
+  if (key === '0025' || key === '3310' || key === '6813') return bench
   const ex = EXIDX[key]
   return key === '0760' || (ex?.mk === 'leg-press' && ex.bp === 'upper legs') ? leg : general
 }

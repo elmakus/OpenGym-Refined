@@ -96,9 +96,15 @@ it('uses factual overrides, excludes this workout and never invents a planned or
 })
 
 it('uses canonical bench and leg curves only for the supported lifts', () => {
-  for (const id of ['0025', '6813']) expect(capacityAt(id, 0.8)).toBe(8.82)
+  for (const id of ['0025', '3310', '6813']) expect(capacityAt(id, 0.8)).toBe(8.82)
   for (const id of ['0739', '0760', '1463']) expect(capacityAt(id, 0.8)).toBe(13.05)
   for (const id of ['1385', '1391', '1392', '2330']) expect(capacityAt(id, 0.8)).toBe(9.75)
+})
+
+it('reveals the flat barbell bench forecast at 60 kg after 80 kg × 12', () => {
+  const bench = { id: '3310', sets: [{ w: 60, r: 10 }] }
+  const S = { active, hideSuggestedReps: true, workouts: [workout([row(12, 80)], bench)] }
+  expect(repStepValue(S, bench, 0, 1)).toEqual([23, 'revealed'])
 })
 
 it('rounds an exact half only at final reveal and preserves a lower value', () => {
