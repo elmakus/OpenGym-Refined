@@ -97,7 +97,7 @@ export function actual(row?: SetRow, side?: Side): { w: number; r: number } | nu
 export function workFact(e: Entry, row: SetRow | undefined, mass: number | null, side?: Side) {
   if (isSideSet(row) !== isPerSide(e.target)) return null
   const a = actual(row, side)
-  return a && helps(meaningOf(e)) && mass != null && a.w >= mass ? null : a
+  return a && meaningOf(e) === 'assisted' && mass != null && a.w >= mass ? null : a
 }
 
 /** Missing ordinals and partial pairs must fail an all-work test, even in a sparse array. */

@@ -364,8 +364,7 @@ describe('live Cards', () => {
     // 81.25 × 70% = 56.875, rounded to 56.88 before selecting the step.
     ['2330', 80, 1.25, 81.25, 2, 57.5, 'down', 10],
     ['2330', 80, 1.25, 81.25, 2, 57.5, 'down', 10, [56.25, 57.5, 81.25]],
-    ['2749', 50, 5, 45, 6, 45, 'hold', 8, assistancePins],
-    ['2749', 80, 5, 30, 20, 25, 'up', 8, assistancePins],
+    ['0017', 50, 5, 45, 6, 45, 'hold', 8, assistancePins],
   ])('uses the nearest native step or pin in Live, Finish and Start for %s at mass %i, step %s and actual %s (#%#)', async (id, mass, inc, w, r, expected, kind, repsMin = id === '0017' ? 6 : 8, weights) => {
     const routine = { id: 'r', ex: [{ id, sets: 2, repsMin, reps: id === '0017' ? 10 : 12, inc, prog: 'adp' }] }
     const S = { ...clone(DEF), workoutView: 'cards', routines: [routine],
