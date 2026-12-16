@@ -18,7 +18,7 @@
 
 import { modeOf, repStep, rerampWarmups, isBw, isPerSide, entryExcluded, entryRoutineId, lastAcrossRoutines, restPauseGoal } from './history.ts'
 import { betterWeight, isAssisted, isLoadedEq, defaultIncrement, weightIncrement } from './exercises.ts'
-import { massAt, resistanceOf, unweighted, workFact } from './work-evidence.ts'
+import { enteringGroupStage, massAt, resistanceOf, unweighted, workFact } from './work-evidence.ts'
 import { isWarmupRow, isSideSet, syncSideAggregate, makeSideSet, isRestPauseSet } from './workout-model.ts'
 import { snapWeight, addStep, loadChoices } from './plates.ts'
 import { adpPrescription } from './adp.ts'
@@ -453,7 +453,8 @@ function sessionsIn(S: State, exId: string | undefined, fallback: ExerciseCfg | 
       session.weight = weight
     }
     const slot = entryRoutineId(w, entry)
-    out.push({ d: w.d, ...(slot ? { rid: slot } : {}), ...(entry.planned ? { planned: entry.planned } : {}), ...session })
+    out.push({ d: w.d, ...(slot ? { rid: slot } : {}), ...(entry.planned ? { planned: entry.planned } : {}),
+      ...(entry.group ? { group: entry.group } : {}), ...session })
   })
   return out
 }
@@ -765,7 +766,8 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
     // that stamped its plan can say so — this plan, or it would have restarted above. An older
     // one's target may hold a set count from a plan cut since, and it would be kept for good.
     const planSets = Math.max(1, cfg.sets || 1)
-    const reached = last.planned ? Math.max(planSets, (last.target && last.target.sets) || 0) : planSets
+    const entering = enteringGroupStage(cfg, last.group)
+    const reached = last.planned && !entering ? Math.max(planSets, (last.target && last.target.sets) || 0) : planSets
     const keep = reached > planSets ? { sets: reached } : {}
     if (!last.ok || rawGoal <= 0) return { policy, kind: 'hold', weight: note('body', 0, { reps: goal }), reps: goal || undefined, ...keep, why: ['Bodyweight: same target again until every set is clean.'] }
     // A ceiling turns "+1 rep forever" into a plan (issue #33). Past the top of the range the
@@ -776,6 +778,7 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
       const sets = reached + 1
       const rawBottom = Math.max(1, Math.min(cfg.reps || top, top))
       const bottom = step > 1 ? Math.max(step, snapReps(rawBottom, step)) : rawBottom
+      if (entering) return { policy, kind: 'hold', weight: note('restart', 0), reps: bottom }
       if (sets <= MAX_BW_SETS) return { policy, kind: 'up', weight: note('sets', 0, { reps: bottom, sets }), reps: bottom, sets, why: ['{0} reps in every set! Add a set and go back to {1}.', rawGoal, bottom] }
       // Out of sets worth adding: more volume is no longer the answer, load or a harder
       // variation is — and that is a decision for a person, not a policy.

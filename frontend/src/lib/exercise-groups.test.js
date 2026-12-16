@@ -222,6 +222,31 @@ it('requires the grown fourth set for floor progress but only the original three
   expect(open()).toMatchObject({ id: '0652', target: { sets: 3, reps: 9, repsMax: 10, restSec: 75 } })
 })
 
+it.each(['0017', '0652'])('keeps the planned count when a reorder returns to %s as the destination', id => {
+  const assisted = { id: '0017', prog: 'adp' }
+  const a = { ...assisted, repsMin: 9, reps: 10, members: [bw, lat] }
+  const b = { ...bw, reps: 9, repsMax: 10, members: [assisted, lat] }
+  const [before, after] = id === a.id ? [a, b] : [b, a]
+  const restSec = id === a.id ? 95 : 85
+  const plan = member => routine('pull', [{ ...member, sets: 3, restSec }])
+  const S = { routines: [plan(before)], workouts: [], stackWeights: withStack({}, a.id, Array.from({ length: 20 }, (_, i) => 5 + i * 5)) }
+  const train = (day, reps) => perform(S, S.routines[0], day, first(S).id === a.id ? 5 : null, reps, 3)
+  train(4, 9)
+  const previous = train(3, 10)
+  expect(awardGroups(S, previous, previous.end)).toEqual([[id, after.id]])
+  S.routines = [plan(after)]
+  const saved = train(2, 10)
+  expect(awardGroups(S, saved, saved.end)).toEqual([[after.id, id]])
+  expect(finishCompare(S, saved)[0].next).toMatchObject({ id, sets: 3, r: 9, w: id === a.id ? 5 : null })
+  const [entry] = buildSessionEntries(S, S.routines[0])
+  expect(entry).toMatchObject({ id, group: { stage: 2 }, target: { sets: 3, restSec, reps: 9 } })
+  expect(entry.sets).toHaveLength(3)
+  if (id === a.id) expect(entry.openingReason.floorSets).toBe(3)
+  else expect(entry.sets[0].loadReason.rule).toBe('restart')
+  const next = train(1, 9)
+  expect(finishCompare(S, next)[0].next).toMatchObject({ sets: 3, r: 10 })
+})
+
 it('initializes the loaded destination from its own two standalone exposures at a different range', () => {
   const S = { unit: 'kg', workouts: [], routines: [], stackWeights: withStack({}, lat.id, [40, 48, 49.5, 50, 60]) }
   const earlier = routine('before', [{ ...lat, sets: 1, repsMin: 8, reps: 12 }])

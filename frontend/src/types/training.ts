@@ -1,6 +1,6 @@
 // Types for the training libraries (lib/workout-model.ts, format, onerm, progression, history):
 // the shapes those files build and read beyond the profile document in model.ts.
-import type { Cluster, Drop, SetRow } from './model.ts'
+import type { Cluster, Drop, PerformedGroup, SetRow } from './model.ts'
 
 /** A per-side row's two limbs (issue #60). */
 export type Side = 'L' | 'R'
@@ -53,6 +53,7 @@ export type ProgPolicy = 'off' | 'linear' | 'adp' | 'greyskull' | 'double' | 'st
  */
 export interface ExerciseCfg {
   id?: string
+  group?: PerformedGroup
   sets?: number
   reps?: number
   repsMin?: number
@@ -186,6 +187,7 @@ export interface SessionRead {
 /** A past session for an exercise (lib/progression.ts sessionsFor): its read, day and plan. */
 export interface Session extends SessionRead {
   d?: string
+  group?: PerformedGroup
   /** The routine it was trained in. */
   rid?: string
   planned?: Planned

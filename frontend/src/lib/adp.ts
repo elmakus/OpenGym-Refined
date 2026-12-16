@@ -2,7 +2,7 @@
 // performed rows so that a correction or Undo can withdraw a previous increase.
 import type { Entry, SetRow, State, Workout } from '../types/model.ts'
 import type { CaptureLoad, ExerciseCfg, LoadChoice, LoadReason, Observation, Prescription } from '../types/training.ts'
-import { actual, allRequired, canProgress, compatible, helps, indexedWork, massAt, meaningOf, observation, ordinary, originalBounds, priorWork, resistanceOf, shapeOf, validLoad, workFact } from './work-evidence.ts'
+import { actual, allRequired, canProgress, compatible, enteringGroupStage, helps, indexedWork, massAt, meaningOf, observation, ordinary, originalBounds, priorWork, resistanceOf, shapeOf, validLoad, workFact } from './work-evidence.ts'
 import { effectiveLoad, enteredLoad, initialLoad } from './nuzzo.ts'
 import { loadChoices } from './plates.ts'
 import { repStep } from './history/modes.ts'
@@ -130,6 +130,7 @@ function floorPlan(prior: Prior, floor: number, bounds: [number, number], cfg: E
     if (entry === prior[0]?.entry) check = { sets, goal, met }
     if (!met) continue
     if (goal < max) goal++
+    else if (enteringGroupStage(cfg, entry.group)) { goal = min; extra = 0; capped = false }
     else if (sets < cap) { extra++; goal = min; capped = false }
     else capped = true
   }

@@ -15,6 +15,12 @@ import { entryAs, entryDbLoad } from './dumbbells.ts'
 
 export const exerciseKey = (S: Partial<State>, id: string): string => canonicalExId(mergedInto(S, canonicalExId(id)))
 
+// A transition keeps the destination's count. Stage one can still inherit standalone growth.
+export function enteringGroupStage({ group }: ExerciseCfg, previous: Entry['group']) {
+  return group && group.stage > 1 && (previous?.stage !== group.stage ||
+    JSON.stringify(previous.context) !== JSON.stringify(group.context))
+}
+
 /** Effective bounds per limb. Odd totals cannot represent a whole number on both limbs. */
 export function repBounds(cfg: ExerciseCfg, policy = cfg.prog): [number, number] | null {
   const step = repStep(cfg)
