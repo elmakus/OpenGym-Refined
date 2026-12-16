@@ -218,6 +218,34 @@ function train(S, sets, c = help) {
   return open(S, c)
 }
 
+it.each([1, 4])('earns from MIN on immediate floor re-entry after a regression (%i sets saved)', count => {
+  const c = { ...help, sets: 3 }
+  const S = state([], { ...pins, routines: [{ id: 'r', ex: [c] }] })
+  for (let r = 6; r <= 10; r++) train(S, atFloor(3, r), c)
+  train(S, atFloor(4, 6), c)
+  const earned = train(S, atFloor(4, 7), c)
+  expect(earned.target).toMatchObject({ weight: 5, sets: 4, reps: 8 })
+  expect(changeSet(S, earned, 0, 'r', 4)).toBe(true)
+  for (let i = 0; i < count; i++) expect(toggleLogged(S, earned, i)).toBe(true)
+  const back = train(S, earned.sets, c)
+  expect(back.target).toMatchObject({ weight: 10, sets: 3, reps: 6 })
+  expect(changeSet(S, back, 0, 'w', 5)).toBe(true)
+  expect(back.sets.map(s => [s.w, s.r])).toEqual([[5, 6], [5, 6], [5, 6]])
+  for (let i = 0; i < 3; i++) expect(toggleLogged(S, back, i)).toBe(true)
+  const next = train(S, back.sets, c)
+  const saved = { ...S.workouts.at(-1), routineId: 'r' }
+  expect(finishCompare({ ...S, active: null }, saved)[0].next).toMatchObject({ w: 5, sets: 3, r: 7 })
+  expect(next.target).toMatchObject({ weight: 5, sets: 3, reps: 7 })
+})
+
+it('keeps the floor goal when a later actual recovers the first regression', () => {
+  const S = state([], pins)
+  expect(train(S, atFloor(4, 6)).target.reps).toBe(7)
+  const held = train(S, [...atFloor(1, 4), ...atFloor(3, 6)])
+  expect(held.target).toMatchObject({ weight: 5, reps: 7 })
+  expect(train(S, atFloor(4, 7)).target.reps).toBe(8)
+})
+
 it('walks the minimum assistance goal on all prescribed rows only, then grows sets and caps at six', () => {
   const S = state([], pins)
   expect(result([row(30, 10)], help, S)).toMatchObject({ live: 30, next: 25 })

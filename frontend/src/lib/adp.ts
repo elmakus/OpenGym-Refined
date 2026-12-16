@@ -86,10 +86,12 @@ function floorPlan(prior: Prior, floor: number, bounds: [number, number], cfg: E
   for (const { entry, mass } of prior.slice().reverse()) {
     const first = indexedWork(entry.sets)[0]
     const a = actual(first)!
-    if (a.w !== floor || first?.floor !== floor) {
+    const atFloor = a.w === floor && first?.floor === floor
+    // A manual return from a higher opening pin earns against the reset goal.
+    if (!atFloor || (entry.target?.weight ?? floor) > floor) {
       goal = min; extra = 0; capped = false
-      continue
     }
+    if (!atFloor) continue
     const sets = Math.max(count(entry.planned?.sets || 1), Number(entry.target?.sets) || 1)
     if (!allRequired(entry, sets, goal, mass)) continue
     if (goal < max) goal++
