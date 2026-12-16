@@ -79,7 +79,8 @@ it('uses a progressed single count and the current undulating day, but keeps a r
 it.each([
   { cfg: { id: '0652', prog: 'ladder', bodyweight: true, reps: 10, repsMax: 15 }, first: 5, goal: 6 },
   { cfg: { id: '2330', prog: 'undulating', weight: 50, reps: 12, repsMin: 8 }, first: 12, goal: 7 },
-])('uses the actual $cfg.prog count even with a stored range', ({ cfg, first, goal }) => {
+  { cfg: { id: '2330', prog: 'steady', weight: 50, reps: 12, repsMin: 9 }, first: 9, goal: 10, rest: 35 },
+])('uses the actual $cfg.prog count even with a stored range', ({ cfg, first, goal, rest = 60 }) => {
   const routine = { id: 'r', ex: [{ ...cfg, sets: 2 }] }
   const history = { ...workout(), id: 'prev', d: '2026-11-04', routineId: 'r' }
   history.entries = buildSessionEntries({ active: history, workouts: [] }, routine)
@@ -94,8 +95,8 @@ it.each([
     expect(e.planned).toMatchObject({ policy: cfg.prog, reps: cfg.reps })
     e.sets[0]!.r = actual
     expect(readSession({ ...e, sets: e.sets.map(s => ({ ...s, done: true })) })).toMatchObject({ goal, ok: actual >= goal })
-    expect(tick(active)).toBe(actual < goal ? 90 : 60)
-    expect(e.sets[0]!.plannedRest).toBe(60)
+    expect(tick(active, 0, 0, rest)).toBe(actual < goal ? rest + 30 : rest)
+    expect(e.sets[0]!.plannedRest).toBe(rest)
   }
 })
 

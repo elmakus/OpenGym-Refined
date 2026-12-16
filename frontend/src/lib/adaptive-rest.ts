@@ -38,10 +38,9 @@ function lowerBound(e: Entry, row: SetRow) {
   if (Array.isArray(target?.rowReps)) return exact(target.rowReps[e.sets.filter(ordinary).indexOf(row)])
   const bounds = e.planned ? originalBounds(e) : repBounds(shapeOf(e))
   if (!bounds) return null
-  // The ladder and a stamped undulating day prescribe one count even when
-  // the routine retains a range. A weekly deload replaces the ladder plan.
+  // Steady, the ladder and a stamped undulating day prescribe one count within a range.
   const policy = e.planned?.policy
-  if (policy === 'ladder' && !e.deload) return exact(target?.reps)
+  if ((policy === 'ladder' || policy === 'steady') && !e.deload) return exact(target?.reps)
   if (policy === 'undulating' && target?.dup != null) {
     return typeof target.dup === 'number' && DUP_DAYS[target.dup] ? exact(target.reps) : null
   }
