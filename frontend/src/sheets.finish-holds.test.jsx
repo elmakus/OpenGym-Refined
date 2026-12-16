@@ -117,6 +117,21 @@ describe('timed holds in the finish summary', () => {
     expect(box.querySelector('[aria-label="Up on last time"]')).toBeTruthy()
   })
 
+  it.each([true, false])('labels right-only work without inventing a comparison (prior pair %s)', async prior => {
+    const target = { id: '0189', side: true, reps: 16, sets: 1 }
+    const side = (r, done = true) => ({ w: 15, r, done })
+    const before = { id: 'before', d: '2026-11-08', start: Date.now() - 2 * 86400000,
+      entries: [{ id: target.id, target, sets: [{ ...side(16), sides: { L: side(8), R: side(8) } }] }] }
+    install([{ id: target.id, target, sets: [{ ...side(7, false), sides: { L: side(8, false), R: side(7) } }] }],
+      { workouts: prior ? [before] : [] })
+    act(() => finishWorkoutNow())
+    const box = block(await topSheet())
+    expect(box.querySelector('.small').textContent).toMatch(/Today: .*15 kg × .*R 7/)
+    expect(box.textContent.includes('First time')).toBe(!prior)
+    expect(box.querySelectorAll('.item .small')).toHaveLength(1)
+    expect(box.querySelector('.item [aria-label]')).toBeNull()
+  })
+
   it('a first plank without a routine: today only, marked First time', async () => {
     install([{ id: HOLD, target: { ...cfg }, sets: [hold(45), hold(45)] }])
     act(() => finishWorkoutNow())

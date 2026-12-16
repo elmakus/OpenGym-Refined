@@ -5113,7 +5113,7 @@ function LastAndNext({ st, w }) {
         <div className="row between" style={{ gap: 8 }}>
           <span className={'tt ' + exerciseNameClass(ex)} style={{ fontWeight: 600 }}>{ex ? exerciseNameFor(ex) : row.id}</span>
           {tr ? <span style={{ color: tr[1], display: 'inline-flex' }} aria-label={row.trend > 0 ? t('Up on last time') : row.trend < 0 ? t('Down on last time') : t('Same as last time')}><Icon name={tr[0]} /></span>
-            : !row.adp && !next?.id && <span className="tag nocap">{t('First time')}</span>}
+            : !row.adp && !row.priorWork && !next?.id && <span className="tag nocap">{t('First time')}</span>}
         </div>
         <div className="small">{t('Today')}: {line(row.id, row.today, row.holds, row.adp || row.showZero)}</div>
         {(row.last || row.lastHolds) && <div className="small dim">{t('Last time')}: {line(row.id, row.last, row.lastHolds, row.adp || row.showZero)}

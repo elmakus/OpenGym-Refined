@@ -227,7 +227,11 @@ export function finishCompare(st, w) {
     }
     // Lifted and held in one session: the lift decides the arrow where it has a last time.
     const trend = today.length && (last || !holds.length) ? trendOf(today, last) : holdTrendOf(holds, lastHolds)
-    rows.push({ id: entry.id, today: shown, last, trend, next, ...(loaded ? { showZero: true } : {}), ...(holds.length ? { holds, lastHolds, nextHold } : {}) })
+    // A single logged side has no whole-set comparison, even on a repeat visit.
+    const priorWork = !today.length && shown.length && workouts.some(w =>
+      w.entries?.some(e => e?.id === entry.id && Array.isArray(e.sets) && performed(e).length))
+    rows.push({ id: entry.id, today: shown, last, trend, next, ...(priorWork ? { priorWork } : {}),
+      ...(loaded ? { showZero: true } : {}), ...(holds.length ? { holds, lastHolds, nextHold } : {}) })
   }
   return rows
 }
