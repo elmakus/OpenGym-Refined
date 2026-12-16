@@ -539,6 +539,24 @@ describe('Why this weight on live Android Cards', () => {
     expect(useStore.getState().S).toBe(before)
   })
 
+  it.each([5, 6])('distinguishes a bodyweight set increase from the ceiling after %i successful sets', count => {
+    const cfg = { id: '0662', bodyweight: true, sets: count, reps: 10, repsMax: 12, prog: 'linear' }
+    const previous = { id: cfg.id, target: { ...cfg, reps: 12 }, sets: Array.from({ length: count }, () => ({ w: 0, r: 12, done: true })) }
+    start([cfg], { workouts: [{ id: 'p', d: '2026-09-21', routineId: 'press', entries: [previous] }], hideSuggestedReps: true })
+    const atLimit = count === 6
+    const entry = useStore.getState().S.active.entries[0]
+    expect(entry.plan.kind).toBe(atLimit ? 'hold' : 'up')
+    expect(!!entry.plan.harderVariation).toBe(atLimit)
+    expect(entry.target).toMatchObject({ sets: 6, reps: atLimit ? 12 : 10, weight: 0 })
+    for (const hide of [true, false]) {
+      if (!hide) change(s => { s.hideSuggestedReps = false })
+      open(0)
+      expect(popup().textContent).toContain(atLimit ? 'set limit. Add weight or try a harder variation.' : 'Add a set at the same weight.')
+      if (hide) expect(popup().outerHTML).not.toMatch(/10 reps|12 reps|6 sets|Target|loadReason/i)
+      back()
+    }
+  })
+
   it.each([['0662', '0283'], ['0725', undefined]])('explains whether skill ladder %s has a next exercise', (id, next) => {
     const cfg = { id, bodyweight: true, sets: 2, reps: 12, prog: 'ladder' }
     const previous = { id, target: cfg, sets: [0, 1].map(() => ({ w: 0, r: 12, done: true })) }

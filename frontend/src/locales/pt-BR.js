@@ -26,6 +26,7 @@ export const PT_BR_OVERRIDES = {
   "No earlier usable result. Enter the weight you used.": "Não há resultado anterior que possa ser usado. Informe o peso que usou.",
   "No extra weight was prescribed.": "Não foi prescrita carga adicional.",
   "No heavier option is available.": "Não há opção mais pesada.",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "Você atingiu o limite de séries. Adicione peso ou tente uma variação mais difícil.",
   "No higher rung is available.": "Não há um nível superior disponível.",
   "No lighter step is available.": "Não há um nível de carga mais leve disponível.",
   "No suitable weight is available.": "Não há uma carga adequada disponível.",

@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "لا توجد نتيجة سابقة يمكن استخدامها. أدخل الوزن الذي استخدمته.",
   "No extra weight was prescribed.": "لم يُحدّد وزن إضافي.",
   "No heavier option is available.": "لا يتوفر خيار أثقل.",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "بلغت الحد الأقصى لعدد المجموعات. أضف وزنًا أو جرّب نسخة أصعب من التمرين.",
   "No higher rung is available.": "لا توجد درجة أعلى متاحة.",
   "No lighter step is available.": "لا توجد درجة أخف متاحة.",
   "No suitable weight is available.": "لا يتوفر وزن مناسب.",

@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "没有可用的先前记录。请输入你使用的重量。",
   "No extra weight was prescribed.": "未安排额外负重。",
   "No heavier option is available.": "没有更重的选项。",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "已达到组数上限。请增加负重或尝试难度更高的变式。",
   "No higher rung is available.": "没有更高的阶段了。",
   "No lighter step is available.": "没有更轻的重量档位。",
   "No suitable weight is available.": "没有合适的可用重量。",

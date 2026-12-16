@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "पहले का कोई उपयोगी नतीजा नहीं है। इस्तेमाल किया वज़न दर्ज करें।",
   "No extra weight was prescribed.": "अतिरिक्त वज़न तय नहीं था।",
   "No heavier option is available.": "इससे भारी विकल्प उपलब्ध नहीं है।",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "आप सेट की अधिकतम संख्या तक पहुँच गए हैं। वज़न बढ़ाएँ या व्यायाम का कोई कठिन रूप आज़माएँ।",
   "No higher rung is available.": "इससे ऊँचा कोई पायदान उपलब्ध नहीं है।",
   "No lighter step is available.": "वज़न का कोई हल्का स्तर उपलब्ध नहीं है।",
   "No suitable weight is available.": "उपयुक्त वज़न उपलब्ध नहीं है।",

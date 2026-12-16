@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "Žádný použitelný předchozí výsledek. Zadej použitou váhu.",
   "No extra weight was prescribed.": "Žádná váha navíc nebyla předepsána.",
   "No heavier option is available.": "Těžší možnost není k dispozici.",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "Je dosaženo maximálního počtu sérií. Přidej zátěž nebo zkus těžší variantu.",
   "No higher rung is available.": "Vyšší stupeň není k dispozici.",
   "No lighter step is available.": "Nižší stupeň zátěže není k dispozici.",
   "No suitable weight is available.": "Vhodná váha není k dispozici.",

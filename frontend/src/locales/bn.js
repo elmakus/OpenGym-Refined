@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "আগের কোনো ব্যবহারযোগ্য ফল নেই। যে ওজন ব্যবহার করেছেন তা লিখুন।",
   "No extra weight was prescribed.": "অতিরিক্ত ওজন নির্ধারিত ছিল না।",
   "No heavier option is available.": "এর চেয়ে ভারী বিকল্প নেই।",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "সেটের সর্বোচ্চ সীমায় পৌঁছেছেন। ওজন বাড়ান বা ব্যায়ামটির আরও কঠিন ধরন চেষ্টা করুন।",
   "No higher rung is available.": "আর কোনো উঁচু ধাপ নেই।",
   "No lighter step is available.": "আরও হালকা ওজনের ধাপ নেই।",
   "No suitable weight is available.": "উপযুক্ত ওজন নেই।",

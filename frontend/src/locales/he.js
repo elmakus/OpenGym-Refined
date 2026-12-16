@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "אין תוצאה קודמת מתאימה. יש להזין את המשקל שבו השתמשת.",
   "No extra weight was prescribed.": "לא נקבע משקל נוסף.",
   "No heavier option is available.": "אין אפשרות כבדה יותר.",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "הגעת למספר הסטים המרבי. אפשר להוסיף משקל או לנסות גרסה קשה יותר.",
   "No higher rung is available.": "אין שלב גבוה יותר.",
   "No lighter step is available.": "אין דרגת משקל קלה יותר.",
   "No suitable weight is available.": "אין משקל מתאים זמין.",

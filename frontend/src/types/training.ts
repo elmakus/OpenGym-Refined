@@ -127,7 +127,7 @@ export type LoadChoice = {
   workLimit?: true
 }
 export type NativeRule = 'restart' | 'all' | 'double' | 'pending' | 'limit' | 'reps' | 'lastReps' | 'sets' |
-  'shorter' | 'longer' | 'density' | 'body' | 'ladder' | 'ladderNext' | 'ladderTop' | 'deload' | 'epley' | 'undulating'
+  'shorter' | 'longer' | 'density' | 'body' | 'bodyLimit' | 'ladder' | 'ladderNext' | 'ladderTop' | 'deload' | 'epley' | 'undulating'
 
 /** Only facts that supplied this row. Dates and ordinals identify evidence without retaining a workout. */
 export type LoadReason = Readonly<LoadChoice & { selected: number | null } & (

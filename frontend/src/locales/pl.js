@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "Brak wcześniejszego wyniku, z którego można skorzystać. Wpisz użyty ciężar.",
   "No extra weight was prescribed.": "Nie zaplanowano dodatkowego ciężaru.",
   "No heavier option is available.": "Nie ma cięższej opcji.",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "Osiągnięto limit serii. Dodaj ciężar albo spróbuj trudniejszego wariantu.",
   "No higher rung is available.": "Nie ma wyższego szczebla.",
   "No lighter step is available.": "Nie ma niższego stopnia obciążenia.",
   "No suitable weight is available.": "Brak odpowiedniego ciężaru.",

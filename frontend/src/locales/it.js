@@ -24,6 +24,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "Nessun risultato precedente utilizzabile. Inserisci il peso usato.",
   "No extra weight was prescribed.": "Non era previsto peso aggiuntivo.",
   "No heavier option is available.": "Non ci sono opzioni più pesanti.",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "Hai raggiunto il limite di serie. Aggiungi peso o prova una variante più difficile.",
   "No higher rung is available.": "Non ci sono gradini più alti.",
   "No lighter step is available.": "Non è disponibile uno scatto più leggero.",
   "No suitable weight is available.": "Non è disponibile un peso adatto.",

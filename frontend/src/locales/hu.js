@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "Nincs használható korábbi eredmény. Add meg a használt súlyt.",
   "No extra weight was prescribed.": "Nem volt előírva többletsúly.",
   "No heavier option is available.": "Nincs nehezebb lehetőség.",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "Elérted a sorozatok maximális számát. Adj hozzá súlyt, vagy próbálj nehezebb változatot.",
   "No higher rung is available.": "Nincs magasabb fok.",
   "No lighter step is available.": "Nincs kisebb súlyfokozat.",
   "No suitable weight is available.": "Nincs megfelelő súly.",

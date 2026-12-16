@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "Ei aiempaa käyttökelpoista tulosta. Syötä käyttämäsi paino.",
   "No extra weight was prescribed.": "Lisäpainoa ei määrätty.",
   "No heavier option is available.": "Raskaampaa vaihtoehtoa ei ole.",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "Sarjojen enimmäismäärä on täynnä. Lisää painoa tai kokeile vaikeampaa muunnelmaa.",
   "No higher rung is available.": "Korkeampaa tasoa ei ole.",
   "No lighter step is available.": "Kevyempää painoporrasta ei ole saatavilla.",
   "No suitable weight is available.": "Sopivaa painoa ei ole saatavilla.",

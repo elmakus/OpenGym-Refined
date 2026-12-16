@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "Немає придатного попереднього результату. Введіть використану вагу.",
   "No extra weight was prescribed.": "Додаткову вагу не призначено.",
   "No heavier option is available.": "Важчого варіанта немає.",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "Досягнуто максимальної кількості підходів. Додайте вагу або спробуйте складніший варіант.",
   "No higher rung is available.": "Вищого щабля немає.",
   "No lighter step is available.": "Легшого кроку ваги немає.",
   "No suitable weight is available.": "Немає відповідної ваги.",

@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "使える過去の記録がありません。使用した重量を入力してください。",
   "No extra weight was prescribed.": "追加重量の指定はありません。",
   "No heavier option is available.": "これ以上重い選択肢はありません。",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "セット数が上限に達しました。重りを追加するか、より難しいバリエーションを試しましょう。",
   "No higher rung is available.": "これより上の段階はありません。",
   "No lighter step is available.": "これより軽い重量の段階はありません。",
   "No suitable weight is available.": "適切な重量がありません。",

@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "ไม่มีผลก่อนหน้าที่ใช้ได้ กรอกน้ำหนักที่คุณใช้",
   "No extra weight was prescribed.": "ไม่ได้กำหนดน้ำหนักเพิ่ม",
   "No heavier option is available.": "ไม่มีตัวเลือกที่หนักกว่านี้",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "ถึงจำนวนเซ็ตสูงสุดแล้ว เพิ่มน้ำหนักหรือลองท่าที่ยากขึ้น",
   "No higher rung is available.": "ไม่มีขั้นที่สูงกว่านี้",
   "No lighter step is available.": "ไม่มีระดับน้ำหนักที่เบากว่านี้",
   "No suitable weight is available.": "ไม่มีน้ำหนักที่เหมาะสม",

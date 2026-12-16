@@ -62,6 +62,7 @@ function nativeRule(r: Extract<LoadReason, { kind: 'native' }>, hide: boolean) {
       return r.policy === 'triple' ? t('Same weight, aim for {0} reps in every set.', r.reps) : t('Same weight, aim for {0} reps this time.', r.reps)
     case 'sets': return t('Add a set at the same weight.')
     case 'body': return r.ok ? t('No weight to enter. Just log the reps.') : t('Keep this load until every set meets its goal.')
+    case 'bodyLimit': return join(t('Every set met its goal.'), t('You’ve reached the set limit. Add weight or try a harder variation.'))
     case 'ladderNext': return join(t('Every set met its goal.'), t('You’re ready for the next rung.'))
     case 'ladderTop': return join(t('Every set met its goal.'), t('No higher rung is available.'))
     case 'ladder':

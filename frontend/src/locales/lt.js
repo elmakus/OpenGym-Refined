@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "Nėra tinkamo ankstesnio rezultato. Įvesk naudotą svorį.",
   "No extra weight was prescribed.": "Papildomas svoris nenumatytas.",
   "No heavier option is available.": "Sunkesnio varianto nėra.",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "Pasiekei didžiausią serijų skaičių. Pridėk svorio arba išbandyk sunkesnį pratimo variantą.",
   "No higher rung is available.": "Aukštesnės pakopos nėra.",
   "No lighter step is available.": "Lengvesnės svorio pakopos nėra.",
   "No suitable weight is available.": "Tinkamo svorio nėra.",

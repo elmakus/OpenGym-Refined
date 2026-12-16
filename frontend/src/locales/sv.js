@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "Inget tidigare resultat kan användas. Ange vikten du använde.",
   "No extra weight was prescribed.": "Ingen extra vikt var planerad.",
   "No heavier option is available.": "Det finns inget tyngre alternativ.",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "Du har nått det högsta antalet set. Lägg till vikt eller prova en svårare variant.",
   "No higher rung is available.": "Det finns inget högre steg.",
   "No lighter step is available.": "Det finns inget lättare viktsteg.",
   "No suitable weight is available.": "Ingen lämplig vikt är tillgänglig.",

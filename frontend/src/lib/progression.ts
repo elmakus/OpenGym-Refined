@@ -779,7 +779,7 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
       if (sets <= MAX_BW_SETS) return { policy, kind: 'up', weight: note('sets', 0, { reps: bottom, sets }), reps: bottom, sets, why: ['{0} reps in every set! Add a set and go back to {1}.', rawGoal, bottom] }
       // Out of sets worth adding: more volume is no longer the answer, load or a harder
       // variation is — and that is a decision for a person, not a policy.
-      return { policy, kind: 'hold', weight: note('body', 0, { reps: goal }), reps: goal, ...keep, harderVariation: true, why: ['{0} sets of {1}. Time to add weight or try a harder variation.', sets - 1, goal] }
+      return { policy, kind: 'hold', weight: note('bodyLimit', 0, { reps: goal }), reps: goal, ...keep, harderVariation: true, why: ['{0} sets of {1}. Time to add weight or try a harder variation.', sets - 1, goal] }
     }
     // Unilateral work steps by two, so the total stays even and both sides get the rep.
     const next = goal + step

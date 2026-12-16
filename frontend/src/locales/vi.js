@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "Không có kết quả cũ phù hợp. Hãy nhập mức tạ bạn đã dùng.",
   "No extra weight was prescribed.": "Không yêu cầu thêm tạ.",
   "No heavier option is available.": "Không có lựa chọn nặng hơn.",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "Bạn đã đạt số hiệp tối đa. Hãy thêm tạ hoặc thử một biến thể khó hơn.",
   "No higher rung is available.": "Không còn bậc nào cao hơn.",
   "No lighter step is available.": "Không có nấc tạ nhẹ hơn.",
   "No suitable weight is available.": "Không có mức tạ phù hợp.",

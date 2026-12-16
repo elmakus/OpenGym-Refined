@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "نتیجهٔ قبلی قابل استفاده نیست. وزنه‌ای را که استفاده کردید وارد کنید.",
   "No extra weight was prescribed.": "وزن اضافه‌ای تعیین نشده بود.",
   "No heavier option is available.": "گزینهٔ سنگین‌تری موجود نیست.",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "به حداکثر تعداد ست‌ها رسیده‌اید. وزنه اضافه کنید یا نوع سخت‌تری از حرکت را امتحان کنید.",
   "No higher rung is available.": "پلهٔ بالاتری در دسترس نیست.",
   "No lighter step is available.": "پلهٔ سبک‌تری در دسترس نیست.",
   "No suitable weight is available.": "وزنهٔ مناسبی موجود نیست.",

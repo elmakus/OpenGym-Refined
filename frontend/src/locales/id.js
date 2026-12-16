@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "Tidak ada hasil sebelumnya yang bisa dipakai. Masukkan beban yang kamu gunakan.",
   "No extra weight was prescribed.": "Tidak ada beban tambahan yang ditetapkan.",
   "No heavier option is available.": "Tidak ada pilihan yang lebih berat.",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "Jumlah set sudah maksimal. Tambahkan beban atau coba variasi yang lebih sulit.",
   "No higher rung is available.": "Tidak ada tingkat yang lebih tinggi.",
   "No lighter step is available.": "Tidak ada tingkat beban yang lebih ringan.",
   "No suitable weight is available.": "Tidak ada beban yang sesuai.",

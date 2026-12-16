@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "No hi ha cap resultat anterior aprofitable. Introdueix el pes que has fet servir.",
   "No extra weight was prescribed.": "No s’havia indicat cap pes addicional.",
   "No heavier option is available.": "No hi ha cap opció més pesada.",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "Has arribat al límit de sèries. Afegeix pes o prova una variant més difícil.",
   "No higher rung is available.": "No hi ha cap graó superior disponible.",
   "No lighter step is available.": "No hi ha cap pas més lleuger disponible.",
   "No suitable weight is available.": "No hi ha cap pes adequat disponible.",

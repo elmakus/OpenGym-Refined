@@ -22,6 +22,7 @@ export default {
   "No earlier usable result. Enter the weight you used.": "Kullanılabilir eski sonuç yok. Kullandığın ağırlığı gir.",
   "No extra weight was prescribed.": "Ek ağırlık belirtilmedi.",
   "No heavier option is available.": "Daha ağır bir seçenek yok.",
+  "You’ve reached the set limit. Add weight or try a harder variation.": "Maksimum set sayısına ulaştın. Ağırlık ekle veya daha zor bir çeşidini dene.",
   "No higher rung is available.": "Daha yüksek bir basamak yok.",
   "No lighter step is available.": "Daha hafif bir ağırlık kademesi yok.",
   "No suitable weight is available.": "Uygun bir ağırlık yok.",
