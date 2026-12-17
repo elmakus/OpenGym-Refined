@@ -5,7 +5,7 @@
 // it must never become the value of a promise (the Coach hang, #42): here that would hang every
 // rest alert call.
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 
 const h = vi.hoisted(() => {
   vi.stubEnv('VITE_MOBILE', '1')   // lib/mobile.js: MOBILE = import.meta.env.VITE_MOBILE === '1'
@@ -413,11 +413,15 @@ describe('iPhone: the rest tone never stops the music', () => {
     expect(core).not.toMatch(/import (UIKit|AVFoundation)/)
   })
 
-  it('the app project compiles the ledger in and CI tests it', () => {
+  it('the app project compiles the ledger in', () => {
     const pbx = readFileSync(new URL('../../ios/App/App.xcodeproj/project.pbxproj', import.meta.url), 'utf8')
     expect(pbx).toMatch(/CueAudioLedger\.swift in Sources/)
-    const ci = readFileSync(new URL('../../../.github/workflows/ios.yml', import.meta.url), 'utf8')
-    expect(ci).toMatch(/working-directory: frontend\/ios\/App\/CueAudioCore/)
+  })
+
+  // Android-only Refined does not carry upstream's iOS workflow.
+  const iosWorkflow = new URL('../../../.github/workflows/ios.yml', import.meta.url)
+  it.skipIf(!existsSync(iosWorkflow))('the iOS workflow tests the ledger', () => {
+    expect(readFileSync(iosWorkflow, 'utf8')).toMatch(/working-directory: frontend\/ios\/App\/CueAudioCore/)
   })
 })
 
