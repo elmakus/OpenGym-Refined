@@ -70,7 +70,7 @@ export function usePlanEditing(id, unavailable = false) {
     disabled={!owner} onClick={toggle} style={{ marginBottom: 12 }}>
     {locked ? t('Unlock editing') : t('Done editing')}
   </Button>
-  return { locked, control, allowed, write }
+  return { locked, control, allowed, write, grant }
 }
 
 /* Undo for Plan's two removals (v1.3.11). Both go through the store's normal update, so sync
@@ -180,7 +180,14 @@ let flashSeq = 0
 export default function Plan() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
-  const { locked, control, allowed, write } = usePlanEditing()
+  const { locked, control, allowed, write, grant } = usePlanEditing()
+  // Copy and loop removal need this unlock to undo. Other toasts, including deletion recovery, do not.
+  const editUndoId = useRef(null)
+  const trackEditUndo = () => { editUndoId.current = useUI.getState().toastAction?.id }
+  useLayoutEffect(() => () => {
+    const ui = useUI.getState()
+    if (grant && ui.toastAction && ui.toastAction.id === editUndoId.current) ui.dismissToast()
+  }, [grant])
   const update = mut => allowed() && useStore.getState().update(mut)
   const config = useStore(s => s.config)
   const coachMode = useStore(s => s.coachLocal?.mode)
@@ -241,8 +248,8 @@ export default function Plan() {
       <Icon name="calendar" /><span className="grow">{S.programmes?.[S.programme?.id]?.name || t('Programme')}</span><span className="tag acc">{progChip}</span>
     </button>}
     {view === 'routines'
-      ? <Routines key={String(locked)} S={S} update={update} nav={nav} locked={locked} write={write} starter={starter} />
-      : <Schedule key={String(locked)} S={S} update={update} nav={nav} mode={mode} locked={locked} write={write} starter={starter} fromPast={fromPast} />}
+      ? <Routines key={String(locked)} S={S} update={update} nav={nav} locked={locked} write={write} trackEditUndo={trackEditUndo} starter={starter} />
+      : <Schedule key={String(locked)} S={S} update={update} nav={nav} mode={mode} locked={locked} write={write} trackEditUndo={trackEditUndo} starter={starter} fromPast={fromPast} />}
   </div>
 }
 
@@ -256,7 +263,7 @@ function newRoutine(nav, write) {
   nav('/plan/r/' + r.id)
 }
 
-function Schedule({ S, update, nav, mode, locked, write, starter, fromPast }) {
+function Schedule({ S, update, nav, mode, locked, write, trackEditUndo, starter, fromPast }) {
   const [editLoop, setEditLoop] = useState(false)
   /* The rotation editor. What it shows is the live pass when there is one, otherwise the saved
      sequence — S.rotation is only a definition, so the pass is the truth whenever it exists.
@@ -308,7 +315,9 @@ function Schedule({ S, update, nav, mode, locked, write, starter, fromPast }) {
     }
   })
   const loopReorder = useListReorder(seq.length, (from, to) => setSeq(moved(seq, from, to)))
-  const takeOut = at => takeOutOfLoop(at, setSeq, seq, seqLabel, write)
+  const takeOut = at => {
+    if (takeOutOfLoop(at, setSeq, seq, seqLabel, write)) trackEditUndo()
+  }
   const swipe = !locked && workoutControls(S).swipeSets && !external
   // Any routine, also one already in the loop (A → B → C → B), and rest days (#536).
   const addToSeq = () => menuSheet({
@@ -517,7 +526,7 @@ function EditRoutines({ list, update, sub, remove, folder }) {
     </div>)}</div>
 }
 
-function Routines({ S, update, nav, locked, write, starter }) {
+function Routines({ S, update, nav, locked, write, trackEditUndo, starter }) {
   const [edit, setEdit] = useState(false)
   const [flash, setFlash] = useState(null)
   // Which folders are open on this device (lib/routine-folders.js), keyed by lower-case name.
@@ -553,6 +562,7 @@ function Routines({ S, update, nav, locked, write, starter }) {
         deleteRoutine(s, copy.id)
       }, owner)
     } })
+    trackEditUndo()
   }
   // The weekdays a routine is on, short, in the order the week runs.
   const order = weekOrder(weekStartOf(S))

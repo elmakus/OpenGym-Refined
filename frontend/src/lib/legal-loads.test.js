@@ -4,6 +4,7 @@ import { progressionGuidance } from './progression-copy.js'
 import { cleanWeights, withStack, stackOf, parseWeightList, stackFromStep, stackCountTo, rowsOnOwned } from './dumbbells.ts'
 import { loadChoices, rowLoad, inventoryFor, dropGrid } from './plates.ts'
 import { buildCompletedWorkout } from './finish-workout.ts'
+import { finishCompare } from './finish-compare.js'
 import { changeSet, toggleLogged, completion } from './live-logging.ts'
 
 const a = { id: '0017' }
@@ -278,10 +279,18 @@ it.each(['linear', 'adp'])('uses one total for two posts in %s logging and the n
   expect(loads.step(20, 1)).toBe(21.25)
   expect(loads.step(22.5, -1)).toBe(21.25)
   expect(loads.suggested(21)).toBeNull()
-  expect(loads.valid(201.25)).toBe(true)
+  expect(loads.valid(200)).toBe(true)
+  expect(loads.valid(201.25)).toBe(false)
+  expect(loads.step(198.75, 1)).toBe(200)
+  expect(loads.step(200, 1)).toBe(200)
+  expect(loads.step(200, -1)).toBe(198.75)
+  expect(loads.nearest(230, 190, 1)).toBe(200)
+  expect(loads.nearest(230)).toBe(200)
+  expect(loads.suggested(201.25)).toBeNull()
   expect(nextDropWeight(20, 20, dropGrid(S, ex))).toBe(16.25)
   S.active.entries = buildSessionEntries(S, routine)
   const [entry] = S.active.entries
+  expect(changeSet(S, entry, 0, 'w', 201.25)).toBe(false)
   expect(changeSet(S, entry, 0, 'w', 21)).toBe(false)
   expect(completion(S, { ...entry, sets: [{ w: 21, r: 13 }] }, 0).error).toBe('load')
   expect(changeSet(S, entry, 0, 'w', 20)).toBe(true)
@@ -296,4 +305,29 @@ it.each(['linear', 'adp'])('uses one total for two posts in %s logging and the n
   expect(opened.sets.map(s => s.w)).toEqual([10, 21.25])
   expect(JSON.stringify(S.workouts)).toBe(saved)
   expect(ex.inc).toBe(5)
+})
+
+it.each(['linear', 'adp', 'greyskull'])('keeps %s at the combined two-post maximum without changing past facts', prog => {
+  const id = '5784', start = Date.now() - 3 * 86400000
+  const ex = { id, sets: 1, repsMin: 6, reps: 8, prog }, routine = { id: 'r', ex: [ex] }
+  const S = { unit: 'kg', routines: [routine], workouts: [], loadKind: { [id]: 'balanced' } }
+  for (const [day, w] of [198.75, 200, 200].entries()) {
+    const at = start + day * 86400000
+    S.active = { start: at, exposureStart: at, id: String(day), routineId: routine.id }
+    S.active.entries = buildSessionEntries(S, routine)
+    const [entry] = S.active.entries
+    if (day) expect(entry.sets[0].w).toBe(w)
+    expect(changeSet(S, entry, 0, 'w', w)).toBe(true)
+    expect(changeSet(S, entry, 0, 'r', prog === 'greyskull' ? 16 : 9)).toBe(true)
+    expect(toggleLogged(S, entry, 0)).toBe(true)
+    const saved = buildCompletedWorkout(S.active, { end: at + 60000 })
+    S.workouts.push(saved)
+    expect(finishCompare({ ...S, active: null }, saved)[0].next.w).toBe(200)
+  }
+  expect(S.workouts.map(session => session.entries[0].sets[0].w)).toEqual([198.75, 200, 200])
+  const history = S.workouts.at(-1).entries[0]
+  S.active = { editingWorkoutId: 'old' }
+  expect(changeSet(S, history, 0, 'w', 201.25)).toBe(true)
+  buildSessionEntries({ ...S, active: { id: 'next', start: Date.now(), routineId: routine.id } }, routine)
+  expect(history.sets[0].w).toBe(201.25)
 })

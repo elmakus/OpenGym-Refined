@@ -232,8 +232,9 @@ export function canBalance(S: PlateState, cfg: ExerciseCfg): boolean {
 }
 
 export const POST_STEP = 1.25
+const POST_MAX = 200 // Combined added kg on the supported linked-post machines.
 const onPostGrid = (w: unknown): w is number =>
-  validLoad(w) && w < 10000 && Number.isSafeInteger(w * Q) && (w * Q) % (POST_STEP * Q) === 0
+  validLoad(w) && w <= POST_MAX && w % POST_STEP === 0
 
 /**
  * How an exercise's weight is loaded: 'pairs' (a bar or a two-post machine — plates split per
@@ -441,7 +442,7 @@ export function loadChoices(S: PlateState, cfg: ExerciseCfg, mass?: number | nul
     const anchor = from ?? 0
     let candidates = list
     if (!candidates) {
-      const capped = Math.max(0, Math.min(ideal, limit))
+      const capped = Math.max(0, Math.min(ideal, balanced ? POST_MAX : limit))
       const first = direction ? step(anchor, direction) : null
       if (first == null) {
         let w = snapWeight(capped, inc)

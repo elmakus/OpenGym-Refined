@@ -96,11 +96,20 @@ jobs:
     needs: sign
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 45
     permissions:
       actions: read
       contents: write
     steps:
+      - name: Wait for Linux checks on this exact main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow refined-checks.yml --branch main \
+            --commit "$GITHUB_SHA" --json event,databaseId \
+            --jq 'map(select(.event == "push" or .event == "workflow_dispatch"))[0].databaseId // empty')
+          [[ -n "$run" ]] || { echo "::error::No main Linux checks found for $GITHUB_SHA"; exit 1; }
+          gh run watch "$run" -R "$GITHUB_REPOSITORY" --interval 15 --exit-status
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: OpenGym-Refined-Android-${{ github.sha }}
@@ -115,7 +124,8 @@ jobs:
           test "$(cat source-commit.txt)" = "$GITHUB_SHA"
           sha256sum -c OpenGym-Refined.apk.sha256
           code=$(sed -n "s/^package: name='ch[.]duartesantos[.]opengym[.]refined' versionCode='\([0-9]\+\)'.*/\1/p" package.txt)
-          [[ "$code" =~ ^[1-9][0-9]{4,8}$ ]] && ((code >= 20060))
+          [[ "$code" =~ ^[1-9][0-9]{4,8}$ ]]
+          ((code >= 20060))
           # 20059 was refined-1. A rebuild of an existing version must never replace it.
           number=$((code - 20058))
           latest=$(gh release list -R "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '[.[].tagName | select(test("^refined-[0-9]+$")) | ltrimstr("refined-") | tonumber] | max // 0')

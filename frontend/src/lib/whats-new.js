@@ -9,7 +9,7 @@
 // existed that already has workouts (an upgrade from 1.4.5). A fresh install has nothing to
 // compare with and just notes the version.
 import { t } from './i18n.js'
-import { compareSemver } from './update.js'
+import { compareSemver, isNewerRelease } from './update.js'
 
 const SEEN_KEY = 'gym_seen_version'
 const NUDGE_KEY = 'gym_update_nudged'
@@ -70,8 +70,9 @@ export function takeWhatsNew(S, version, store = storage()) {
  * that was already mentioned is not mentioned again. Notes it when it says yes.
  */
 export function takeUpdateNudge(latest, current, now = Date.now(), store = storage()) {
-  const v = base(latest)
-  if (!v || compareSemver(v, base(current)) <= 0) return false
+  const refined = current?.startsWith('refined-')
+  const v = refined ? latest : base(latest)
+  if (!v || !isNewerRelease(v, refined ? current : base(current))) return false
   let last = null
   try { last = JSON.parse(read(store, NUDGE_KEY) || 'null') } catch { last = null }
   if (last?.v === v) return false

@@ -174,6 +174,68 @@ it('revokes a folder sheet on an owner change even if the previous owner comes b
   expect(state()).toBe(before)
 })
 
+const swipeCopy = () => {
+  const row = find('.swrow')
+  for (const [type, x] of [['pointerdown', 80], ['pointermove', 250], ['pointerup', 250]]) {
+    act(() => row.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch', pointerId: 1, clientX: x })))
+  }
+  click(row)  // the click following a swipe is swallowed
+  act(() => vi.advanceTimersByTime(250))
+}
+
+const openLoop = () => {
+  useStore.getState().update(s => { s.scheduleMode = 'rotation'; s.rotation = { id: 'r', sequence: ['a', 'b'] } })
+  open('/plan')
+  unlock()
+  click(button('Edit'))
+}
+const removeFromLoop = () => click(find('.plan-minus[aria-label="Remove Push"]'))
+
+it('offers to undo a copy while editing but not after Done editing or a new unlock', () => {
+  vi.useFakeTimers()
+  try {
+    open('/plan')
+    unlock()
+    click(button('Routines'))
+    const original = state().routines
+    swipeCopy()
+    expect(state().routines).toHaveLength(3)
+    click(find('.toast-act'))
+    expect(state().routines).toEqual(original)
+    swipeCopy()
+    const pending = useUI.getState().toastAction.run
+    const copied = state()
+    lock()
+    expect(find('.toast-act')).toBeNull()
+    unlock()
+    act(() => pending())
+    expect(state()).toBe(copied)
+  } finally { vi.useRealTimers() }
+})
+
+it('offers to undo a loop removal while editing but not after leaving Plan', () => {
+  openLoop()
+  removeFromLoop()
+  expect(state().rotation.sequence).toEqual(['b'])
+  click(find('.toast-act'))
+  expect(state().rotation.sequence).toEqual(['a', 'b'])
+  removeFromLoop()
+  const removed = state()
+  act(() => nav('/plan/r/b'))
+  expect(find('.toast-act')).toBeNull()
+  expect(state()).toBe(removed)
+})
+
+it('leaves a newer, unrelated toast alone when editing ends', () => {
+  openLoop()
+  removeFromLoop()
+  const run = vi.fn()
+  act(() => useUI.getState().toast('Another operation', { action: 'Undo', onAction: run }))
+  lock()
+  click(find('.toast-act'))
+  expect(run).toHaveBeenCalledOnce()
+})
+
 // The list's minus and swipe intentionally rely on Undo rather than a confirm dialog.
 const deleteFromList = (name = 'Push') => {
   open('/plan')

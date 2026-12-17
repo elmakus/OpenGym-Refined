@@ -135,6 +135,47 @@ describe('checkForUpdate', () => {
   })
 })
 
+describe('published Refined APK updates', () => {
+  const owner = 'elmakus/OpenGym-Refined'
+  const getInfo = vi.fn()
+  async function check(tag, build = '20063', id = 'ch.duartesantos.opengym.refined') {
+    getInfo.mockResolvedValue({ id, version: '1.4.7', build })
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({
+      tag_name: tag, assets: ['OpenGym-Refined.apk', 'SHA256SUMS'].map(name => ({
+        name, browser_download_url: `https://github.com/${owner}/releases/download/${tag}/${name}`,
+      })),
+    }) })))
+    const updater = await import('./update.js')
+    updater.resetUpdateCheck()
+    return updater.checkForUpdate()
+  }
+  beforeEach(() => {
+    vi.resetModules()
+    vi.stubEnv('VITE_UPDATE_REPO', owner)
+    vi.doMock('@capacitor/app', () => ({ App: { getInfo } }))
+  })
+  afterEach(() => {
+    vi.doUnmock('@capacitor/app')
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+    vi.resetModules()
+  })
+
+  it.each([[4, false], [5, false], [6, true], [10, true]])('Refined 5 vs refined-%i', async (n, hasUpdate) => {
+    const latestVersion = `refined-${n}`
+    const result = await check(latestVersion)
+    expect(fetch.mock.calls[0][0]).toBe(`https://api.github.com/repos/${owner}/releases/latest`)
+    expect(result).toMatchObject({ installedRefinedTag: 'refined-5', hasUpdate, latestVersion,
+      apkName: 'OpenGym-Refined.apk', sumsUrl: `https://github.com/${owner}/releases/download/${latestVersion}/SHA256SUMS` })
+  })
+
+  it.each([['v99.0.0'], ['vrefined-6'], ['refined-06'], ['refined-6-rc1'], ['refined-0'],
+    ['refined-9999999999'], [null], ['refined-6', '20058'], ['refined-6', '20063foo'],
+    ['refined-6', '20063', 'ch.duartesantos.opengym']])('rejects incompatible release or installed metadata: %j, %s, %s', async (tag, build, id) => {
+    await expect(check(tag, build, id)).rejects.toThrow()
+  })
+})
+
 describe('fetchChecksum (web)', () => {
   let originalFetch
   beforeEach(() => { originalFetch = globalThis.fetch })
