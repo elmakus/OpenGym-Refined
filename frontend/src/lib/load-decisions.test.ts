@@ -417,6 +417,31 @@ it('keeps late mass, two independent profiles and reopened evidence separate', (
   expect(row.loadReason).toMatchObject({ kind: 'fallback', massMissing: true })
 })
 
+it('keeps the automatic calculation historical after a manual warm-up edit', () => {
+  const { S, e } = open({ ...cfg, ...own, weight: 55 })
+  expect(e.sets[0]!.w).toBe(27.5)
+  const untouched = loadExplanation(e, e.sets[1]!, false)
+  expect(untouched.join(' ')).toMatch(/Warm up with 75%.*55 kg/)
+  expect(changeSet(S, e, 0, 'w', 30)).toBe(true)
+  const before = stateJson(S)
+  for (const entry of [e, JSON.parse(before).active.entries[0] as Entry]) {
+    expect(entry.sets[0]!.w).toBe(30)
+    const text = loadExplanation(entry, entry.sets[0]!, false).join(' ')
+    expect(text).toMatch(/30 kg total manually.*original suggestion was 27\.5 kg total.*50%.*55 kg/)
+    expect(text).not.toMatch(/Warm up with|Target 27\.5/)
+    expect(loadExplanation(entry, entry.sets[1]!, false)).toEqual(untouched)
+  }
+  expect(stateJson(S)).toBe(before)
+})
+
+it('keeps the original inverse calculation without directing a new pin after an edit', () => {
+  const { S, e } = open({ ...assisted, ...own, weight: 40 })
+  expect(changeSet(S, e, 0, 'w', 55)).toBe(true)
+  const text = loadExplanation(e, e.sets[0]!, true).join(' ')
+  expect(text).toMatch(/55 kg of assistance manually.*original suggestion was 60 kg.*40 kg of assistance \+50%/)
+  expect(text).not.toMatch(/more help|Target 60/)
+})
+
 it('keeps the rung calculation with the row through collapse, notes, rep edits and a new work reference', () => {
   const { S, e } = open({ ...cfg, ...own, weight: 15 })
   expect(e.sets[0]!.loadReason).toMatchObject({ kind: 'ramp', pct: 50, w: 15, target: 7.5, selected: 7.5 })

@@ -160,17 +160,20 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
       previous = r.loggedFrom
       if (previous != null && previous !== r.from) lines.push(join(t('Previous set'), weight(previous)))
       if (r.workLimit && r.from != null && Number.isFinite(r.from)) {
-        if (r.inverse && previous !== r.from) lines.push(join(t('Work sets'), weight(r.w)))
+        if (manual || (r.inverse && previous !== r.from)) lines.push(join(t('Work sets'), weight(r.w)))
         else lines.push(t('The last warm-up used {0}. Match the work sets at {1} to avoid a harder warm-up.', weight(r.from), weight(r.w)))
         break
       }
-      if (r.pct != null && Number.isFinite(r.pct)) lines.push(r.inverse
-        ? t('For a {0}% warm-up, add {1}% more help to {2}.', r.pct, 100 - r.pct, weight(r.w))
-        : t('Warm up with {0}% of your working weight of {1}.', r.pct, weight(r.w)))
-      else if (r.from != null && Number.isFinite(r.from)) lines.push(r.target == null ? join(t('Work sets'), weight(r.w)) :
+      if (r.pct != null && Number.isFinite(r.pct)) {
+        if (manual) lines.push(r.inverse ? weight(r.w) + ' ' + signed(100 - r.pct) : isoRun(fmtPlate(r.pct) + '%') + ' × ' + weight(r.w))
+        else lines.push(r.inverse
+          ? t('For a {0}% warm-up, add {1}% more help to {2}.', r.pct, 100 - r.pct, weight(r.w))
+          : t('Warm up with {0}% of your working weight of {1}.', r.pct, weight(r.w)))
+      } else if (r.from != null && Number.isFinite(r.from)) lines.push(r.target == null ? join(t('Work sets'), weight(r.w)) :
         t('Halfway from {0} to the working weight of {1}.', weight(r.from), weight(r.w)))
       else return [...lines, unavailable]
-      lines.push(t('Target {0}', raw))
+      if (!manual) lines.push(t('Target {0}', raw))
+      else if (raw !== selected) lines.push(raw)
       break
     case 'estimate':
       if (!Array.isArray(r.inputs) || !r.inputs.length || r.inputs.length > 3 || !(r.midpoint > 0) ||
