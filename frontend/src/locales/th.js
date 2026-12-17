@@ -3671,6 +3671,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "ลิงก์ไปที่ “{0}” เพื่อนแตะแล้วเพิ่มเข้า openGym ของตัวเองได้ รูทีนอยู่ในลิงก์เลย ไม่ผ่านเซิร์ฟเวอร์",
   "Include my weights": "ใส่น้ำหนักของฉันด้วย",
   "Off: just sets, reps and rest. They pick their own weights.": "ปิด: ส่งแค่เซต ครั้ง และพัก น้ำหนักให้เพื่อนเลือกเอง",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "เมื่อปิด จะไม่แชร์น้ำหนักเริ่มต้น แต่ยังแชร์รายการน้ำหนักของโหมดเวลา + น้ำหนัก",
   "So they know who it’s from.": "จะได้รู้ว่ามาจากใคร",
   "Share link": "แชร์ลิงก์",
   "From {0}": "จาก {0}",

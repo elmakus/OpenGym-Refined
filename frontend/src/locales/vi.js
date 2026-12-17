@@ -3635,6 +3635,7 @@ export default {
   'A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.': 'Một liên kết tới “{0}”. Bạn của bạn chạm vào và thêm nó vào openGym của họ. Lịch tập nằm ngay trong liên kết, không có máy chủ ở giữa.',
   'Include my weights': 'Kèm mức tạ của tôi',
   'Off: just sets, reps and rest. They pick their own weights.': 'Tắt: chỉ có hiệp, reps và thời gian nghỉ. Họ tự chọn mức tạ.',
+  'Off: starting weights are omitted. The Time + load weight list is still shared.': 'Khi tắt, mức tạ ban đầu không được gửi. Danh sách mức tạ của chế độ Thời gian + mức tạ vẫn được chia sẻ.',
   'So they know who it’s from.': 'Để họ biết ai gửi.',
   'Share link': 'Chia sẻ liên kết',
   'From {0}': 'Từ {0}',

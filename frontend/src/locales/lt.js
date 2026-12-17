@@ -3660,6 +3660,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Nuoroda į „{0}“. Draugas ją paspaudžia ir prideda prie savo „openGym“. Programa įterpta į nuorodą, be serverio tarpininko.",
   "Include my weights": "Įtraukti mano svorius",
   "Off: just sets, reps and rest. They pick their own weights.": "Išjungta: tik serijos, pakartojimai ir poilsis. Kiti pasirenka savo svorius.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Išjungus pradiniai svoriai neįtraukiami. Režimo „Laikas + svoris“ svorių sąrašas vis tiek bendrinamas.",
   "So they know who it’s from.": "Kad žinotų, nuo kieno.",
   "Share link": "Dalintis nuoroda",
   "From {0}": "Nuo {0}",

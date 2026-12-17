@@ -3635,6 +3635,7 @@ export default {
   'A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.': 'لینکی به «{0}». دوستتان رویش می‌زند و آن را به openGym خودش اضافه می‌کند. روتین داخل خود لینک است، هیچ سروری وسط نیست.',
   'Include my weights': 'وزنه‌های من هم باشد',
   'Off: just sets, reps and rest. They pick their own weights.': 'خاموش: فقط ست، تکرار و استراحت. وزنه‌ها را خودشان انتخاب می‌کنند.',
+  'Off: starting weights are omitted. The Time + load weight list is still shared.': 'در حالت خاموش، وزنه‌های شروع فرستاده نمی‌شوند، اما فهرست وزنه‌های «زمان + وزنه» همچنان فرستاده می‌شود.',
   'So they know who it’s from.': 'تا بدانند از طرف کیست.',
   'Share link': 'اشتراک‌گذاری لینک',
   'From {0}': 'از طرف {0}',

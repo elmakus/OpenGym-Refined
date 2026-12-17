@@ -3620,6 +3620,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "קישור אל “{0}”. החבר מקיש עליו ומוסיף אותה ל-openGym שלו. השגרה נמצאת בתוך הקישור, בלי שרת באמצע.",
   "Include my weights": "לכלול את המשקלים שלי",
   "Off: just sets, reps and rest. They pick their own weights.": "כבוי: רק סטים, חזרות ומנוחה. הם בוחרים משקלים בעצמם.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "כשהאפשרות כבויה, משקלי ההתחלה לא נכללים. רשימת המשקלים של זמן + משקל עדיין משותפת.",
   "So they know who it’s from.": "כדי שיידעו ממי זה.",
   "Share link": "שיתוף קישור",
   "From {0}": "מאת {0}",

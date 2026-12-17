@@ -3660,6 +3660,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "一个指向“{0}”的链接。朋友点一下就能加到自己的 openGym。训练计划就在链接里，中间没有服务器。",
   "Include my weights": "包含我的重量",
   "Off: just sets, reps and rest. They pick their own weights.": "关闭：只发组数、次数和休息。重量让对方自己定。",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "关闭后不会分享起始重量，但仍会分享“时间＋重量”的重量列表。",
   "So they know who it’s from.": "让对方知道是谁发的。",
   "Share link": "分享链接",
   "From {0}": "来自 {0}",

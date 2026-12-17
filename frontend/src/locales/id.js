@@ -3623,6 +3623,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Tautan menuju “{0}”. Temanmu cukup mengetuknya dan menambahkannya ke openGym miliknya. Rutinitas tersimpan langsung di dalam tautan, tanpa perantara server.",
   "Include my weights": "Sertakan beban latihanku",
   "Off: just sets, reps and rest. They pick their own weights.": "Nonaktif: hanya set, repetisi, dan istirahat. Temanmu memilih bebannya sendiri.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Nonaktif: beban awal tidak disertakan. Daftar beban untuk Waktu + beban tetap dibagikan.",
   "So they know who it’s from.": "Agar temanmu tahu pengirimnya.",
   "Share link": "Bagikan tautan",
   "From {0}": "Dari {0}",

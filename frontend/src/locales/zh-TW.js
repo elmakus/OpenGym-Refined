@@ -3653,6 +3653,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "一個指向「{0}」的連結。朋友點一下就能加到自己的 openGym。課表就在連結裡，中間沒有伺服器。",
   "Include my weights": "包含我的重量",
   "Off: just sets, reps and rest. They pick their own weights.": "關閉：只傳組數、次數和休息。重量讓對方自己決定。",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "關閉時不會分享起始重量，但仍會分享「時間＋重量」的重量清單。",
   "So they know who it’s from.": "讓對方知道是誰傳的。",
   "Share link": "分享連結",
   "From {0}": "來自 {0}",

@@ -3663,6 +3663,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Link ehhez: „{0}”. A barátod rákoppint, és hozzáadja a saját openGymjéhez. Az edzésterv a linkben utazik, nincs köztes szerver.",
   "Include my weights": "A súlyaim is menjenek",
   "Off: just sets, reps and rest. They pick their own weights.": "Ki: csak sorozatok, ismétlések és pihenő. A súlyt ők választják.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Kikapcsolva: a kezdősúlyokat nem küldi el. Az Idő + súly súlylistája továbbra is megosztásra kerül.",
   "So they know who it’s from.": "Hogy tudják, kitől jön.",
   "Share link": "Link megosztása",
   "From {0}": "{0} küldte",

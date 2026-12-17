@@ -3660,6 +3660,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Uma ligação para “{0}”. O teu amigo toca e adiciona-a ao seu openGym. A rotina vai dentro da ligação, sem servidor pelo meio.",
   "Include my weights": "Incluir os meus pesos",
   "Off: just sets, reps and rest. They pick their own weights.": "Desligado: só séries, repetições e descanso. Os pesos escolhem eles.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Desativado: os pesos iniciais são omitidos. A lista de pesos de Tempo + peso continua a ser partilhada.",
   "So they know who it’s from.": "Para saberem de quem é.",
   "Share link": "Partilhar ligação",
   "From {0}": "De {0}",

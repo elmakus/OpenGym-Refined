@@ -39,6 +39,9 @@ import { routinePayloadFromUrl, decodePayload, encodePayload, routineLinkBundle 
 import { EXIDX } from '../lib/exercises.ts'
 
 const BENCH = '0025'
+const timed = { id: '0715', sets: 2, side: true, mode: 'time', prog: 'time-load',
+  sec: 30, secMax: 60, inc: 5, weight: 1.25, timeLoadWeights: [0, 1, 1.25, 2.5] }
+const disclosure = 'Off: starting weights are omitted. The Time + load weight list is still shared.'
 let host, root
 const flush = () => act(async () => { for (let i = 0; i < 6; i++) await new Promise(r => setTimeout(r, 0)) })
 const render = async el => { await act(async () => { root.render(el) }); await flush() }
@@ -67,6 +70,8 @@ describe('Share with a friend', () => {
     navigator.share = share
     shareRoutineSheet(push)
     await openSheet()
+    expect(host.textContent).toContain('They pick their own weights.')
+    expect(host.textContent).not.toContain(disclosure)
     await click(button('Share link'))
     // The link is compressed (CompressionStream), which can outlast a few ticks on a busy CI
     // runner: wait for the share sheet. A late one would land in the next test's share mock.
@@ -78,6 +83,28 @@ describe('Share with a friend', () => {
     const data = await decodePayload(routinePayloadFromUrl(url))
     expect(data.routines[0].ex[0].weight).toBeUndefined()
     expect(data.from).toBeUndefined()
+  })
+
+  it('discloses the timed weight list with the preset-weight switch off', async () => {
+    const share = vi.fn(() => Promise.resolve())
+    navigator.share = share
+    shareRoutineSheet({ ...push, ex: [timed] })
+    await openSheet()
+    expect(host.querySelector('[role="switch"]').getAttribute('aria-checked')).toBe('false')
+    expect(host.textContent).not.toContain('They pick their own weights.')
+    expect(host.textContent).toContain(disclosure)
+    await click(button('Share link'))
+    await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(1), { timeout: 5000 })
+    const sent = await decodePayload(routinePayloadFromUrl(share.mock.calls[0][0].url))
+    expect(sent.routines[0].ex[0].timeLoadWeights).toEqual(timed.timeLoadWeights)
+    expect(sent.routines[0].ex[0]).not.toHaveProperty('weight')
+  })
+
+  it('does not warn about a timed list the exporter would omit', async () => {
+    shareRoutineSheet({ ...push, ex: [{ ...timed, secMax: 30 }] })
+    await openSheet()
+    expect(host.textContent).toContain('They pick their own weights.')
+    expect(host.textContent).not.toContain(disclosure)
   })
 
   it('takes the weights and the name along when switched on', async () => {
@@ -99,13 +126,14 @@ describe('Share with a friend', () => {
   it('a routine too big for a link goes as a plan file', async () => {
     const big = { id: 'b', name: 'Everything', ex: Object.keys(EXIDX).slice(0, 120).map(id => ({ id, sets: 3, reps: 8, note: 'a note to make it long ' + id })) }
     big.ex[0].weight = 41
-    big.ex[0].members = [{ id: '0017', weight: 31 }, { id: '0652' }]
+    big.ex[0].members = [{ id: '0017', weight: 31 }, timed]
     const share = vi.fn()
     navigator.share = share
     URL.createObjectURL = vi.fn(() => 'blob:x'); URL.revokeObjectURL = vi.fn()
     const clicks = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     shareRoutineSheet(big)
     await openSheet()
+    expect(host.textContent).toContain(disclosure)
     await click(button('Share link'))
     // Compressing 120 exercises can outlast a few ticks on a slow CI runner: wait for the result.
     await vi.waitFor(() => expect(clicks).toHaveBeenCalled(), { timeout: 5000 })
@@ -113,6 +141,7 @@ describe('Share with a friend', () => {
     expect(m.toasts.at(-1)).toMatch(/plan file/)
     const file = JSON.parse(await URL.createObjectURL.mock.calls[0][0].text())
     expect(file.routines[0].ex[0].members).toHaveLength(2)
+    expect(file.routines[0].ex[0].members[1].timeLoadWeights).toEqual(timed.timeLoadWeights)
     expect(JSON.stringify(file)).not.toContain('"weight"')
     clicks.mockRestore()
   })

@@ -3145,6 +3145,7 @@ export const PT_BR_OVERRIDES = {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Um link para “{0}”. Seu amigo toca e adiciona ao openGym dele. A rotina vai dentro do link, sem servidor no meio.",
   "Include my weights": "Incluir meus pesos",
   "Off: just sets, reps and rest. They pick their own weights.": "Desligado: só séries, repetições e descanso. Os pesos eles escolhem.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Desativado: os pesos iniciais não são incluídos. A lista de pesos de Tempo + peso continua sendo compartilhada.",
   "So they know who it’s from.": "Para saberem de quem é.",
   "Share link": "Compartilhar link",
   "From {0}": "De {0}",

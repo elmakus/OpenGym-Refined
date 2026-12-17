@@ -3283,6 +3283,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "「{0}」のリンクです。友達がタップすると、自分のopenGymに追加できます。ルーティンはリンク自体に含まれており、サーバーを経由しません。",
   "Include my weights": "自分の重量も含める",
   "Off: just sets, reps and rest. They pick their own weights.": "オフの場合はセット数、回数、休憩のみ。重量は受け取った人が設定します。",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "オフにすると開始重量は共有されません。「時間＋重量」の重量リストは引き続き共有されます。",
   "So they know who it’s from.": "誰から届いたか分かるように。",
   "Share link": "リンクを共有",
   "From {0}": "{0}から",

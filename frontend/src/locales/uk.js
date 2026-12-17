@@ -3657,6 +3657,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Посилання на «{0}». Друг натискає на нього й додає у свій openGym. Тренування їде всередині посилання, без сервера посередині.",
   "Include my weights": "Додати мої ваги",
   "Off: just sets, reps and rest. They pick their own weights.": "Вимк.: лише підходи, повтори й відпочинок. Ваги оберуть самі.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Вимкнено: початкові ваги не передаються. Список ваг для режиму «Час + вага» все одно передається.",
   "So they know who it’s from.": "Щоб знали, від кого.",
   "Share link": "Поділитися посиланням",
   "From {0}": "Від {0}",

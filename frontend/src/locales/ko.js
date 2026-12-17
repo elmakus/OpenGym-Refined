@@ -3660,6 +3660,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "“{0}” 링크예요. 친구가 탭하면 자기 openGym에 추가돼요. 루틴은 링크 안에 담겨 가고, 중간에 서버는 없어요.",
   "Include my weights": "내 무게 포함",
   "Off: just sets, reps and rest. They pick their own weights.": "끄면 세트, 횟수, 휴식만 보내요. 무게는 친구가 정해요.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "끄면 시작 중량은 제외됩니다. 시간 + 중량의 중량 목록은 계속 공유됩니다.",
   "So they know who it’s from.": "누가 보냈는지 알 수 있게요.",
   "Share link": "링크 공유",
   "From {0}": "{0} 님이 보냄",

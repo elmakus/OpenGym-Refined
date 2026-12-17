@@ -3660,6 +3660,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "“{0}” için bir bağlantı. Arkadaşın dokunur ve kendi openGym’ine ekler. Rutin bağlantının içinde gider, arada sunucu yok.",
   "Include my weights": "Ağırlıklarımı da ekle",
   "Off: just sets, reps and rest. They pick their own weights.": "Kapalı: sadece set, tekrar ve dinlenme. Ağırlıkları kendileri seçer.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Kapalıyken başlangıç ağırlıkları paylaşılmaz. Süre + ağırlık için ağırlık listesi yine paylaşılır.",
   "So they know who it’s from.": "Kimden geldiğini bilsinler diye.",
   "Share link": "Bağlantıyı paylaş",
   "From {0}": "{0} gönderdi",

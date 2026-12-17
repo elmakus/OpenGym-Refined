@@ -3630,6 +3630,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Et link til “{0}”. Din ven trykker på det og tilføjer den til sit eget openGym. Rutinen rejser inde i linket, ingen server imellem.",
   "Include my weights": "Tag mine vægte med",
   "Off: just sets, reps and rest. They pick their own weights.": "Fra: kun sæt, gentagelser og pause. De vælger selv deres vægte.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Fra: Startvægte udelades. Listen over vægte til Tid + vægt deles stadig.",
   "So they know who it’s from.": "Så de ved, hvem den er fra.",
   "Share link": "Del link",
   "From {0}": "Fra {0}",

@@ -3635,6 +3635,7 @@ export default {
   'A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.': "Odkaz na „{0}“. Kamarád na něj klepne a přidá si sestavu do svého openGym. Sestava je uložená přímo v odkazu, bez serveru jako prostředníka.",
   'Include my weights': "Poslat i moje váhy",
   'Off: just sets, reps and rest. They pick their own weights.': "Vypnuto: jen série, opakování a pauzy. Váhy si zvolí sami.",
+  'Off: starting weights are omitted. The Time + load weight list is still shared.': 'Vypnuto: počáteční váhy se nesdílejí. Seznam vah pro Čas + váha se sdílí dál.',
   'So they know who it’s from.': "Ať ví, od koho to je.",
   'Share link': 'Sdílet odkaz',
   'From {0}': "Od uživatele {0}",

@@ -3739,6 +3739,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "“{0}”-এর একটি লিংক। আপনার বন্ধু ট্যাপ করে নিজের openGym-এ যোগ করে নেবেন। রুটিনটি লিংকের ভেতরেই থাকে, মাঝে কোনো সার্ভার নেই।",
   "Include my weights": "আমার ওজনও যোগ করুন",
   "Off: just sets, reps and rest. They pick their own weights.": "বন্ধ: শুধু সেট, রেপ আর বিশ্রাম। ওজন তারা নিজেরাই ঠিক করবে।",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "বন্ধ থাকলে শুরুর ওজন বাদ যায়। সময় + ওজনের ওজনতালিকা তবু শেয়ার হয়।",
   "So they know who it’s from.": "যাতে তারা জানে এটি কে পাঠিয়েছে।",
   "Share link": "লিংক শেয়ার করুন",
   "From {0}": "পাঠিয়েছেন {0}",

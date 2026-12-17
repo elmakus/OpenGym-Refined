@@ -3621,6 +3621,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Linkki ohjelmaan ”{0}”. Kaverisi napauttaa sitä ja lisää ohjelman omaan openGymiinsä. Ohjelma kulkee suoraan linkin mukana ilman palvelinta välissä.",
   "Include my weights": "Sisällytä painoni",
   "Off: just sets, reps and rest. They pick their own weights.": "Pois: vain sarjat, toistot ja tauot. Hän valitsee omat painonsa.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Pois: Aloituspainoja ei jaeta. Aika + paino -painolista jaetaan silti.",
   "So they know who it’s from.": "Jotta hän tietää, keneltä se on.",
   "Share link": "Jaa linkki",
   "From {0}": "Lähettäjä: {0}",

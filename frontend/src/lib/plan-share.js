@@ -140,7 +140,7 @@ function convertedBundle(bundle, destinationUnit) {
 
 // The upper duration and available added loads are part of the policy, not workout history
 // or the sender's optional starting weight. Use the engine's checks on both transfer boundaries.
-function cleanTimeLoadFields(e, mode) {
+export function cleanTimeLoadFields(e, mode = modeOf(e)) {
   if (mode !== 'time' || e.prog !== 'time-load') return {}
   const timeLoadWeights = cleanWeights(e.timeLoadWeights, true)
   const inc = e.inc == null ? undefined : Number(e.inc)

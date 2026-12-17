@@ -3664,6 +3664,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Un link a «{0}». Il tuo amico lo tocca e la aggiunge al suo openGym. La routine viaggia dentro il link, nessun server in mezzo.",
   "Include my weights": "Includi i miei pesi",
   "Off: just sets, reps and rest. They pick their own weights.": "Spento: solo serie, ripetizioni e recupero. I pesi li sceglie lui.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Disattivato: i pesi iniziali non vengono inclusi. L’elenco dei pesi di Tempo + peso viene comunque condiviso.",
   "So they know who it’s from.": "Così sa da chi arriva.",
   "Share link": "Condividi link",
   "From {0}": "Da {0}",

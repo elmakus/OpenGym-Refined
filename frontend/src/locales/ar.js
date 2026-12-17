@@ -3714,6 +3714,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "رابط إلى «{0}». يضغط صديقك عليه ويضيفه إلى openGym الخاص به. الروتين داخل الرابط، بلا خادم في المنتصف.",
   "Include my weights": "أرفق أوزاني",
   "Off: just sets, reps and rest. They pick their own weights.": "متوقف: المجموعات والتكرارات والراحة فقط. يختار أوزانه بنفسه.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "عند الإيقاف: لا تُشارك الأوزان الابتدائية، لكن تظل قائمة أوزان «الوقت + الوزن» مُشاركة.",
   "So they know who it’s from.": "ليعرف ممن هو.",
   "Share link": "مشاركة الرابط",
   "From {0}": "من {0}",
