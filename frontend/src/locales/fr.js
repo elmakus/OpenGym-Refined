@@ -1,5 +1,7 @@
 // French UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Deux supports",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Uniquement pour les supports solidaires acceptant des charges inégales. Disques standard, base de 0 kg, charge totale par pas de {0} kg.",
   "Add a set at the same weight.": "Ajoute une série à la même charge.",
   "At minimum assistance, progress with reps or sets.": "À l’assistance minimale, progresse en répétitions ou en séries.",
   "Based on your best recent strength estimate.": "D’après ta meilleure estimation de force récente.",
@@ -6290,4 +6292,6 @@ export default {
   "Hold each rep (s)": "Maintien par répétition (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "À chaque répétition : en position, tenir {0} s, retour au repos. Pendant la séance, un guide compte pour toi.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Pour la rééducation et le travail contrôlé : tiens la position à chaque répétition. 0 = désactivé.",
+  "Unlock editing": "Déverrouiller la modification",
+  "Done editing": "Terminer la modification",
 }

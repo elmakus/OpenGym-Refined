@@ -4,6 +4,8 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  "Two posts": "Dois suportes",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Só para suportes interligados que permitem cargas diferentes. Anilhas padrão, base de 0 kg, incrementos de {0} kg no total.",
   "Add a set at the same weight.": "Adicione uma série com o mesmo peso.",
   "At minimum assistance, progress with reps or sets.": "Com a assistência mínima, progrida nas repetições ou séries.",
   "Based on your best recent strength estimate.": "Com base na sua melhor estimativa de força recente.",
@@ -4674,6 +4676,8 @@ export const PT_BR_OVERRIDES = {
   "Hold each rep (s)": "Manter cada repetição (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Cada repetição: vá para a posição, mantenha {0} s, volte ao repouso. No treino, um guia conta para você.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Para reabilitação e trabalho controlado: fique na posição em cada repetição. 0 desliga.",
+  "Unlock editing": "Desbloquear edição",
+  "Done editing": "Concluir edição",
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }

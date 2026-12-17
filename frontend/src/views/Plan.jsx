@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI, editPlan } from '../store/useUI.js'
@@ -22,6 +22,7 @@ import { useListReorder, moved } from '../lib/use-list-reorder.js'
 import { glyphOf, DEFAULT_GLYPH } from '../lib/glyphs.js'
 import { DEMO } from '../lib/demo.js'
 import { MOBILE } from '../lib/mobile.js'
+import { platform } from '../lib/device-prefs-sync.js'
 import { coachAvailable } from '../lib/coach.js'
 import { queueOf, queueView, loopIds } from '../lib/queue.ts'
 import { dayPick, setDayPick } from '../lib/day-pick.ts'
@@ -46,30 +47,56 @@ const readView = () => {
   try { return localStorage.getItem(PLAN_VIEW_KEY) === 'routines' ? 'routines' : 'schedule' } catch { return 'schedule' }
 }
 
+// Android only. In a mobile build the bridge may not be ready on first render.
+// Global sheets and Undo outlive routes: bind each callback to this exact unlock,
+// not just an "editing" flag which might be true again when the callback runs.
+export function usePlanEditing(id, unavailable = false) {
+  const android = MOBILE && platform() !== 'ios'
+  const owner = useStore(s => android ? s.ownerSession() : null)
+  const [grant, setGrant] = useState(null)
+  const live = useRef(null)
+  useLayoutEffect(() => {
+    setGrant(null)
+    return () => { live.current = null }
+  }, [id, owner, unavailable])
+  const locked = android && (!grant || grant.id !== id || grant.owner !== owner || unavailable)
+  const allowed = () => !android || (!locked && live.current === grant && owner === useStore.getState().ownerSession())
+  const write = (mut, expected) => allowed() && editPlan(mut, expected)
+  const toggle = () => {
+    live.current = locked ? { id, owner } : null
+    setGrant(live.current)
+  }
+  const control = android && !unavailable && <Button type="button" variant="tinted" icon={locked ? 'lock' : 'check'}
+    disabled={!owner} onClick={toggle} style={{ marginBottom: 12 }}>
+    {locked ? t('Unlock editing') : t('Done editing')}
+  </Button>
+  return { locked, control, allowed, write }
+}
+
 /* Undo for Plan's two removals (v1.3.11). Both go through the store's normal update, so sync
    sees an ordinary edit (a routine put back clears its own removal stamp, lib/sync-merge.js). */
 
 /** Deletes a routine with an Undo toast in place of a confirm: the toast puts it back exactly,
  *  list place, weekdays, reschedules and loop included (lib/routines.js routineSnapshot). */
-export function deleteRoutineWithUndo(id) {
+export function deleteRoutineWithUndo(id, write = editPlan) {
   const st = useStore.getState()
   const owner = st.ownerSession()
   const snap = routineSnapshot(st.S, id)
   if (!snap) return false
   const before = st.S
-  if (!editPlan(s => { deleteRoutine(s, id) })) return false
+  if (!write(s => { deleteRoutine(s, id) })) return false
   // What the removal moved (weekdays, reschedules, the loop), for the Undo to mark as put back:
   // a change another device made to one of them before it saw the removal then still wins.
   snap.marks = undoMarks(before, useStore.getState().S)
-  useUI.getState().toast(t('“{0}” gone.', snap.routine.name), { action: t('Undo'), onAction: () => undoDeleteRoutine(snap, owner) })
+  useUI.getState().toast(t('“{0}” gone.', snap.routine.name), { action: t('Undo'), onAction: () => undoDeleteRoutine(snap, owner, write) })
   return true
 }
-export function undoDeleteRoutine(snap, owner) {
+export function undoDeleteRoutine(snap, owner, write = editPlan) {
   if (useStore.getState().S.routines.some(r => r.id === snap.routine.id)) {
     useUI.getState().toast(t('It’s already back.'))
     return false
   }
-  return editPlan(s => {
+  return write(s => {
     if (!restoreRoutine(s, snap)) return false
     if (snap.marks) markUndone(s, snap.marks)
   }, owner)
@@ -80,7 +107,7 @@ export function undoDeleteRoutine(snap, owner) {
  *  round over; so while the loop is still what the removal left, Undo puts the loop, the round and
  *  the swept pins back as they were. Once something else changed the loop, it just slots the
  *  routine back in at its old place, through the same save an edit uses. */
-export function takeOutOfLoop(idOrAt, setSeq, seq, label) {
+export function takeOutOfLoop(idOrAt, setSeq, seq, label, write = editPlan) {
   // By position: a loop may hold a routine twice, or several rest days (#536). An id means its
   // first place, as before.
   const at = typeof idOrAt === 'number' ? idOrAt : seq.indexOf(idOrAt)
@@ -89,22 +116,22 @@ export function takeOutOfLoop(idOrAt, setSeq, seq, label) {
   const owner = useStore.getState().ownerSession()
   const before = useStore.getState().S
   const snap = structuredClone({ rotation: before.rotation ?? null, queue: before.queue ?? null, dayPlan: before.dayPlan ?? {}, dayPlanIds: before.dayPlanIds ?? {} })
-  setSeq(seq.filter((x, i) => i !== at))
+  if (setSeq(seq.filter((x, i) => i !== at)) === false) return false
   const after = useStore.getState().S
   const mark = loopMark(after)
   const marks = undoMarks(before, after)
   const name = id === REST ? t('Rest day') : before.routines.find(r => r.id === id)?.name ?? id
-  useUI.getState().toast(t('“{0}” is out of the loop.', name), { action: t('Undo'), onAction: () => undoTakeOut({ id, at, label, snap, mark, marks, owner }) })
+  useUI.getState().toast(t('“{0}” is out of the loop.', name), { action: t('Undo'), onAction: () => undoTakeOut({ id, at, label, snap, mark, marks, owner, write }) })
   return true
 }
 // What the loop looked like right after a removal: the saved loop, the pass and the mode switch.
 const loopMark = S => JSON.stringify([S.rotation ?? null, S.queue ?? null, S.scheduleMode ?? null])
-export function undoTakeOut({ id, at, label, snap, mark, marks, owner }) {
+export function undoTakeOut({ id, at, label, snap, mark, marks, owner, write = editPlan }) {
   if (id !== REST && !useStore.getState().S.routines.some(r => r.id === id)) {
     useUI.getState().toast(t('Too late, that one’s gone'))
     return false
   }
-  return editPlan(s => {
+  return write(s => {
     if (loopMark(s) === mark) {
       s.rotation = snap.rotation
       s.queue = snap.queue
@@ -149,7 +176,8 @@ let flashSeq = 0
 export default function Plan() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
-  const update = useStore(s => s.update)
+  const { locked, control, allowed, write } = usePlanEditing()
+  const update = mut => allowed() && useStore.getState().update(mut)
   const config = useStore(s => s.config)
   const coachMode = useStore(s => s.coachLocal?.mode)
   const user = useStore(s => s.user)
@@ -168,6 +196,8 @@ export default function Plan() {
 
   // Share, print, import and starter plans: one menu behind the header button, so the
   // two views below are only about the plan itself.
+  const starter = () => starterPlanSheet({ write })
+  const fromPast = () => routineFromWorkoutSheet(id => nav('/plan/r/' + id), write)
   const openMenu = () => {
     const has = planHasRoutines(S)
     menuSheet({
@@ -176,15 +206,15 @@ export default function Plan() {
       items: [
         { icon: 'share', label: t('Export plan file'), sub: t('A small file a friend can import into their own openGym. Routines only, none of your workouts or weigh-ins.'), disabled: !has, onClick: exportPlanFile },
         { icon: 'note', label: t('Print / Save as PDF'), disabled: !has, onClick: printWholePlan },
-        { icon: 'download', label: t('Import a plan file'), onClick: () => fileRef.current?.click() },
-        { icon: 'qr', label: t('Scan a QR code'), sub: t('A routine from a friend’s phone, the website or the poster by the squat rack.'), onClick: () => import('../components/ScanCode.jsx').then(m => m.scanQrCode()) },
-        { icon: 'clipboard', label: t('Load starter plan'), onClick: starterPlanSheet },
-        { icon: 'history', label: t('Routine from a past workout'), disabled: !routineSources(S.workouts, 1).length, onClick: () => routineFromWorkoutSheet(id => nav('/plan/r/' + id)) },
+        { icon: 'download', label: t('Import a plan file'), disabled: locked, onClick: () => allowed() && fileRef.current?.click() },
+        { icon: 'qr', label: t('Scan a QR code'), sub: t('A routine from a friend’s phone, the website or the poster by the squat rack.'), disabled: locked, onClick: () => import('../components/ScanCode.jsx').then(m => allowed() && m.scanQrCode(write)) },
+        { icon: 'clipboard', label: t('Load starter plan'), disabled: locked, onClick: starter },
+        { icon: 'history', label: t('Routine from a past workout'), disabled: locked || !routineSources(S.workouts, 1).length, onClick: fromPast },
         { icon: 'calendar', label: t('Programmes'), sub: t('Your routines as a block of weeks, with starter programmes to try.'), onClick: () => nav('/plan/programmes') },
       ],
     })
   }
-  const pickFile = ev => { const f = ev.target.files[0]; ev.target.value = ''; importPlanFile(f) }
+  const pickFile = ev => { const f = ev.target.files[0]; ev.target.value = ''; if (allowed()) importPlanFile(f, undefined, write) }
 
   const mode = scheduleModeOf(S)
   // A running programme wrote the schedule below (lib/programmes.js); the strip says whose it is.
@@ -199,15 +229,16 @@ export default function Plan() {
         <button className="iconbtn" data-tour="plan-menu" onClick={openMenu} aria-label={t('Plan options')} title={t('Plan options')}><Icon name="share" /></button>
       </div>
     </div>
-    <input ref={fileRef} type="file" accept="application/json,.json" onChange={pickFile} hidden />
+    {control}
+    {!locked && <input ref={fileRef} type="file" accept="application/json,.json" onChange={pickFile} hidden />}
     <Segmented className="plan-views" tour="plan-views" value={view} onChange={setView}
       options={[{ value: 'schedule', label: t('Schedule') }, { value: 'routines', label: t('Routines') }]} />
     {progChip && <button type="button" className="prog-strip" onClick={() => nav('/plan/programmes')}>
       <Icon name="calendar" /><span className="grow">{S.programmes?.[S.programme?.id]?.name || t('Programme')}</span><span className="tag acc">{progChip}</span>
     </button>}
     {view === 'routines'
-      ? <Routines S={S} update={update} nav={nav} />
-      : <Schedule S={S} update={update} nav={nav} mode={mode} />}
+      ? <Routines key={String(locked)} S={S} update={update} nav={nav} locked={locked} write={write} starter={starter} />
+      : <Schedule key={String(locked)} S={S} update={update} nav={nav} mode={mode} locked={locked} write={write} starter={starter} fromPast={fromPast} />}
   </div>
 }
 
@@ -215,13 +246,13 @@ export default function Plan() {
 
 // An empty routine, opened in its editor. From the Routines tab's header, and from the Schedule's
 // empty state: "Build my own plan" on Home lands there, and it said "Make one" without a way to.
-function newRoutine(nav) {
+function newRoutine(nav, write) {
   const r = { id: uid(), name: t('New routine'), emoji: DEFAULT_GLYPH, ex: [] }
-  if (!editPlan(s => { s.routines.push(r) })) return
+  if (!write(s => { s.routines.push(r) })) return
   nav('/plan/r/' + r.id)
 }
 
-function Schedule({ S, update, nav, mode }) {
+function Schedule({ S, update, nav, mode, locked, write, starter, fromPast }) {
   const [editLoop, setEditLoop] = useState(false)
   /* The rotation editor. What it shows is the live pass when there is one, otherwise the saved
      sequence — S.rotation is only a definition, so the pass is the truth whenever it exists.
@@ -273,8 +304,8 @@ function Schedule({ S, update, nav, mode }) {
     }
   })
   const loopReorder = useListReorder(seq.length, (from, to) => setSeq(moved(seq, from, to)))
-  const takeOut = at => takeOutOfLoop(at, setSeq, seq, seqLabel)
-  const swipe = workoutControls(S).swipeSets && !external
+  const takeOut = at => takeOutOfLoop(at, setSeq, seq, seqLabel, write)
+  const swipe = !locked && workoutControls(S).swipeSets && !external
   // Any routine, also one already in the loop (A → B → C → B), and rest days (#536).
   const addToSeq = () => menuSheet({
     title: t('Add to the rotation'),
@@ -308,15 +339,15 @@ function Schedule({ S, update, nav, mode }) {
   // One weekday: what is on it at a glance, and a tap to change it (dayAssignSheet picks one
   // routine, several for a combined day, or a rest day).
   const dayRow = (d, rs = dayRoutines(d)) => {
-    return <div key={d} className="item plan-day" data-day={d} aria-label={t(DAYN[d])} {...tappable(() => dayAssignSheet(d))}>
+    return <div key={d} className="item plan-day" data-day={d} aria-label={t(DAYN[d])} {...(!locked && tappable(() => dayAssignSheet(d, update)))}>
       <span className={'plan-day-n' + (d === todayDow ? ' today' : '')} aria-hidden="true">{t(DAYS[d])}</span>
       <span className={'lrow-i' + (rs.length ? '' : ' rest')}><Icon name={rs.length ? glyphOf(rs[0].emoji) : 'moon'} /></span>
       <div className="grow">
         <div className="tt">{rs.length ? deriveSessionName(rs.map(r => r.name)) : t('Rest day')}</div>
-        <div className="ss">{rs.length === 1 ? exCount(rs[0].ex.length) : rs.length ? routineCount(rs.length) : t('Tap to plan something')}</div>
+        <div className="ss">{rs.length === 1 ? exCount(rs[0].ex.length) : rs.length ? routineCount(rs.length) : locked ? '' : t('Tap to plan something')}</div>
       </div>
       {rs.length > 0 && <MiniBodyMap routines={rs} body={S.body} tour="plan-body" />}
-      <Icon name="chevronRight" className="chev" />
+      {!locked && <Icon name="chevronRight" className="chev" />}
     </div>
   }
   // Beside a loop, a weekday shows only what it adds to it: a routine that is in the loop already
@@ -336,6 +367,7 @@ function Schedule({ S, update, nav, mode }) {
         {/* A planner's own queue is not this app's to switch off: text, not a control. */}
         {external
           ? <span className="small dim plan-mode-locked">{t('Rotation')} · {t('Externally managed')}</span>
+          : locked ? <span className="small dim">{mode === 'rotation' ? t('Rotation') : t('Fixed Week')}</span>
           : <Segmented className="seg-inline" value={mode} onChange={setMode}
               options={[{ value: 'week', label: t('Fixed Week') }, { value: 'rotation', label: t('Rotation') }]} />}
       </Row>
@@ -344,31 +376,33 @@ function Schedule({ S, update, nav, mode }) {
     </Section>
 
     {!S.routines.length && <EmptyState className="plan-empty" icon="clipboard" title={t('No routines yet.')} text={t('Make one, or grab the starter plan to get going.')}>
-      <Button variant="tinted" icon="clipboard" onClick={starterPlanSheet}>{t('Load starter plan')}</Button>
-      <Button variant="plain" icon="plus" onClick={() => newRoutine(nav)}>{t('New routine')}</Button>
+      {!locked && <>
+      <Button variant="tinted" icon="clipboard" onClick={starter}>{t('Load starter plan')}</Button>
+      <Button variant="plain" icon="plus" onClick={() => newRoutine(nav, write)}>{t('New routine')}</Button>
       {/* Workouts but no routines, an imported history mostly (#1010): start from those. */}
-      {routineSources(S.workouts, 1).length > 0 && <Button variant="plain" icon="history" onClick={() => routineFromWorkoutSheet(id => nav('/plan/r/' + id))}>{t('From a past workout')}</Button>}
+      {routineSources(S.workouts, 1).length > 0 && <Button variant="plain" icon="history" onClick={fromPast}>{t('From a past workout')}</Button>}
+      </>}
     </EmptyState>}
 
     {/* A queue payload that arrived unusable: a fix-up, shown whichever way you train. Giving it
         up also gives up S.scheduleMode='rotation', or the loop would sit there with no queue. */}
     {recovery && <div className="empty">
       {t('This rotation couldn’t be read. Another device may have written it.')}
-      <div style={{ marginTop: 10 }}>
+      {!locked && <div style={{ marginTop: 10 }}>
         <Button size="sm" variant="tinted" aria-label={t('Discard it')} onClick={() => update(s => { s.queue = null; s.scheduleMode = 'week' })}>{t('Discard it')}</Button>
-      </div>
+      </div>}
     </div>}
 
     {mode === 'week' ? <>
       <h4 className="sec">{t('This week')}</h4>
       <div className="list plan-week" data-tour="plan-week">{weekOrder(ws).map(d => dayRow(d))}</div>
-      <p className="sect-f">{t('Want two routines on one day? Tap the day and pick both.')}</p>
+      {!locked && <p className="sect-f">{t('Want two routines on one day? Tap the day and pick both.')}</p>}
     </> : <div className="rotation">
       <div className="row between plan-sec-h">
         <h4 className="sec">{t('The loop')}{external && <span className="tag" style={{ marginInlineStart: 8 }}>{t('Externally managed')}</span>}</h4>
         {/* A coach's own queue is read-only here: the one way to change what it holds is to
             adopt it first ("Use this rotation" below), never a tap on one of its rows. */}
-        {!external && <div className="row plan-sec-acts" style={{ gap: 6 }}>
+        {!locked && !external && <div className="row plan-sec-acts" style={{ gap: 6 }}>
           {seq.length > 0 && <button className="plan-textbtn" aria-pressed={editLoop} onClick={() => setEditLoop(e => !e)}>{editLoop ? t('Done') : t('Edit')}</button>}
           <Button size="sm" variant="tinted" icon="plus" data-tour="plan-loop-add" aria-label={t('Add routine to the rotation')}
             disabled={!S.routines.length} onClick={addToSeq}>{t('Add')}</Button>
@@ -384,7 +418,7 @@ function Schedule({ S, update, nav, mode }) {
           const key = looped ? i + ':' + id : id
           // The loop's swipe is remove-only (v1.3.11): a routine is in the loop once, so there is
           // nothing to copy. The row the reorder measures is the swipe's outer element.
-          const reorderProps = { 'data-reorder-row': '', 'data-reorder-key': looped ? undefined : id, style: loopReorder.rowStyle(i), ...(external ? {} : loopReorder.press(i)) }
+          const reorderProps = { 'data-reorder-row': '', 'data-reorder-key': looped ? undefined : id, style: loopReorder.rowStyle(i), ...(external || locked ? {} : loopReorder.press(i)) }
           const name = rest ? t('Rest day') : r?.name ?? id
           // A loop may hold a routine or a rest day more than once: its place tells them apart (P4).
           const sayName = seq.filter(x => x === id).length > 1 ? `${i + 1}. ${name}` : name
@@ -412,7 +446,7 @@ function Schedule({ S, update, nav, mode }) {
         {qv ? (qv.waiting ? (looped ? t('Rest day. The loop goes on {0}.', fmtDate(qv.startsOn, true)) : t('Next round starts {0}.', fmtDate(qv.startsOn, true))) : t('{0} of {1} done this round.', doneCount, qv.items.length)) + ' ' : ''}
         {external ? '' : editing ? t('Drag to reorder. Tap the minus to take one out.') : t('Trained out of order? Just pick another routine on Home.')}
       </p>}
-      <div className="row" style={{ gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
+      {!locked && <div className="row" style={{ gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
         {external && <Button size="sm" variant="tinted" aria-label={t('Use this rotation')} onClick={adopt}>{t('Use this rotation')}</Button>}
         {/* Throws the current round away and starts the saved loop again today; nothing logged
             before this moment counts for it (startNewPass, the strict pass). */}
@@ -421,14 +455,14 @@ function Schedule({ S, update, nav, mode }) {
         {/* Rotation chosen and a loop saved, but no round running (it was stopped elsewhere). */}
         {!liveQ && !recovery && seq.length > 0 && <Button size="sm" variant="tinted" icon="play" aria-label={t('Start the loop')}
           onClick={() => update(s => startPass(s))}>{t('Start the loop')}</Button>}
-      </div>
+      </div>}
       {/* The weekday routines ride along beside a loop (effectiveRoutineIds, history.js) and feed
           the same tally (weekTally, queue.js), so the days that still add one stay in sight; a
           day whose only routines are in the loop already adds nothing and is left out. */}
       {plannedDays.length > 0 && <>
         <h4 className="sec">{t('Also on fixed days')}</h4>
         <div className="list plan-week">{plannedDays.map(d => dayRow(d, extraRoutines(d)))}</div>
-        <p className="sect-f">{t('These count on top of the loop. Tap a day to change or clear it.')}</p>
+        {!locked && <p className="sect-f">{t('These count on top of the loop. Tap a day to change or clear it.')}</p>}
       </>}
     </div>}
 
@@ -448,7 +482,7 @@ function Schedule({ S, update, nav, mode }) {
  * (lib/use-list-reorder.js), the way every list in the app moves. A move puts the routine where
  * the one it was dropped on sits in S.routines, so the routines of other folders keep their place.
  */
-function HeldRoutines({ list, className, data, update, children }) {
+function HeldRoutines({ list, className, data, update, children, locked }) {
   const ids = list.map(r => r.id)
   const r = useListReorder(list.length, (from, to) => update(s => {
     const a = s.routines.findIndex(x => x.id === ids[from]), b = s.routines.findIndex(x => x.id === ids[to])
@@ -457,7 +491,7 @@ function HeldRoutines({ list, className, data, update, children }) {
     s.routines.splice(b, 0, m)
   }))
   return <div className={className} ref={r.listRef} {...data}>{list.map((x, i) =>
-    <div key={x.id} data-reorder-row data-reorder-key={x.id} style={r.rowStyle(i)} {...r.press(i)}>{children(x, () => !r.lifted())}</div>)}</div>
+    <div key={x.id} data-reorder-row data-reorder-key={x.id} style={r.rowStyle(i)} {...(!locked && r.press(i))}>{children(x, () => !r.lifted())}</div>)}</div>
 }
 
 /** One folder's routines in Edit: the minus deletes, the handle moves it inside its folder. */
@@ -479,28 +513,28 @@ function EditRoutines({ list, update, sub, remove, folder }) {
     </div>)}</div>
 }
 
-function Routines({ S, update, nav }) {
+function Routines({ S, update, nav, locked, write, starter }) {
   const [edit, setEdit] = useState(false)
   const [flash, setFlash] = useState(null)
   // Which folders are open on this device (lib/routine-folders.js), keyed by lower-case name.
   const [openFolders, setOpenFolders] = useState({})
   const toggleFolder = (f, open) => { setFolderOpen(f, open); setOpenFolders(o => ({ ...o, [f.toLowerCase()]: open })) }
-  const swipe = workoutControls(S).swipeSets
+  const swipe = !locked && workoutControls(S).swipeSets
   const routines = S.routines
   // The order of this list is the order of `S.routines`, and every other screen reads the same
   // array (the Start screen, the day sheets, the routine pickers), so moving a routine here moves
   // it everywhere (#142). A hold moves one, in Edit too (EditRoutines, HeldRoutines).
 
-  const addRoutine = () => newRoutine(nav)
+  const addRoutine = () => newRoutine(nav, write)
   // The same delete as RoutineEdit's "Delete routine" button (lib/routines.js), with an Undo in
   // place of its confirm (v1.3.11): the swipe and the edit-mode minus both land here.
-  const remove = r => deleteRoutineWithUndo(r.id)
+  const remove = r => deleteRoutineWithUndo(r.id, write)
   // The swipe's other side: a copy right below the original, named the way "Copy routine" names
   // one, and staying on this list rather than opening it.
   const duplicate = r => {
     const owner = useStore.getState().ownerSession()
     const copy = copyRoutine(r, t('Copy'))
-    if (!editPlan(s => {
+    if (!write(s => {
       const at = s.routines.findIndex(x => x.id === r.id)
       if (at < 0 || JSON.stringify(s.routines[at]) !== JSON.stringify(r)) return false
       s.routines.splice(at + 1, 0, copy)
@@ -510,7 +544,7 @@ function Routines({ S, update, nav }) {
     // With its own Undo: the toast takes the place of any Undo still showing (one toast at a
     // time), so the newest swipe is at least the one you can take back.
     useUI.getState().toast(t('Copied as “{0}”.', copy.name), { action: t('Undo'), onAction: () => {
-      editPlan(s => {
+      write(s => {
         if (!s.routines.some(x => x.id === copy.id && JSON.stringify(x) === JSON.stringify(added))) return false
         deleteRoutine(s, copy.id)
       }, owner)
@@ -525,12 +559,12 @@ function Routines({ S, update, nav }) {
   const sub = r => [exCount(r.ex.length), daysOf(r.id).join(', '), r._by?.kind === 'trainer' && r._by.name ? t('from {0}', r._by.name) : null].filter(Boolean).join(' · ')
 
   return <>
-    <div className="row between plan-sec-h plan-routines-bar">
+    {!locked && <div className="row between plan-sec-h plan-routines-bar">
       {routines.length > 0
         ? <button className="plan-textbtn" aria-pressed={edit} onClick={() => setEdit(e => !e)}>{edit ? t('Done') : t('Edit')}</button>
         : <span />}
       <Button size="sm" variant="tinted" icon="plus" data-tour="plan-new" onClick={addRoutine}>{t('New routine')}</Button>
-    </div>
+    </div>}
     {routines.length ? <>
       {edit
         // Edit keeps the folders (#1534): each one under its header, open and not folding while
@@ -552,7 +586,7 @@ function Routines({ S, update, nav }) {
           ...groupRoutines(routines.filter(r => !isFavRoutine(r)))].map(g => {
           if (!g.routines.length) return null
           const open = !g.folder || (openFolders[g.folder.toLowerCase()] ?? folderOpen(g.folder))
-          const list = open && <HeldRoutines key={'l' + (g.fav ? '*' : g.folder)} list={g.routines} update={update} className="list routine-list plan-routines"
+          const list = open && <HeldRoutines locked={locked} key={'l' + (g.fav ? '*' : g.folder)} list={g.routines} update={update} className="list routine-list plan-routines"
             data={{ 'data-folder': g.folder || undefined, 'data-favs': g.fav || undefined }}>{(r, canSwipe) => {
           const row = <div className="item plan-routine" {...tappable(() => nav('/plan/r/' + r.id))}>
             <span className="lrow-i"><Icon name={glyphOf(r.emoji)} /></span>
@@ -582,10 +616,10 @@ function Routines({ S, update, nav }) {
             {list}
           </div>
         })}
-      <p className="sect-f">{edit ? t('Drag to reorder. Tap the minus to delete.') : t('Tap a routine to edit it, or hold it to move it. Delete is behind Edit.')}</p>
+      {!locked && <p className="sect-f">{edit ? t('Drag to reorder. Tap the minus to delete.') : t('Tap a routine to edit it, or hold it to move it. Delete is behind Edit.')}</p>}
     </> : <>
       <EmptyState icon="clipboard" title={t('No routines yet.')} text={t('Make one, or grab the starter plan to get going.')}>
-        <Button variant="tinted" icon="clipboard" onClick={starterPlanSheet}>{t('Load starter plan')}</Button>
+        {!locked && <Button variant="tinted" icon="clipboard" onClick={starter}>{t('Load starter plan')}</Button>}
       </EmptyState>
     </>}
   </>

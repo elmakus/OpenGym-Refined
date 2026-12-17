@@ -9,12 +9,12 @@ import Icon from './Icon.jsx'
    workout's own Save as routine, offered where routines are made, so a history someone imported
    (or trained without routines) turns into a plan in two taps. The newest workout of each name;
    the routine opens right away to be tidied up. Your workouts stay as they are. */
-function RoutineFromWorkout({ close, onSaved }) {
+function RoutineFromWorkout({ close, onSaved, write }) {
   const workouts = useStore(s => s.S.workouts)
   const list = routineSources(workouts)
   const pick = w => {
     let id = null
-    try { if (!editPlan(s => { id = saveSessionAsRoutine(s, w, w.name) })) return }
+    try { if (!write(s => { id = saveSessionAsRoutine(s, w, w.name) })) return }
     catch { useUI.getState().toast(t('That workout has no exercises to copy.')); return }
     close()
     useUI.getState().toast(t('Saved as a routine. Your workout stays as it was.'))
@@ -35,4 +35,4 @@ function RoutineFromWorkout({ close, onSaved }) {
   </>
 }
 
-export const routineFromWorkoutSheet = onSaved => useUI.getState().openSheet(close => <RoutineFromWorkout close={close} onSaved={onSaved} />)
+export const routineFromWorkoutSheet = (onSaved, write = editPlan) => useUI.getState().openSheet(close => <RoutineFromWorkout write={write} close={close} onSaved={onSaved} />)

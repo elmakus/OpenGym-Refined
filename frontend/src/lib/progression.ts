@@ -383,6 +383,7 @@ export function readSession(entry: Entry | null | undefined, fallback?: Exercise
   // built with back-off sets carries the step; every other session reads exactly as before.
   const step = entry && entry.target ? Number(entry.target.backoffStep) || 0 : 0
   const top = step > 0 && sets.length ? Number(sets[0]!.w) || 0 : 0
+  const frozenBackoffs = step > 0 && Array.isArray(target.rowWeights) ? target.rowWeights : []
   // A training-max session (lib/training-max.ts) planned each row's weight: a row taken lighter than
   // planned is not the row done. Only a session built under such a rule carries both stamps.
   const rowW = entry && entry.target && Number(target.tm) > 0 && Array.isArray(target.rowWeights) && !isAssisted({ id: entry.id })
@@ -396,7 +397,7 @@ export function readSession(entry: Entry | null | undefined, fallback?: Exercise
     ? planW[k]! - 0.05 : (topW * pct) / 100 - weightIncrement(target) / 2)
   const heavyEnough = (s: SetRow, k: number) => (rowW ? (Number(s.w) || 0) >= (rowW[k] ?? 0) - 0.05
     : pct ? k === 0 || !(topW > 0) || (Number(s.w) || 0) >= pctFloor(k)
-      : !(top > 0) || k === 0 || (Number(s.w) || 0) >= backoffAt(top, k, step) - 0.05)
+      : !(top > 0) || k === 0 || (Number(s.w) || 0) >= (Number(frozenBackoffs[k]) || backoffAt(top, k, step)) - 0.05)
   const reps = sets.map((s, k) => (s.done && heavyEnough(s, k) ? (s.r || 0) : 0))
   if (pct) {
     const goal0 = rowGoals ? rowGoals[0] ?? 0 : (target.reps || 0)
@@ -656,9 +657,6 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
   // sessions only: 15 kg on one cable stack says nothing about the next weight on another.
   S = gymSplitView(S, cfg?.id)
   const unit = S.unit || 'kg'
-  const inc = mode === 'time'
-    ? (cfg.inc! > 0 ? cfg.inc! : DEFAULT_SEC_INCREMENT)
-    : weightIncrement(cfg, unit)
   if (policy === 'off') return { policy, kind: 'off' }
   // An assistance machine progresses downwards: the stack carries part of your weight, so the
   // reward for a clean session is less help, and a stall means taking more (issue #232). Only
@@ -670,6 +668,7 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
   // Without a list, null, and the increment's grid decides as it always did. A machine with its
   // own stack listed (#688) walks that list the same way.
   const loads = supplied ?? loadChoices(S, cfg)
+  const inc = mode === 'time' ? (cfg.inc! > 0 ? cfg.inc! : DEFAULT_SEC_INCREMENT) : loads.inc
   const owned = mode === 'reps' && !assisted ? loads.list : null
   const note = (rule: NativeRule, selected: number, details: Partial<Extract<LoadReason, { kind: 'native' }>> = {}) => {
     if (last) capture?.({ kind: 'native', rule, policy, selected, d: last.d, w: last.weight, goal: last.goal, low: last.low, ok: last.ok, ...details })

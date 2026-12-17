@@ -1,5 +1,7 @@
 // Swedish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Två tappar",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Endast för sammankopplade tappar som får belastas olika. Standardskivor, grundvikt 0 kg, total vikt i steg om {0} kg.",
   "Add a set at the same weight.": "Lägg till ett set med samma vikt.",
   "At minimum assistance, progress with reps or sets.": "Vid minsta möjliga assistans kan du öka repetitioner eller set.",
   "Based on your best recent strength estimate.": "Utifrån din bästa uppskattade styrka på senare tid.",
@@ -6337,4 +6339,6 @@ export default {
   "Hold each rep (s)": "Håll varje rep (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Varje rep: in i positionen, håll {0} s, tillbaka till vila. Under passet räknar en guide åt dig.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "För rehab och kontrollerat arbete: stanna i positionen på varje rep. 0 är av.",
+  "Unlock editing": "Lås upp redigering",
+  "Done editing": "Avsluta redigering",
 }

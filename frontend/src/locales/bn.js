@@ -1,5 +1,7 @@
 // Bengali UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "দুটি পিন",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "শুধু সংযুক্ত পিনে অসম ওজন দেওয়া গেলে। সাধারণ প্লেট, ভিত্তি ০ কেজি, মোট ওজনের ধাপ {0} কেজি।",
   "Add a set at the same weight.": "একই ওজনে একটি সেট যোগ করুন।",
   "At minimum assistance, progress with reps or sets.": "ন্যূনতম সহায়তায় রেপ বা সেট বাড়িয়ে এগিয়ে যান।",
   "Based on your best recent strength estimate.": "সাম্প্রতিক সময়ে আপনার শক্তির সেরা অনুমান অনুযায়ী।",
@@ -6369,4 +6371,6 @@ export default {
   "Hold each rep (s)": "প্রতি রেপে ধরে রাখা (সেকেন্ড)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "প্রতি রেপ: পজিশনে যান, {0} সেকেন্ড ধরে রাখুন, তারপর বিশ্রামে ফিরুন। ওয়ার্কআউটে গাইড আপনার হয়ে গুনে দেয়।",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "রিহ্যাব ও নিয়ন্ত্রিত ব্যায়ামের জন্য: প্রতি রেপে পজিশনে থামুন। 0 মানে বন্ধ।",
+  "Unlock editing": "সম্পাদনার লক খুলুন",
+  "Done editing": "সম্পাদনা শেষ করুন",
 }

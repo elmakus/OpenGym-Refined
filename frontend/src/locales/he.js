@@ -1,5 +1,7 @@
 // Hebrew UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "שני מוטות",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "רק למוטות מחוברים שמותר להעמיס עליהם משקל שונה. צלחות רגילות, בסיס 0 ק״ג, מדרגות של {0} ק״ג במשקל הכולל.",
   "Add a set at the same weight.": "אפשר להוסיף סט באותו משקל.",
   "At minimum assistance, progress with reps or sets.": "בסיוע המזערי אפשר להתקדם בעזרת חזרות או סטים נוספים.",
   "Based on your best recent strength estimate.": "לפי אומדן הכוח הטוב ביותר שלך לאחרונה.",
@@ -6197,4 +6199,6 @@ export default {
   "Hold each rep (s)": "החזקה בכל חזרה (ש׳)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "כל חזרה: לתנוחה, החזק {0} ש׳, חזרה למנוחה. באימון מדריך סופר בשבילך.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "לשיקום ולעבודה מבוקרת: עצור בתנוחה בכל חזרה. 0 זה כבוי.",
+  "Unlock editing": "ביטול נעילת העריכה",
+  "Done editing": "סיום עריכה",
 }

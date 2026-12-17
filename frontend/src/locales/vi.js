@@ -1,5 +1,7 @@
 // Vietnamese UI strings. Generated for openGym.
 export default {
+  "Two posts": "Hai chốt",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Chỉ dành cho hai chốt nối liền cho phép tải không đều. Đĩa chuẩn, trọng lượng cơ sở 0 kg, tổng tải thay đổi mỗi lần {0} kg.",
   "Add a set at the same weight.": "Thêm một hiệp với cùng mức tạ.",
   "At minimum assistance, progress with reps or sets.": "Khi hỗ trợ ở mức tối thiểu, hãy tăng số lần lặp hoặc số hiệp.",
   "Based on your best recent strength estimate.": "Dựa trên ước tính sức mạnh tốt nhất gần đây của bạn.",
@@ -6256,4 +6258,6 @@ export default {
   "Hold each rep (s)": "Giữ mỗi lần lặp (giây)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Mỗi lần lặp: vào tư thế, giữ {0} giây, trở về nghỉ. Khi tập, hướng dẫn sẽ đếm giúp bạn.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Cho phục hồi chức năng và tập có kiểm soát: dừng ở tư thế mỗi lần lặp. 0 là tắt.",
+  "Unlock editing": "Mở khóa chỉnh sửa",
+  "Done editing": "Hoàn tất chỉnh sửa",
 };

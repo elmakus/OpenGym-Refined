@@ -1,5 +1,7 @@
 // Ukrainian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Два штирі",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Лише для з’єднаних штирів, які можна навантажувати нерівномірно. Стандартні диски, базова вага 0 кг, крок загальної ваги {0} кг.",
   "Add a set at the same weight.": "Додайте підхід із тією самою вагою.",
   "At minimum assistance, progress with reps or sets.": "За мінімальної допомоги збільшуйте кількість повторень або підходів.",
   "Based on your best recent strength estimate.": "За найкращою нещодавньою оцінкою вашої сили.",
@@ -6287,4 +6289,6 @@ export default {
   "Hold each rep (s)": "Утримання в кожному повторі (с)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Кожен повтор: у позицію, утримуй {0} с, назад у спокій. На тренуванні підказка рахує за тебе.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Для реабілітації та контрольованої роботи: завмирай у позиції на кожному повторі. 0 = вимк.",
+  "Unlock editing": "Розблокувати редагування",
+  "Done editing": "Завершити редагування",
 }

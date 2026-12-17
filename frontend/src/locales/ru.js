@@ -1,5 +1,7 @@
 // Russian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Два штыря",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Только для связанных штырей, допускающих разную нагрузку. Стандартные диски, базовый вес 0 кг, шаг общего веса {0} кг.",
   "Add a set at the same weight.": "Добавьте подход с тем же весом.",
   "At minimum assistance, progress with reps or sets.": "При минимальной помощи увеличивайте число повторений или подходов.",
   "Based on your best recent strength estimate.": "По лучшей оценке вашей силы за последнее время.",
@@ -6294,4 +6296,6 @@ export default {
   "Hold each rep (s)": "Удержание в каждом повторе (с)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Каждый повтор: в позицию, удерживай {0} с, назад в покой. На тренировке подсказка считает за тебя.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Для реабилитации и контролируемой работы: замирай в позиции на каждом повторе. 0 = выкл.",
+  "Unlock editing": "Разблокировать редактирование",
+  "Done editing": "Завершить редактирование",
 }

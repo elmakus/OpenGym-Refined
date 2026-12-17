@@ -1,5 +1,7 @@
 // Persian UI strings. Keys are the English source strings.
 export default {
+  "Two posts": "دو میله",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "فقط برای میله‌های متصل که بار نامساوی را می‌پذیرند. صفحه‌های استاندارد، وزن پایه ۰ کیلوگرم، گام وزن کل {0} کیلوگرم.",
   "Add a set at the same weight.": "با همان وزنه یک ست اضافه کنید.",
   "At minimum assistance, progress with reps or sets.": "در کمترین سطح کمک، تکرارها یا ست‌ها را افزایش دهید.",
   "Based on your best recent strength estimate.": "بر اساس بهترین برآورد اخیر قدرت شما.",
@@ -6256,4 +6258,6 @@ export default {
   "Hold each rep (s)": "نگه‌داشتن هر تکرار (ث)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "هر تکرار: به وضعیت برو، {0} ث نگه دار، به حالت استراحت برگرد. در تمرین، راهنما برایت می‌شمارد.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "برای توانبخشی و حرکت کنترل‌شده: در هر تکرار در وضعیت بمان. 0 یعنی خاموش.",
+  "Unlock editing": "باز کردن قفل ویرایش",
+  "Done editing": "پایان ویرایش",
 }

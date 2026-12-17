@@ -10,7 +10,7 @@ import { buildSets, applyIntensifierPlan, modeOf, barFloor, isBw, isPerSide, las
 import { hasCompletedWork, isWarmupRow, isSideSet, syncSideAggregate } from './workout-model.ts'
 import { nextPrescription, applyPrescription, defaultIncrement, weightIncrement, plannedOf, deloadTo, DELOAD_FACTOR, sessionsFor, policyFor, profileRule } from './progression.ts'
 import { pastLog } from './active-exercise-swap.js'
-import { dropGrid, loadBasisFor, loadChoices } from './plates.ts'
+import { dropGrid, loadBasisFor, loadChoices, loadKindFor } from './plates.ts'
 import { backoffStepOf, applyBackoff, backoffPctOf, backoffRepsOf, applyBackoffReps } from './backoff.js'
 import { dbLoadFor, dbLoadOf, historyAs, ownedWeightsFor, rowsOnOwned, stackOf, withMeaning } from './dumbbells.ts'
 import { isAssisted } from './exercises.ts'
@@ -146,7 +146,7 @@ function planEntry(stored, cfg, routine, { noProg = false, first = routine?.ex?.
   // The warm-up ramp and the prescription snap to the exercise's own increment (1.25 kg
   // plates exist), not the unit default; a timed exercise's `inc` is seconds, so it keeps the
   // default for its optional load.
-  const step = modeOf(cfg) === 'reps' ? weightIncrement(cfg, st.unit) : defaultIncrement(cfg.id, st.unit)
+  const step = modeOf(cfg) === 'reps' ? loads.inc : defaultIncrement(cfg.id, st.unit)
   // A running programme's target for this exercise this week (lib/programmes.js) replaces the
   // policy's prescription: the weight from the %1RM, the reps from the routine, so neither the
   // policy nor "Your last session" moves numbers the programme set.
@@ -218,7 +218,7 @@ function planEntry(stored, cfg, routine, { noProg = false, first = routine?.ex?.
   if (climbReps) plan = { ...plan, reps: climbReps, rowReps: undefined, why: undefined }
   // On the gym's own bells or stack: history or the confirmed weight may hold a load this rack lacks.
   const built = rowsOnOwned(applyPrescription(buildSets(st, warmCarry || block ? { ...rowCfg, warmupSets: 0 } : rowCfg, buildOpts), plan, ramp, barFloor(st, cfg.id), isAssisted(cfg), reason), owned)
-  const stepped = withAmrap(backoffStep ? applyBackoff(built, backoffStep, backoffPct, backoffPct ? dropGrid(st, cfg) : null) : built, plan.rowAmrap)
+  const stepped = withAmrap(backoffStep ? applyBackoff(built, backoffStep, backoffPct, backoffPct ? dropGrid(st, cfg) : null, loadKindFor(st, cfg) === 'balanced') : built, plan.rowAmrap)
   const rows = backoffReps ? applyBackoffReps(stepped, backoffReps) : stepped
   const shaped = applyIntensifierPlan(rows, cfg, dropGrid(st, cfg))
   const sets = warmCarry ? withCarriedWarmups(shaped, warmCarry, modeOf(cfg), cfg, ramp, barFloor(st, cfg.id))
@@ -230,7 +230,7 @@ function planEntry(stored, cfg, routine, { noProg = false, first = routine?.ex?.
   if (meaning !== 'as') target.dbLoad = meaning
   // The target says what the rows open at, so it sits on the same rack (rowsOnOwned above).
   if (blank || plan.policy === 'adp' || plan.weight != null) target.weight = plan.weight ?? null
-  if ((owned || isAssisted(cfg)) && !loads.valid(target.weight)) target.weight = sets.find(s => !isWarmupRow(s))?.w ?? null
+  if (!loads.valid(target.weight) && (owned || isAssisted(cfg) || loadKindFor(st, cfg) === 'balanced')) target.weight = sets.find(s => !isWarmupRow(s))?.w ?? null
   if (plan.reps != null) target.reps = plan.reps
   if (plan.sec != null) target.sec = plan.sec
   if (plan.sets != null) target.sets = plan.sets
@@ -419,9 +419,13 @@ function freestyleEntry(st, id, cfg) {
   const step = modeOf(full) === 'reps' ? (ownedWeightsFor(st, full) || weightIncrement(full, st.unit)) : defaultIncrement(id, st.unit)
   const block = ['auto', 'own'].includes(warmupSource(st, full).kind)
   const owned = modeOf(full) === 'reps' ? ownedWeightsFor(st, full) : null
-  const rows = applyIntensifierPlan(rowsOnOwned(buildSets(historyAs(past, id, dbLoadFor(st, full)), block ? { ...full, warmupSets: 0 } : full, { step, preferLast: true }), owned), full, dropGrid(st, full))
+  const built = buildSets(historyAs(past, id, dbLoadFor(st, full)), block ? { ...full, warmupSets: 0 } : full, { step, preferLast: true })
+  const posts = loadKindFor(st, full) === 'balanced' ? loadChoices(st, full) : null
+  const unavailable = w => posts && w != null && !posts.valid(w)
+  const seeds = posts ? built.map(row => unavailable(row.w) ? { ...row, w: null } : row) : rowsOnOwned(built, owned)
+  const rows = applyIntensifierPlan(seeds, full, dropGrid(st, full))
   const sets = block ? withWarmupBlock(st, full, rows, { grid: dropGrid(st, full), floor: barFloor(st, id), unit: st.unit }) : rows
-  return { target: withMeaning(st, cfg, id), plan: null, sets }
+  return { target: withMeaning(st, unavailable(cfg.weight) ? { ...cfg, weight: null } : cfg, id), plan: null, sets }
 }
 
 // Returns a bare array of session entries. "Excluded from progression" is per-entry now

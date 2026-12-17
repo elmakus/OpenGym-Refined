@@ -1,5 +1,7 @@
 // Czech UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Dva trny",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Jen pro spojené trny, které dovolují nerovnoměrné zatížení. Standardní kotouče, základ 0 kg, celková zátěž po {0} kg.",
   "Add a set at the same weight.": "Přidej sérii se stejnou váhou.",
   "At minimum assistance, progress with reps or sets.": "Při minimální dopomoci přidávej opakování nebo série.",
   "Based on your best recent strength estimate.": "Podle tvého nejlepšího nedávného odhadu síly.",
@@ -6256,4 +6258,6 @@ export default {
   "Hold each rep (s)": "Výdrž v každém opakování (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Každé opakování: do pozice, výdrž {0} s, zpět do klidu. Při tréninku za tebe počítá průvodce.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Pro rehabilitaci a kontrolovaný pohyb: v každém opakování zůstaň v pozici. 0 je vypnuto.",
+  "Unlock editing": "Odemknout úpravy",
+  "Done editing": "Dokončit úpravy",
 }

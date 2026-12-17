@@ -1,5 +1,7 @@
 // Arabic UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "وتدان",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "للوتدين المتصلين اللذين يسمحان بأحمال غير متساوية فقط. أقراص قياسية، وزن أساسي 0 كغ، وزيادة إجمالية {0} كغ.",
   "Add a set at the same weight.": "أضف مجموعة بالوزن نفسه.",
   "At minimum assistance, progress with reps or sets.": "عند أدنى مساعدة، تقدم بزيادة التكرارات أو المجموعات.",
   "Based on your best recent strength estimate.": "بناءً على أفضل تقدير حديث لقوتك.",
@@ -6345,4 +6347,6 @@ export default {
   "Hold each rep (s)": "الثبات في كل تكرار (ث)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "كل تكرار: اتخذ الوضعية، اثبت {0} ث، ثم عُد للراحة. أثناء التمرين يعدّ الدليل عنك.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "لإعادة التأهيل والتمارين المضبوطة: توقف في الوضعية في كل تكرار. 0 يعني إيقاف.",
+  "Unlock editing": "فتح قفل التعديل",
+  "Done editing": "إنهاء التعديل",
 }

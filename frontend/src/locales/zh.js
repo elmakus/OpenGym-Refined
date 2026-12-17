@@ -1,5 +1,7 @@
 // Simplified Chinese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "双挂杆",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "仅适用于允许两侧负重不同的联动挂杆。标准杠铃片，基础重量为 0 千克，总重量按 {0} 千克递增。",
   "Add a set at the same weight.": "用相同重量多做一组。",
   "At minimum assistance, progress with reps or sets.": "助力降至最低后，通过增加次数或组数来进阶。",
   "Based on your best recent strength estimate.": "根据你近期最佳的力量估计得出。",
@@ -6290,4 +6292,6 @@ export default {
   "Hold each rep (s)": "每次保持（秒）",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "每一次：到位，保持 {0} 秒，回到放松。训练中会有引导帮你计数。",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "适合康复和控制训练：每一次都在该姿势停住。0 为关闭。",
+  "Unlock editing": "解锁编辑",
+  "Done editing": "完成编辑",
 }

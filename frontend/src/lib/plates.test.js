@@ -289,3 +289,56 @@ describe('change plates beyond the standard set', () => {
     expect(inventoryFor(S).map(p => p.w)).toEqual([25, 20, 15, 10, 5, 2.5, 2, 1.25])
   })
 })
+
+describe('two linked posts', () => {
+  const split = w => rowLoad('balanced', w, 0, [{ w: 1, n: 100 }])
+
+  test.each([
+    [1.25, [], [1.25]],
+    [5, [2.5], [2.5]],
+    [20, [10], [10]],
+    [21.25, [10], [10, 1.25]],
+    [22.5, [10, 1.25], [10, 1.25]],
+    [60, [25, 5], [25, 5]],
+    [200, Array(4).fill(25), Array(4).fill(25)],
+    [350, Array(7).fill(25), Array(7).fill(25)],
+  ])('splits %s kg without using inventory counts', (kg, plates, rightPlates) => {
+    expect(split(kg)).toMatchObject({ plates, rightPlates, missing: 0 })
+  })
+
+  test('shows no approximation or bar for invalid or empty totals', () => {
+    for (const w of [0, null, undefined, '', -1.25, Infinity, NaN, 21, 21.2499, 10000, Number.MAX_VALUE]) expect(split(w)).toBeNull()
+    expect(rowLoad('balanced', 20, 5, [])).toBeNull()
+  })
+
+  test('minimizes imbalance before plate count on every step through 200 kg', () => {
+    const sizes = [1, 2, 4, 8, 12, 16, 20] // independent oracle in 1.25 kg steps
+    const min = [0]
+    for (let n = 1; n <= 80; n++) min.push(1 + Math.min(...sizes.filter(x => x <= n).map(x => min[n - x])))
+    for (let n = 1; n <= 160; n++) {
+      const load = split(n * 1.25)
+      expect(sameLoad(load, split(n * 1.25))).toBe(true)
+      expect(sameLoad(load, split((n + 1) * 1.25))).toBe(false)
+      for (const [plates, steps] of [[load.plates, Math.floor(n / 2)], [load.rightPlates, Math.ceil(n / 2)]]) {
+        expect(plates.reduce((s, w) => s + w, 0)).toBe(steps * 1.25)
+        expect(plates).toHaveLength(min[steps])
+        expect(plates).toEqual([...plates].sort((a, b) => b - a))
+        expect(plates.every(w => sizes.includes(w / 1.25))).toBe(true)
+      }
+    }
+  })
+
+  test('applies only to opted-in kg machines without a base, pin stack or independent sides', () => {
+    const id = '7384'
+    const S = { unit: 'kg', loadKind: { [id]: 'balanced', '0764': 'balanced', '0043': 'balanced' } }
+    expect(loadKindFor(S, id)).toBe('balanced')
+    expect(loadKindFor(S, '5784')).toBe('none')
+    expect(loadKindFor(S, '0043')).toBe('pairs')
+    expect(loadKindFor(S, '0764')).toBe('pairs')
+    expect(loadKindFor({ ...S, barWeights: { '0764': 0 } }, '0764')).toBe('balanced')
+    for (const cfg of [{ side: true }, { mode: 'time' }, { bodyweight: true }, { assisted: true }])
+      expect(loadKindFor(S, { id, ...cfg })).not.toBe('balanced')
+    for (const patch of [{ unit: 'lb' }, { barWeights: { [id]: 20 } }, { stackWeights: { [id]: { weights: [5, 10] } } }])
+      expect(loadKindFor({ ...S, ...patch }, id)).toBe('none')
+  })
+})

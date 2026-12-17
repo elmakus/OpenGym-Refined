@@ -1,5 +1,7 @@
 // Finnish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Kaksi tappia",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Vain yhdistetyille tapeille, joita saa kuormittaa epätasaisesti. Vakiolevyt, peruspaino 0 kg, kokonaispainon askel {0} kg.",
   "Add a set at the same weight.": "Lisää sarja samalla painolla.",
   "At minimum assistance, progress with reps or sets.": "Kun avustus on pienin mahdollinen, lisää toistoja tai sarjoja.",
   "Based on your best recent strength estimate.": "Perustuu viime aikojen parhaaseen voima-arvioosi.",
@@ -6197,4 +6199,6 @@ export default {
   "Hold each rep (s)": "Pito joka toistossa (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Joka toisto: asentoon, pidä {0} s, takaisin lepoon. Treenissä opas laskee puolestasi.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Kuntoutukseen ja hallittuun liikkeeseen: pysähdy asentoon joka toistossa. 0 on pois.",
+  "Unlock editing": "Avaa muokkauslukitus",
+  "Done editing": "Lopeta muokkaus",
 }

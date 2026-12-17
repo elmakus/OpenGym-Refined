@@ -1,5 +1,7 @@
 // Thai UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "สองแกน",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "เฉพาะแกนที่เชื่อมกันและใส่น้ำหนักไม่เท่ากันได้ ใช้แผ่นมาตรฐาน น้ำหนักตั้งต้น 0 กก. ปรับน้ำหนักรวมทีละ {0} กก.",
   "Add a set at the same weight.": "เพิ่มหนึ่งเซตโดยใช้น้ำหนักเดิม",
   "At minimum assistance, progress with reps or sets.": "เมื่อแรงช่วยต่ำสุดแล้ว ให้เพิ่มจำนวนครั้งหรือจำนวนเซต",
   "Based on your best recent strength estimate.": "อิงจากค่าประเมินความแข็งแรงที่ดีที่สุดของคุณในช่วงที่ผ่านมา",
@@ -6301,4 +6303,6 @@ export default {
   "Hold each rep (s)": "ค้างทุกครั้ง (วิ)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "ทุกครั้ง: เข้าท่า ค้าง {0} วิ แล้วกลับไปพัก ระหว่างเวิร์กเอาต์มีตัวช่วยนับให้",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "สำหรับกายภาพบำบัดและการฝึกแบบควบคุม: ค้างในท่าทุกครั้ง 0 คือปิด",
+  "Unlock editing": "ปลดล็อกการแก้ไข",
+  "Done editing": "เสร็จสิ้นการแก้ไข",
 }

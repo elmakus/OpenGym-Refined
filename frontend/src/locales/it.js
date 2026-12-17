@@ -2,6 +2,8 @@
 export const metadata = { description: 'Diario personale di allenamento e peso corporeo' }
 
 export default {
+  "Two posts": "Due perni",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Solo per perni collegati che consentono carichi diversi. Dischi standard, base di 0 kg, incrementi totali di {0} kg.",
   "Add a set at the same weight.": "Aggiungi una serie con lo stesso peso.",
   "At minimum assistance, progress with reps or sets.": "Con l’assistenza minima, progredisci aumentando le ripetizioni o le serie.",
   "Based on your best recent strength estimate.": "In base alla tua migliore stima di forza recente.",
@@ -6300,4 +6302,6 @@ export default {
   "Hold each rep (s)": "Tenuta per ripetizione (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Ogni ripetizione: in posizione, tieni {0} s, torna a riposo. Durante l’allenamento una guida conta per te.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Per riabilitazione e lavoro controllato: fermati in posizione a ogni ripetizione. 0 è spento.",
+  "Unlock editing": "Sblocca modifiche",
+  "Done editing": "Termina modifiche",
 }

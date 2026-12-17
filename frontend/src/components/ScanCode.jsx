@@ -19,10 +19,10 @@ async function indexAddress() {
 }
 
 /** Sends what a scan read to its handler. Resolves the route it took (tests read it). */
-export async function handleScannedText(text, { indexAddress: at } = {}) {
+export async function handleScannedText(text, { indexAddress: at, write } = {}) {
   const route = routeScannedText(text, { indexAddress: at === undefined ? await indexAddress() : at })
-  if (route.kind === 'routine-link') await openRoutinePayload(route.payload)
-  else if (route.kind === 'library') await openLibraryLink(route.link)
+  if (route.kind === 'routine-link') await openRoutinePayload(route.payload, undefined, write)
+  else if (route.kind === 'library') await openLibraryLink(route.link, { write })
   else if (route.kind === 'tag') handleTagLink(route.url)
   else ui().toast(t('That’s not an openGym code: {0}', shownText(route.text) || '?'))
   return route
@@ -36,12 +36,12 @@ function scanErrorMessage(e) {
 }
 
 /** Opens the camera, reads one code and handles it. */
-export async function scanQrCode() {
-  const camera = () => ui().openSheet(close => <CameraScan importPhoto onImportError={msg => ui().toast(msg)} onCancel={close} onFound={code => { close(); handleScannedText(code?.value) }} />)
+export async function scanQrCode(write) {
+  const camera = () => ui().openSheet(close => <CameraScan importPhoto onImportError={msg => ui().toast(msg)} onCancel={close} onFound={code => { close(); handleScannedText(code?.value, { write }) }} />)
   if (await webScanner()) { camera(); return }
   try {
     const code = await scanCode()
-    if (code) await handleScannedText(code.value)
+    if (code) await handleScannedText(code.value, { write })
   } catch (e) {
     // Google's scanner isn't on this phone yet (a Play services download): our own camera instead.
     if (e && e.message === MODULE_MISSING) { camera(); return }

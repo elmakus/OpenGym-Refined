@@ -1,6 +1,8 @@
 // Danish UI strings. Keys are the English source strings (see lib/i18n.js).
 // Started by @jonasdkgit (#1039); the strings the app learnt since were filled in by the maintainer.
 export default {
+  "Two posts": "To pinde",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Kun til sammenkoblede pinde, der tillader ulige belastning. Standardskiver, grundvægt 0 kg, samlet trin på {0} kg.",
   "Add a set at the same weight.": "Tilføj et sæt med samme vægt.",
   "At minimum assistance, progress with reps or sets.": "Når hjælpen er mindst mulig, kan du øge gentagelser eller sæt.",
   "Based on your best recent strength estimate.": "Baseret på dit bedste nylige styrkeestimat.",
@@ -6230,4 +6232,6 @@ export default {
   "Hold each rep (s)": "Hold i hver gentagelse (sek.)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Hver gentagelse: ind i positionen, hold {0} sek., tilbage til hvile. Under træningen tæller en guide for dig.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Til genoptræning og kontrolleret arbejde: bliv i positionen i hver gentagelse. 0 er slået fra.",
+  "Unlock editing": "Lås op for redigering",
+  "Done editing": "Afslut redigering",
 }

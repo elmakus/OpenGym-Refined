@@ -1,4 +1,6 @@
 export default {
+  "Two posts": "雙掛桿",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "僅適用於允許兩側負重不同的連動掛桿。標準槓片，基礎重量為 0 公斤，總重量以 {0} 公斤為單位調整。",
   "Add a set at the same weight.": "用相同重量多做一組。",
   "At minimum assistance, progress with reps or sets.": "輔助降到最低後，增加次數或組數來進階。",
   "Based on your best recent strength estimate.": "根據你近期最佳的肌力估計。",
@@ -6283,4 +6285,6 @@ export default {
   "Hold each rep (s)": "每下維持（秒）",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "每一下：到位，維持 {0} 秒，回到放鬆。訓練中會有引導幫你計數。",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "適合復健和控制訓練：每一下都在該姿勢停住。0 為關閉。",
+  "Unlock editing": "解除編輯鎖定",
+  "Done editing": "完成編輯",
 }
