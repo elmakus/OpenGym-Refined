@@ -274,6 +274,7 @@ function planEntry(stored, cfg, routine, { noProg = false, first = routine?.ex?.
   // so the next session can tell an edited plan from a progressed one (nextPrescription).
   const planned = plannedOf(cfg)
   if (resistance) Object.assign(planned, { first, policy: plan.policy, resistance })
+  if (plan.policy === 'time-load' && plan.kind !== 'off') planned.policy = plan.policy
   // A stall deload still counts toward the native policy's next session.
   const deloadWeek = slot?.deload || cycle
   const loadBasis = loadBasisFor(st, cfg)

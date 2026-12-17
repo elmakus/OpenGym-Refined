@@ -13,7 +13,7 @@ import { exerciseOf as exOf, weightIncrement, defaultIncrement } from './exercis
 import { usesBar, barTypeWeight } from './bar.ts'
 import { isBw, modeOf } from './history/modes.ts'
 import { helps, massAt, resistanceOf, validLoad } from './work-evidence.ts'
-import { bellsIn, dbLoadFor, ownedWeightsFor, ownedFloor, ownedDown, ownedUp, STACK_EQ } from './dumbbells.ts'
+import { bellsIn, cleanWeights, dbLoadFor, ownedWeightsFor, ownedFloor, ownedDown, ownedUp, STACK_EQ } from './dumbbells.ts'
 import type { Millis, State, WeightUnit } from '../types/model.ts'
 import type { DropGrid, ExerciseCfg, LoadBasis, LoadChoice } from '../types/training.ts'
 import type { ExOrId, LoadKind, PlateInventory, PlateStack, RowLoad } from '../types/library.ts'
@@ -376,6 +376,8 @@ export function loadBasisFor(S: PlateState, cfg: ExerciseCfg): LoadBasis | undef
   if (STACK_EQ.has(eq)) return cfg.side ? 'side' : 'total'
 }
 
+export const canTimeLoad = (cfg: ExerciseCfg) => modeOf(cfg) === 'time' && loadBasisFor(undefined, cfg) === 'added'
+
 /** Amounts as entered. Direction here is numerical: less help means harder. */
 export function loadChoices(S: PlateState, cfg: ExerciseCfg, mass?: number | null) {
   const kind = resistanceOf(cfg), assisted = helps(kind)
@@ -383,7 +385,8 @@ export function loadChoices(S: PlateState, cfg: ExerciseCfg, mass?: number | nul
   const limit = kind === 'assisted' && mass && mass > 0 ? mass : Infinity
   const timed = modeOf(cfg) === 'time'
   const inc = timed ? defaultIncrement(cfg.id, S?.unit) : weightIncrement(cfg, S?.unit)
-  const inventory = ownedWeightsFor(S, cfg) ?? plateWeights(S, cfg)
+  const inventory = cfg.prog === 'time-load' && canTimeLoad(cfg)
+    ? cleanWeights(cfg.timeLoadWeights, true) : ownedWeightsFor(S, cfg) ?? plateWeights(S, cfg)
   // A timed hold can be performed without the optional weight.
   const list = inventory && timed && !assisted && inventory[0] !== 0 ? [0, ...inventory]
     : inventory && limit !== Infinity ? inventory.filter(w => w < limit) : inventory
