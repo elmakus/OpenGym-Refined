@@ -527,6 +527,19 @@ it.each([45, 35])('limits an assisted count warm-up after logging %i kg and rais
   expect(loadExplanation(e, next, true).join(' ').includes('5 kg less assistance')).toBe(from === 45)
 })
 
+it('does not explain a cleared working load as the previous assisted suggestion', () => {
+  const { S, e, active } = open(assisted, [saved([done(55, 18)], assisted)], {}, null)
+  expect(e.sets[0]).toMatchObject({ w: 50, loadReason: { kind: 'adp', selected: 50 } })
+  expect(changeSet(S, e, 0, 'w', null)).toBe(true)
+  active.mass = 50
+  refreshAfterMass(S, e)
+  expect(e.sets[0]!.w).toBeNull()
+  expect(loadExplanation(e, e.sets[0]!, false)).toEqual(['The reason for this weight is unavailable.'])
+  expect(loadExplanation(e, e.sets[1]!, false)).toEqual(['The weight for set 1 is blank.'])
+  expect(changeSet(S, e, 0, 'w', 35)).toBe(true)
+  expect(loadExplanation(e, e.sets[0]!, true).join(' ')).toContain('35 kg of assistance manually')
+})
+
 it.each(['adp', 'off'])('identifies the cleared source of an inherited %s load', prog => {
   const { S, e } = open({ ...cfg, prog, weight: 50 })
   expect(changeSet(S, e, 0, 'w', null)).toBe(true)

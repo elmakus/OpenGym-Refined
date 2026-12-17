@@ -91,6 +91,7 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
   const weight = (n: number) => amount(n, entry.loadBasis, unit)
   const count = (n: number) => entry.target?.side ? t('{0} total', reps(n)) : reps(n)
   const unavailable = t('The reason for this weight is unavailable.')
+  if (row.weightOrigin === WEIGHT_ORIGIN_MANUAL && row.w == null) return [unavailable]
   const manual = row.weightOrigin === WEIGHT_ORIGIN_MANUAL && Number.isFinite(row.w)
   const lines: string[] = []
   if (manual) lines.push(t('You entered {0} manually.', weight(row.w!)))
