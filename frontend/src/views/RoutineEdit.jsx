@@ -32,7 +32,8 @@ import { mergeSlotEdit, EDITOR_KEYS } from '../lib/slot-edit.ts'
 import { ROUTINE_NOTE_MAX, routineNoteOf, setRoutineNote } from '../lib/routine-note.ts'
 import BodyMap from '../components/BodyMap.jsx'
 import { loadOfRoutine, rankOf, MUSCLE_NAME } from '../lib/muscles.ts'
-import { viewTarget, exUnitOf } from '../lib/ex-unit.js'
+import { viewTarget, exUnitOf, exView } from '../lib/ex-unit.js'
+import { planLoadChoices, unavailablePlanLoads } from '../lib/plan-loads.ts'
 import { HOLD_MS, SLOP, FLIP_MS, SLIDE_MS, EASE } from '../lib/use-list-reorder.js'
 import { vibrate } from '../lib/sound.js'
 import { scrollHostFor, autoScrollStep } from '../lib/drag-scroll.js'
@@ -531,8 +532,14 @@ export default function RoutineEdit() {
       // "+" on the exercise that is already in the slot: nothing to replace, and no toast that
       // says something was.
       if (quick && ex.id === openedOn) { picker.close(); return }
-      if (quick) { commit(current => replaceSlotExercise(current, ex.id, live, id)); return }
       const next = replaceSlotExercise(slot, ex.id, live, id)
+      if (quick) {
+        const shown = viewTarget(live, ex.id, next)
+        if (!unavailablePlanLoads(shown, planLoadChoices(exView(live, ex.id), shown)).length) {
+          commit(() => next)
+          return
+        }
+      }
       exConfigSheet(ex, next, cfg => commit(current => ({ ...mergeSlotEdit(next, cfg, SLOT_AND_GROUP_KEYS), id: ex.id, ...keepGroup(current) })), null, r, null, null, t('Replace'), { backups: true })
     }, { title: t('Replace exercise'), like: openedOn, backups: r.ex[i]?.subs })
   }

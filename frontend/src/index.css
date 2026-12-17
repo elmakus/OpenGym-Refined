@@ -2289,6 +2289,7 @@ button.whdr-gym{color:var(--acc-ink);cursor:pointer}
    360, "108" read "10" (Tools → Load for reps at an RPE, full QA 146). Like the set row, the
    number stops growing past Large and the buttons give back what the bigger text took. */
 .cfgrow .stp .num{font-size:min(var(--fs-body), calc(17px * 1.12))}
+.cfgrow .plan-load-invalid .num{color:var(--red-ink);box-shadow:inset 0 -2px var(--red-ink)}
 .cfgrow .stp-l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* The double-progression row holds four (Step / Reps from / Reps up to / Deload 1RM). Each stepper
    already spends 64px on its two buttons, so four abreast left the input 1px at 320 and 13px at

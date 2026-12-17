@@ -2100,7 +2100,7 @@ function ActiveWorkout() {
       // who wants to set sets/reps first.
       if (quick) { if (commit(seed || pickedExerciseConfig(ex.id, undefined, S))) useUI.getState().toast(t('“{0}” added to {1}', exerciseNameText(ex), routine ? routine.name : t('Freestyle'))) }
       // The confirm names what it changes: this workout, never the routine behind it.
-      else exConfigSheet(ex, null, commit, null, routine, seed, null, t('Add to this workout'), { liveAdd: !editable, freestyle: freestyle ? 'add' : false })
+      else exConfigSheet(ex, null, commit, null, routine, seed, null, t('Add to this workout'), { liveAdd: !editable, freestyle: freestyle ? 'add' : false, session: true })
     })
   }
   // Which gym this session is at (#808): small in the header, one tap to switch, only with two gyms
