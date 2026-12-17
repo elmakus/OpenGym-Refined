@@ -132,6 +132,41 @@ it('requires both actual limbs and divides a planned total only once', () => {
   }
 })
 
+it.each([false, true])('keeps the base rest when only B is complete (after Undo: %s)', undo => {
+  const a = workout(member('2330', [row(undo ? 10 : 9), row(10), row()]), member('0189', [row(9), row(10), row()]))
+  if (undo) {
+    expect(tick(a)).toBe(5)
+    expect(tick(a, 1)).toBe(90)
+    tick(a, 1)
+    tick(a)
+  }
+  expect(tick(a, 1)).toBe(60)
+  expect(tick(a)).toBe(5)
+  expect(tick(a, 0, 1)).toBe(5)
+  expect(tick(a, 1, 1)).toBe(60)
+})
+
+it('matches one working set per member even when A logs ahead after its warm-up', () => {
+  const a = workout(member('2330', [{ ...row(), warmup: true }, row(10), row(9), row()]),
+    member('0189', [row(10), row(10), row()]))
+  tick(a)
+  expect(tick(a, 0, 1)).toBe(5)
+  expect(tick(a, 0, 2)).toBe(5)
+  expect(tick(a, 1)).toBe(60)
+  expect(tick(a, 1, 1)).toBe(90)
+})
+
+it('requires both sides of a timed partner again after Undo', () => {
+  const a = workout(member('0463', ['L', 'R', 'L', 'R'].map(side => ({ side, sec: 30 })), { mode: 'time' }),
+    member('0189', [row(), row()]))
+  expect(tick(a)).toBe(10)
+  expect(tick(a, 0, 1)).toBe(5)
+  expect(tick(a, 1)).toBe(90)
+  tick(a, 0, 1)
+  tick(a, 1)
+  expect(tick(a, 1)).toBe(60)
+})
+
 it('closes uneven rounds once, including warm-up and zero boundaries, without carrying a miss', () => {
   for (const end of ['hit', 'miss', 'warm', 'off']) {
     const a = workout(member('2330', [row(), row(10), row()]), member('0189', [
