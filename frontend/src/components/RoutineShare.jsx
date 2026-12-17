@@ -59,8 +59,7 @@ function ShareRoutine({ routine, close }) {
   const [from, setFrom] = useState(user?.name || '')
   const [busy, setBusy] = useState(false)
   const name = routine.name || t('Routine')
-  const sharesTimeLoad = e => !!cleanTimeLoadFields(e).timeLoadWeights
-  const hasTimeLoad = routine.ex?.some(e => sharesTimeLoad(e) || e.members?.some(sharesTimeLoad))
+  const hasTimeLoad = routine.ex?.some(e => cleanTimeLoadFields(e).timeLoadWeights)
   const go = async () => {
     setBusy(true)
     try {

@@ -40,6 +40,24 @@ describe('the look on start', () => {
     mocks.channel = 'sideload'
   })
 
+  it('keeps successive Refined release identities, while suppressing repeats', async () => {
+    const original = mocks.info
+    try {
+      mocks.info = { hasUpdate: true, latestVersion: 'refined-6', installedRefinedTag: 'refined-5' }
+      await lookOnStart(seen, () => {})
+      expect(mocks.toast.mock.calls[0]?.[0]).toContain('refined-6')
+      _resetLookForTests()
+      await lookOnStart(seen, () => {})
+      expect(mocks.toast).toHaveBeenCalledTimes(1)
+      localStorage.setItem('gym_update_nudged', JSON.stringify({ v: 'refined-6', at: 0 }))
+      mocks.info = { ...mocks.info, latestVersion: 'refined-7' }
+      _resetLookForTests()
+      await lookOnStart(seen, () => {})
+      expect(mocks.toast.mock.calls[1]?.[0]).toContain('refined-7')
+      expect(JSON.parse(localStorage.getItem('gym_update_nudged')).v).toBe('refined-7')
+    } finally { mocks.info = original }
+  })
+
   it('after an update the sheet comes first, and no nudge on top of it', async () => {
     localStorage.setItem('gym_seen_version', '1.4.5')
     await lookOnStart(seen, () => {})

@@ -48,7 +48,7 @@ export async function lookOnStart(S, goAbout) {
     if (await getChannel() !== 'sideload') return
     const { checkForUpdate } = await import('../lib/update.js')
     const info = await checkForUpdate()
-    if (!info?.hasUpdate || !takeUpdateNudge(info.latestVersion, __APP_VERSION__)) return
+    if (!info?.hasUpdate || !takeUpdateNudge(info.latestVersion, info.installedRefinedTag || __APP_VERSION__)) return
     useUI.getState().toast(t('openGym {0} is out', info.latestVersion), { action: t('Update'), onAction: goAbout, ms: 8000 })
   } catch { /* offline: next start */ }
 }

@@ -17,6 +17,9 @@ import { APK_VARIANTS, APK_VARIANT } from './apk-variant.js'
 // a fork passes VITE_UPDATE_REPO=someone/openGym so its phones update from its own releases.
 export const updateRepo = (env = import.meta.env || {}) => env.VITE_UPDATE_REPO || 'DuarteSantos8/openGym'
 const REPO = updateRepo()
+const REFINED = REPO.toLowerCase() === 'elmakus/opengym-refined'
+// android-refined.yml publishes APK versionCode 20059 as refined-1, 20060 as refined-2, etc.
+const REFINED_CODE_BASE = 20058
 const LATEST_URL = `https://api.github.com/repos/${REPO}/releases/latest`
 export const RELEASES_PAGE = `https://github.com/${REPO}/releases/latest`
 
@@ -42,13 +45,21 @@ export function compareSemver(a, b) {
   return 0
 }
 
+export function isNewerRelease(latest, current) {
+  if (!current.startsWith('refined-')) return compareSemver(latest, current) > 0
+  const ordinal = typeof latest === 'string' && /^refined-([1-9]\d{0,8})$/.exec(latest)
+  if (!ordinal || Number(ordinal[1]) + REFINED_CODE_BASE > 999999999) throw new Error('Invalid Refined release tag')
+  return Number(ordinal[1]) > Number(current.slice('refined-'.length))
+}
+
 /**
  * Checks GitHub for a newer version. `releases/latest` is the newest release that is neither a
  * draft nor a pre-release, so a beta never offers itself as an update.
- * Returns { hasUpdate, latestVersion, apkUrl, hashUrl, apkApiUrl, hashApiUrl, apkName, sumsUrl,
- * sumsApiUrl } or throws on network failure.
+ * Returns { hasUpdate, latestVersion, installedRefinedTag, apkUrl, hashUrl, apkApiUrl, hashApiUrl, apkName, sumsUrl,
+ * sumsApiUrl } or throws if the check could not complete.
  *   - hasUpdate: true if the latest release tag is newer than the running build
- *   - latestVersion: the semver string of the latest release (without "v" prefix)
+ *   - latestVersion: the Refined release tag, or the upstream version without its "v" prefix
+ *   - installedRefinedTag: the edition of the installed Refined APK, absent on other builds
  *   - apkUrl: direct download URL of this build's kind of .apk asset, or null
  *   - hashUrl: direct download URL of the .apk.sha256 hash file, or null
  *   - apkName: the chosen APK's file name, or null
@@ -69,11 +80,20 @@ async function fetchLatest() {
   if (res.status === 404) return { hasUpdate: false, latestVersion: __APP_VERSION__, apkUrl: null, hashUrl: null }
   if (!res.ok) throw new Error(`GitHub API ${res.status}`)
   const latest = await res.json()
-  const latestVersion = String(latest.tag_name || '').replace(/^v/, '')
-  if (!latestVersion) return { hasUpdate: false, latestVersion: __APP_VERSION__, apkUrl: null, hashUrl: null }
-  const hasUpdate = compareSemver(latestVersion, __APP_VERSION__) > 0
+  const latestVersion = REFINED ? latest.tag_name : String(latest.tag_name || '').replace(/^v/, '')
+  if (!REFINED && !latestVersion) return { hasUpdate: false, latestVersion: __APP_VERSION__, apkUrl: null, hashUrl: null }
+  let installedRefinedTag
+  if (REFINED) {
+    const { App } = await import('@capacitor/app')
+    const { id, build } = await App.getInfo()
+    if (id !== 'ch.duartesantos.opengym.refined' || typeof build !== 'string' || !/^[1-9]\d{4,8}$/.test(build) || Number(build) <= REFINED_CODE_BASE) {
+      throw new Error('Invalid installed Refined package or versionCode')
+    }
+    installedRefinedTag = `refined-${Number(build) - REFINED_CODE_BASE}`
+  }
+  const hasUpdate = isNewerRelease(latestVersion, installedRefinedTag || __APP_VERSION__)
   const { apk, hash, sums } = pickApk(latest.assets || [])
-  return { hasUpdate, latestVersion, apkUrl: apk?.browser_download_url || null, hashUrl: hash?.browser_download_url || null,
+  return { hasUpdate, latestVersion, installedRefinedTag, apkUrl: apk?.browser_download_url || null, hashUrl: hash?.browser_download_url || null,
     apkApiUrl: apk?.url || null, hashApiUrl: hash?.url || null,
     apkName: apk?.name || null, sumsUrl: sums?.browser_download_url || null, sumsApiUrl: sums?.url || null }
 }

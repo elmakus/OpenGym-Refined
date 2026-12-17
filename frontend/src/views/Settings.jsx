@@ -1339,8 +1339,10 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           subtitle={MOBILE && selfUpdate ? t('{0} APK, animations at {1} px', VARIANT_NAMES[APK_VARIANT], BUILTIN_PX) : offline ? t('openGym Offline, no internet permission') : undefined} />
         {MOBILE
           ? selfUpdate && <Row icon="download" iconTint="var(--green)"
-              title={updateInfo?.hasUpdate ? t('Update to openGym v{0}', updateInfo.latestVersion) : t('Check for updates')}
-              subtitle={checking ? t('Checking…') : t('You have v{0}', __APP_VERSION__)}
+              title={!updateInfo?.hasUpdate ? t('Check for updates') : updateInfo.installedRefinedTag
+                ? t('Update to {0}?', updateInfo.latestVersion) : t('Update to openGym v{0}', updateInfo.latestVersion)}
+              subtitle={checking ? t('Checking…') : updateInfo?.installedRefinedTag
+                ? `${t('Version')}: ${updateInfo.installedRefinedTag}` : t('You have v{0}', __APP_VERSION__)}
               accessory="chevron"
               onClick={() => (updateInfo?.hasUpdate ? onUpdateRowClick() : checkNow())} />
           : <Row icon="download" iconTint="var(--green)" title={t('Get the Android app')}

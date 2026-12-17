@@ -134,6 +134,33 @@ describe('Settings — in-app update check', () => {
     expect(mocks.confirmSheet.mock.calls[0][0].title).toBe('Update to 9.9.9?')
   })
 
+  it('compares the installed Refined APK with the published tag and asks before installing', async () => {
+    mocks.MOBILE = mocks.android = true
+    vi.stubEnv('VITE_UPDATE_REPO', 'elmakus/OpenGym-Refined')
+    vi.doMock('@capacitor/app', () => ({ App: { getInfo: async () => ({
+      id: 'ch.duartesantos.opengym.refined', version: '1.4.7', build: '20063',
+    }) } }))
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({
+      tag_name: 'refined-6', assets: [{ name: 'OpenGym-Refined.apk', browser_download_url: 'https://x/OpenGym-Refined.apk' }],
+    }) })))
+    try {
+      const updater = await vi.importActual('../lib/update.js')
+      updater.resetUpdateCheck()
+      mocks.checkForUpdate.mockImplementationOnce(updater.checkForUpdate)
+      await mount()
+      await act(async () => { await mocks.checkForUpdate.mock.results[0].value })
+      expect(fetch.mock.calls[0][0]).toBe('https://api.github.com/repos/elmakus/OpenGym-Refined/releases/latest')
+      const row = [...host.querySelectorAll('.lrow')].find(r => r.textContent.includes('Update to refined-6?'))
+      expect(row?.textContent).toContain('refined-5')
+      act(() => { row.click() })
+      expect(mocks.confirmSheet.mock.calls[0][0].title).toBe('Update to refined-6?')
+    } finally {
+      vi.doUnmock('@capacitor/app')
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('Android without a newer release: a "Check for updates" row stays, and tapping it checks again', async () => {
     mocks.MOBILE = true
     mocks.android = true

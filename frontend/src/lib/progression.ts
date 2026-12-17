@@ -688,10 +688,10 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
     return note('deload', next, { stalls, ...pick, ...(!assisted ? { factor: DELOAD_FACTOR } : {}) })
   }
   // At the heaviest bell there is nothing to raise to: the weight holds and the line says why.
-  const topped = (weight: number): boolean => !!owned && ownedUp(owned, weight) == null
+  const topped = (weight: number): boolean => loads.balanced ? loads.step(weight, 1) === weight : !!owned && ownedUp(owned, weight) == null
   // A machine's own stack (#688) walks the same way; only the line at the top says which it is.
   const onStack = !!owned && ownedKindFor(S, cfg) === 'stack'
-  const toppedOut = (weight: number, extra: Partial<Prescription> = {}): Prescription => ({ policy, kind: 'hold', weight: note('limit', weight, { choice: 'maximum' }), ...extra, why: onStack
+  const toppedOut = (weight: number, extra: Partial<Prescription> = {}): Prescription => ({ policy, kind: 'hold', weight: note('limit', weight, { choice: 'maximum' }), ...extra, why: loads.balanced ? ['No heavier option is available.'] : onStack
     ? ['That’s the whole stack: {0} {1} is the heaviest it goes, so the weight stays.', weight, unit]
     : ['You’ve outgrown the rack: {0} {1} is your heaviest dumbbell, so the weight stays.', weight, unit] })
 
@@ -1071,7 +1071,7 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
   if (last.ok) {
     // Greyskull's final set is taken to failure: double the target reps there and you have
     // earned a double jump.
-    const dbl = policy === 'greyskull' && last.goal > 0 && last.amrap! >= last.goal * 2
+    const dbl = policy === 'greyskull' && last.goal > 0 && last.amrap! >= last.goal * 2 && (!loads.balanced || loads.valid(w + 2 * inc))
     if (topped(w)) return toppedOut(w)
     const up = harder(w, dbl ? inc * 2 : inc)
     // Over owned bells the jump is the distance to the bell it lands on.

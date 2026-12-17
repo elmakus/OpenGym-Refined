@@ -1,3 +1,11 @@
+# OpenGym Refined
+
+Refined is a personal fork of [openGym by DuarteSantos8](https://github.com/DuarteSantos8/openGym).
+It adds options such as time-and-load progression for timed holds, two-post plate loading and up to
+three custom media files per exercise. Get the signed Android APK from the
+[latest Refined release](https://github.com/elmakus/OpenGym-Refined/releases/latest).
+The app stores, prebuilt Docker images, roadmap and community links below belong to upstream.
+
 <div align="center">
 
 <p>
@@ -9,14 +17,14 @@
 </p>
 
 <a href="https://discord.gg/e62jY6fwVb"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdiscord.com%2Fapi%2Finvites%2Fe62jY6fwVb%3Fwith_counts%3Dtrue&query=%24.approximate_member_count&suffix=%20members&label=Discord&logo=discord&logoColor=white&style=flat-square&labelColor=0c0e12&color=a3e635" alt="Discord"></a>
-<a href="https://github.com/DuarteSantos8/openGym/stargazers"><img src="https://img.shields.io/github/stars/DuarteSantos8/openGym?logo=github&logoColor=white&label=stars&style=flat-square&labelColor=0c0e12&color=a3e635" alt="Stars"></a>
-<a href="https://github.com/DuarteSantos8/openGym/releases"><img src="https://img.shields.io/github/v/release/DuarteSantos8/openGym?label=release&style=flat-square&labelColor=0c0e12&color=a3e635" alt="Release"></a>
-<a href="https://github.com/DuarteSantos8/openGym/releases"><img src="https://img.shields.io/github/downloads/DuarteSantos8/openGym/total?label=downloads&style=flat-square&labelColor=0c0e12&color=a3e635" alt="Downloads"></a>
-<a href="https://github.com/DuarteSantos8/openGym/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/DuarteSantos8/openGym/test.yml?branch=main&label=tests&style=flat-square&labelColor=0c0e12&color=a3e635" alt="Tests"></a>
+<a href="https://github.com/elmakus/OpenGym-Refined/stargazers"><img src="https://img.shields.io/github/stars/elmakus/OpenGym-Refined?logo=github&logoColor=white&label=stars&style=flat-square&labelColor=0c0e12&color=a3e635" alt="Refined stars"></a>
+<a href="https://github.com/elmakus/OpenGym-Refined/releases"><img src="https://img.shields.io/github/v/release/elmakus/OpenGym-Refined?label=release&style=flat-square&labelColor=0c0e12&color=a3e635" alt="Refined release"></a>
+<a href="https://github.com/elmakus/OpenGym-Refined/releases"><img src="https://img.shields.io/github/downloads/elmakus/OpenGym-Refined/total?label=downloads&style=flat-square&labelColor=0c0e12&color=a3e635" alt="Refined downloads"></a>
+<a href="https://github.com/elmakus/OpenGym-Refined/actions/workflows/refined-checks.yml"><img src="https://img.shields.io/github/actions/workflow/status/elmakus/OpenGym-Refined/refined-checks.yml?branch=main&label=tests&style=flat-square&labelColor=0c0e12&color=a3e635" alt="Refined Linux checks"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-a3e635?style=flat-square&labelColor=0c0e12&color=a3e635" alt="AGPL-3.0"></a>
 
 <a href="https://apps.apple.com/app/id6822275400"><img src="website/app-store-badge.svg" alt="Download on the App Store" height="40"></a>
-<a href="https://github.com/DuarteSantos8/openGym/releases/latest"><img src="assets/readme/badge-android.svg" alt="Download the Android APK" height="40"></a>
+<a href="https://github.com/elmakus/OpenGym-Refined/releases/latest"><img src="assets/readme/badge-android.svg" alt="Download the Refined Android APK" height="40"></a>
 <a href="docs/SELF_HOSTING.md"><img src="assets/readme/badge-selfhost.svg" alt="Self-host with Docker" height="40"></a>
 
 <a href="https://trendshift.io/repositories/88268?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-88268" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/88268" alt="DuarteSantos8%2FopenGym | Trendshift" width="250" height="55"/></a>
@@ -144,7 +152,7 @@ The full list of what changed release by release is in the [changelog](CHANGELOG
 
 ## Quick start
 
-You need [Docker](https://docs.docker.com/get-docker/) with Compose.
+This example installs the upstream Docker images. You need [Docker](https://docs.docker.com/get-docker/) with Compose.
 
 ```bash
 git clone https://github.com/DuarteSantos8/openGym
@@ -213,13 +221,12 @@ the phone, no account) or connect them to your server and sync.
 | | Get it |
 |---|---|
 | **iPhone and iPad**, with the **Apple Watch** app | The [App Store](https://apps.apple.com/app/id6822275400), in every App Store country |
-| **Android** | The signed APK from the [latest release](https://github.com/DuarteSantos8/openGym/releases/latest) or [opengym.ch](https://opengym.ch), in three sizes: **Standard** (`openGym-X.Y.Z.apk`, animations at 180 px, about 315 MB), **Plus** (`openGym-Plus-X.Y.Z.apk`, 240 px, about 424 MB) and **HD** (`openGym-HD-X.Y.Z.apk`, 360 px, about 760 MB). It updates itself and stays the kind you picked |
-| **Google Play** | In closed testing: Google wants 12 testers for 14 days before it lets everyone in. Join the [tester group](https://groups.google.com/g/opengym-testers/about), then [opt in](https://play.google.com/apps/testing/ch.duartesantos.opengym). It installs right over the APK and keeps your data |
+| **Android (Refined)** | Download `OpenGym-Refined.apk` from the [latest Refined release](https://github.com/elmakus/OpenGym-Refined/releases/latest). Its SHA-256 checksum is listed in `SHA256SUMS` on the same page. |
+| **Google Play** | In closed testing: Google wants 12 testers for 14 days before it lets everyone in. Join the [tester group](https://groups.google.com/g/opengym-testers/about), then [opt in](https://play.google.com/apps/testing/ch.duartesantos.opengym). It installs over the upstream APK, not the Refined APK |
 | **Wear OS watch** (beta) | Rides along with the Google Play test: once Google's watch review is done, "openGym Beta" shows up in the Play Store on your Galaxy Watch, Pixel Watch and friends. Details: [docs/WEAR_OS.md](docs/WEAR_OS.md) |
 
-Every APK sits next to its `.sha256`. The APK and the Play app share one signing key, so you can
-switch between them (or between Standard, Plus and HD) without losing data. Details, building it
-yourself and connecting to your server: [docs/MOBILE.md](docs/MOBILE.md).
+The App Store, Google Play and Wear OS listings are for upstream openGym, not Refined.
+For connecting the phone app to your server, see [docs/MOBILE.md](docs/MOBILE.md#connecting-the-app-to-your-own-server).
 
 ## How it works
 

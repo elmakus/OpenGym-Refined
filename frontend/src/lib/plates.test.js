@@ -301,13 +301,12 @@ describe('two linked posts', () => {
     [22.5, [10, 1.25], [10, 1.25]],
     [60, [25, 5], [25, 5]],
     [200, Array(4).fill(25), Array(4).fill(25)],
-    [350, Array(7).fill(25), Array(7).fill(25)],
   ])('splits %s kg without using inventory counts', (kg, plates, rightPlates) => {
     expect(split(kg)).toMatchObject({ plates, rightPlates, missing: 0 })
   })
 
   test('shows no approximation or bar for invalid or empty totals', () => {
-    for (const w of [0, null, undefined, '', -1.25, Infinity, NaN, 21, 21.2499, 10000, Number.MAX_VALUE]) expect(split(w)).toBeNull()
+    for (const w of [0, null, undefined, '', -1.25, Infinity, NaN, 21, 21.2499, 201.25, 350, 10000, Number.MAX_VALUE]) expect(split(w)).toBeNull()
     expect(rowLoad('balanced', 20, 5, [])).toBeNull()
   })
 

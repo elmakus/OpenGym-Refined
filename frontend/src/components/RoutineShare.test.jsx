@@ -37,6 +37,7 @@ vi.mock('../lib/nav.js', () => ({ nav: to => m.navs.push(to) }))
 import { shareRoutineSheet, openRoutinePayload, incomingLink, _resetRoutineLinksForTests } from './RoutineShare.jsx'
 import { routinePayloadFromUrl, decodePayload, encodePayload, routineLinkBundle } from '../lib/routine-link.js'
 import { EXIDX } from '../lib/exercises.ts'
+import { parsePlan } from '../lib/plan-share.js'
 
 const BENCH = '0025'
 const timed = { id: '0715', sets: 2, side: true, mode: 'time', prog: 'time-load',
@@ -124,9 +125,11 @@ describe('Share with a friend', () => {
   })
 
   it('a routine too big for a link goes as a plan file', async () => {
-    const big = { id: 'b', name: 'Everything', ex: Object.keys(EXIDX).slice(0, 120).map(id => ({ id, sets: 3, reps: 8, note: 'a note to make it long ' + id })) }
-    big.ex[0].weight = 41
-    big.ex[0].members = [{ id: '0017', weight: 31 }, timed]
+    const members = [{ id: '0289', weight: 20 }, { id: '0748', weight: 40 }]
+    const reserved = new Set([BENCH, timed.id, ...members.map(m => m.id)])
+    const filler = Object.keys(EXIDX).filter(id => !reserved.has(id)).slice(0, 120)
+      .map(id => ({ id, sets: 3, reps: 8, note: 'a note to make it long ' + id }))
+    const big = { id: 'b', name: 'Everything', ex: [{ ...push.ex[0], repsMin: 6, members }, timed, ...filler] }
     const share = vi.fn()
     navigator.share = share
     URL.createObjectURL = vi.fn(() => 'blob:x'); URL.revokeObjectURL = vi.fn()
@@ -140,8 +143,9 @@ describe('Share with a friend', () => {
     expect(share).not.toHaveBeenCalled()
     expect(m.toasts.at(-1)).toMatch(/plan file/)
     const file = JSON.parse(await URL.createObjectURL.mock.calls[0][0].text())
-    expect(file.routines[0].ex[0].members).toHaveLength(2)
-    expect(file.routines[0].ex[0].members[1].timeLoadWeights).toEqual(timed.timeLoadWeights)
+    const [group, hold] = parsePlan(file).routines[0].ex
+    expect(group.members.map(m => m.id)).toEqual(members.map(m => m.id))
+    expect(hold).toMatchObject({ id: timed.id, timeLoadWeights: timed.timeLoadWeights })
     expect(JSON.stringify(file)).not.toContain('"weight"')
     clicks.mockRestore()
   })

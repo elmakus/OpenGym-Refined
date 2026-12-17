@@ -2948,7 +2948,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMem
   const unavailableLoads = unavailablePlanLoads(loadCfg, planLoads ?? (!plan && !liveAdd ? posts : null))
   const loadStepper = {
     step: posts ? posts.inc : mode === 'reps' ? Math.min(weightIncrement(loadCfg, st.unit), 2.5) : 2.5,
-    onStep: owned ? stepLoad : undefined,
+    onStep: posts ? (w, _, dir) => posts.step(w, dir) ?? w : owned ? stepLoad : undefined,
     exactStep: plan && !!owned,
   }
   const [checkedLoads, setCheckedLoads] = useState(() => unavailableLoads)

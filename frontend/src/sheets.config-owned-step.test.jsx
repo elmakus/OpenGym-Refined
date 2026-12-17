@@ -91,6 +91,20 @@ describe('exercise settings: the Weight stepper over what you own', () => {
     expect(onSave.mock.calls[0][0].weight).toBe(22.5)
   })
 
+  it('stops the plan stepper at the two-post limit and rejects a heavier typed draft', () => {
+    const { host, onSave } = open('7384', { weight: 198.75 }, { loadKind: { '7384': 'balanced' } })
+    const label = 'Weight (kg)'
+    tap(host, label, 1)
+    tap(host, label, 1)
+    expect(shown(host, label)).toBe('200')
+    type(field(host, label), '201.25')
+    save(host)
+    expect(onSave).not.toHaveBeenCalled()
+    type(field(host, label), '200')
+    save(host)
+    expect(onSave.mock.calls[0][0].weight).toBe(200)
+  })
+
   it.each([5, 0])('shows the effective two posts step while preserving the stored %s kg step', inc => {
     const { host, onSave } = open('7384', { weight: 20, inc, prog: 'linear', backoff: true }, { loadKind: { '7384': 'balanced' } })
     expect(shown(host, 'Step (kg)')).toBe('1.25')

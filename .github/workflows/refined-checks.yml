@@ -8,8 +8,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: refined-checks-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # The APK publisher waits for checks on one exact main commit.
+  group: refined-checks-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
     name: ${{ matrix.package }}
@@ -32,7 +33,6 @@ jobs:
         env:
           PACKAGE: ${{ matrix.package }}
         run: |
-          npm ci --ignore-scripts --no-audit --no-fund
           if [ "$PACKAGE" = mcp ]; then
             npm ci --prefix api --omit=optional --no-audit --no-fund
           fi
@@ -43,6 +43,14 @@ jobs:
           else
             npm ci --prefix mcp --no-audit --no-fund
           fi
+      - name: Locale packs are in sync
+        if: matrix.package == 'frontend'
+        run: node frontend/scripts/check-locales.mjs
+      - name: Generated API docs are current
+        if: matrix.package == 'api'
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node scripts/build-api-docs.mjs --check
       - name: Run tests
         env:
           PACKAGE: ${{ matrix.package }}
