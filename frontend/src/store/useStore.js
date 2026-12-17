@@ -21,7 +21,7 @@ import { pendingRefCount, settleMedia, loadPending } from '../lib/media-owed.js'
 import { keptHashes } from '../lib/media-refs.js'
 import { mediaStore, mediaStoreInUse } from '../lib/media-store.js'
 import { countChanges, syncFingerprint } from '../lib/sync-changes.js'
-import { saveWorkoutEdit, deleteEditedWorkout } from '../lib/session-edit.js'
+import { recoverableActive, saveWorkoutEdit, deleteEditedWorkout } from '../lib/session-edit.js'
 import { appBase } from '../lib/app-base.js'
 import { linkTokenFromSearch, stripLinkFromUrl } from '../lib/device-link.js'
 import { loadRemote, chooseLocal, forgetRemote, connect, connectWithProvider, normalizeServerUrl, renewToken } from '../lib/remote.js'
@@ -375,12 +375,18 @@ export function restartedState(cur) {
   return s
 }
 
+function deviceState(saved) {
+  const s = Object.assign(clone(DEF), saved)
+  s.active = recoverableActive(s.active, s.workouts)
+  return s
+}
+
 function loadState() {
   try {
     const raw = localStorage.getItem(KEY)
     if (raw) {
       const saved = JSON.parse(raw)
-      const s = sanitizeAccent(Object.assign(clone(DEF), saved))
+      const s = sanitizeAccent(deviceState(saved))
       if (!saved.lang) s.lang = detectedLang()
       return s
     }
@@ -400,7 +406,7 @@ const hasData = st => !!(Object.values(st.groupStages || {}).some(v => v?.earned
 export function restoredStateFor(local, remote, dirty = false) {
   if (!remote || (hasData(local) && (dirty || (remote._ts || 0) < (local._ts || 0)))) return null
   const next = sanitizeAccent(Object.assign(clone(DEF), remote))
-  if (local.active) next.active = local.active
+  if (local.active) next.active = recoverableActive(local.active, next.workouts)
   return next
 }
 
@@ -705,7 +711,7 @@ export const useStore = create((set, get) => {
     return held?.rejoined === false && held.uid === seenOwner && !!seenWid && readWid() === seenWid
   }
   const readSaved = () => {
-    try { const raw = localStorage.getItem(KEY); return raw ? Object.assign(clone(DEF), JSON.parse(raw)) : null } catch { return null }
+    try { const raw = localStorage.getItem(KEY); return raw ? deviceState(JSON.parse(raw)) : null } catch { return null }
   }
   // Another tab's copy joined into `mine`; `touched` when this change set the running workout.
   const joinTabs = (mine, theirs, touched) => {
@@ -900,7 +906,7 @@ export const useStore = create((set, get) => {
   // left in kg would then log kg numbers under an lb label. A switch that only changed the label
   // (`unitSet.convert === false`) relabels the session as it relabels the history (inUnitOf).
   const carryActive = (from, to) => {
-    const a = from?.active || null
+    const a = recoverableActive(from?.active, to.workouts) || null
     const fu = from?.unit || 'kg', tu = to?.unit || 'kg'
     return !a || fu === tu ? a : inUnitOf({ unit: fu, active: a }, to).active
   }
@@ -1562,7 +1568,7 @@ export const useStore = create((set, get) => {
     if (!who || of?.owner !== who || (owner && owner !== who) || of.ts !== (saved._ts || 0)) return
     try { if (!owner) localStorage.setItem('gym_owner', who) } catch { /* setUser writes it again */ }
     seenOwner = readOwner()
-    persist(sanitizeAccent(Object.assign(clone(DEF), saved)), false, false)
+    persist(sanitizeAccent(deviceState(saved)), false, false)
     dropSync()
     markOwed(true)
   }
@@ -1798,7 +1804,7 @@ export const useStore = create((set, get) => {
       }
       keepReset(server, keepReset(cur, result))
       result._ts = now
-      result.active = carryActive(cur, result) || next.active || null
+      result.active = carryActive(cur, result) || recoverableActive(next.active, result.workouts) || null
       if (storeMedia) await storeMedia(check.current)
       if (check && !check.current()) throw new Error('stale import')
       const ok = merge ? persist(result, paired)
@@ -2321,7 +2327,7 @@ export const useStore = create((set, get) => {
         const saved = await nativeLoad()
         const S = get().S
         if (saved && (!(S._ts > 0) || (saved._ts || 0) >= S._ts)) {
-          persist(sanitizeAccent(Object.assign(clone(DEF), saved)), false, false)
+          persist(sanitizeAccent(deviceState(saved)), false, false)
         } else if (hasData(S) || S._ts > 0) {
           nativePersist(true)   // first run after an update from a file-less version, or localStorage ahead of the mirror
         }

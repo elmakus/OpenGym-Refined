@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { editCompletedSession, saveWorkoutEdit, editLeftEmpty, deleteEditedWorkout, editChangesNothing } from './session-edit.js'
+import { recoverableActive, editCompletedSession, saveWorkoutEdit, editLeftEmpty, deleteEditedWorkout, editChangesNothing } from './session-edit.js'
 import { mergeStates } from './sync-merge.ts'
 import { entryExcluded, lastEntryFor } from './history.ts'
 
@@ -9,6 +9,16 @@ const fixture = () => ({
   exWeights: {},
   routines: [{ id: 'routine', ex: [] }],
   workouts: [{ id: 'workout', d: '2026-09-01', start: 1000, end: 2000, entries: [entry(40)], note: 'old', prs: ['0025'] }],
+})
+
+it('recovers only unsaved sessions and deliberate edits of saved workouts', () => {
+  const state = fixture()
+  const saved = state.workouts[0]
+  expect(recoverableActive({ id: saved.id }, state.workouts)).toBeNull()
+  expect(recoverableActive({ id: 'other' }, state.workouts)).toEqual({ id: 'other' })
+  expect(recoverableActive({}, [{}])).toEqual({})
+  editCompletedSession(state, saved)
+  expect(recoverableActive(state.active, state.workouts)).toBe(state.active)
 })
 
 describe('saved workout editing', () => {
