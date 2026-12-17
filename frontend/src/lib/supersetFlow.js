@@ -311,7 +311,7 @@ export function recordCompletion(S, idx, i, side, at = Date.now()) {
   // The row remembers an earlier completion across a remount of the workout screen.
   if (rows.some(r => r.rechecked)) flow.rechecked = true
   if (!flow.switching && !A.backfill) {
-    recordRound(A.entries, sets[start], flow)
+    recordRound(A.entries, idx, sets[start], flow)
     const last = span === 2 && sets[start].at > sets[start + 1].at ? sets[start] : span === 2 ? sets[start + 1] : row
     last.plannedRest = flow.seconds
   }

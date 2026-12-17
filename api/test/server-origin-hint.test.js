@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { boundPort, softPasskey } from './helpers.mjs';
 
@@ -37,12 +38,23 @@ async function startServer(t) {
 }
 const post = (h, p, body, headers = {}) => fetch(h.api + p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
 
+// The response and the child's log pipe can be delivered in either order.
+async function refusalLine(h) {
+  const until = Date.now() + 5000;
+  while (Date.now() < until) {
+    const line = /^refused cross-origin[^\n]*\n/m.exec(h.log)?.[0];
+    if (line) return line.trimEnd();
+    await delay(10);
+  }
+  assert.fail('server did not log the cross-origin refusal');
+}
+
 test('a write from the LAN address names ORIGIN in the log and the answer', async t => {
   const h = await startServer(t);
   const r = await post(h, '/api/login/options', {}, { Origin: 'http://10.11.0.4:3030' });
   assert.equal(r.status, 403);
   assert.deepEqual(await r.json(), { error: 'cross-origin request refused', code: 'origin-mismatch', expected: ORIGIN });
-  const line = h.log.split('\n').find(l => l.startsWith('refused cross-origin'));
+  const line = await refusalLine(h);
   assert.match(line, /origin="http:\/\/10\.11\.0\.4:3030" expected=http:\/\/localhost:8080/);
   assert.match(line, /set ORIGIN=http:\/\/10\.11\.0\.4:3030 and RP_ID=10\.11\.0\.4 on the api service/);
 });
@@ -52,7 +64,7 @@ test('a page on another site gets the same refusal, and the log does not advise 
   const r = await post(h, '/api/login/options', {}, { Origin: 'https://evil.test', 'Sec-Fetch-Site': 'cross-site' });
   assert.equal(r.status, 403);
   assert.equal((await r.json()).code, 'origin-mismatch');
-  const line = h.log.split('\n').find(l => l.startsWith('refused cross-origin'));
+  const line = await refusalLine(h);
   assert.doesNotMatch(line, /set ORIGIN/);
 });
 

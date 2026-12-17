@@ -336,6 +336,37 @@ it.each([0, 45])('retains a work rest override of %i while applying the late mas
   expect(loadExplanation(restored, restored.sets[3]!, false).join(' ')).not.toContain('Body weight unavailable')
 })
 
+it.each([50, 70])('keeps only genuine assisted alternatives after a late %i kg weigh-in', mass => {
+  const prior = saved([done(55, 18)], assisted)
+  const history = structuredClone(prior)
+  const { S, e, active } = open(assisted, [prior], {}, null)
+  expect(e.sets[0]).toMatchObject({ w: 50, loadReason: { target: 47.5, tie: 45 } })
+  active.mass = mass
+  refreshAfterMass(S, e)
+  const row = e.sets[0]!
+  const text = loadExplanation(e, row, false).join(' ')
+  if (mass === 50) {
+    expect(row.w).toBe(45)
+    expect(text).toMatch(/50 kg of assistance.*45 kg of assistance/)
+    expect(text).not.toMatch(/47\.5|equally close|30%/)
+  } else {
+    expect(row.w).toBe(50)
+    expect(text).toMatch(/47\.5 kg.*50 kg.*45 kg.*equally close/)
+  }
+  expect(loadExplanation(e, row, true).join(' ')).not.toMatch(/%|6–10|47\.5|equally close/)
+  expect(prior).toEqual(history)
+})
+
+it('drops a now-ineligible tie even when the selected pin does not change', () => {
+  const { S, e, active } = open(assisted, [saved([done(40, 1)], assisted, 1, 77.5)], {}, null)
+  const row = e.sets[0]!
+  expect(row).toMatchObject({ w: 45, loadReason: { target: 47.5, tie: 50 } })
+  active.mass = 50
+  refreshAfterMass(S, e)
+  expect(row.w).toBe(45)
+  expect(loadExplanation(e, row, false).join(' ')).not.toContain('equally close')
+})
+
 it('replaces a provisional 75 kg after the late mass answer removes the last non-harder option', () => {
   const p = saved([done(75, 12)], { ...cfg, id: '0017' }, 56)
   const { e, S, active } = open(assisted, [p], {}, null)
@@ -384,6 +415,31 @@ it('keeps late mass, two independent profiles and reopened evidence separate', (
   expect(e.sets[0]!.loadReason).toMatchObject({ kind: 'estimate', selected: 30 })
   expect(loadExplanation(e, e.sets[0]!, true).join(' ')).not.toMatch(/unavailable|9 reps|28.74/)
   expect(row.loadReason).toMatchObject({ kind: 'fallback', massMissing: true })
+})
+
+it('keeps the automatic calculation historical after a manual warm-up edit', () => {
+  const { S, e } = open({ ...cfg, ...own, weight: 55 })
+  expect(e.sets[0]!.w).toBe(27.5)
+  const untouched = loadExplanation(e, e.sets[1]!, false)
+  expect(untouched.join(' ')).toMatch(/Warm up with 75%.*55 kg/)
+  expect(changeSet(S, e, 0, 'w', 30)).toBe(true)
+  const before = stateJson(S)
+  for (const entry of [e, JSON.parse(before).active.entries[0] as Entry]) {
+    expect(entry.sets[0]!.w).toBe(30)
+    const text = loadExplanation(entry, entry.sets[0]!, false).join(' ')
+    expect(text).toMatch(/30 kg total manually.*original suggestion was 27\.5 kg total.*50%.*55 kg/)
+    expect(text).not.toMatch(/Warm up with|Target 27\.5/)
+    expect(loadExplanation(entry, entry.sets[1]!, false)).toEqual(untouched)
+  }
+  expect(stateJson(S)).toBe(before)
+})
+
+it('keeps the original inverse calculation without directing a new pin after an edit', () => {
+  const { S, e } = open({ ...assisted, ...own, weight: 40 })
+  expect(changeSet(S, e, 0, 'w', 55)).toBe(true)
+  const text = loadExplanation(e, e.sets[0]!, true).join(' ')
+  expect(text).toMatch(/55 kg of assistance manually.*original suggestion was 60 kg.*40 kg of assistance \+50%/)
+  expect(text).not.toMatch(/more help|Target 60/)
 })
 
 it('keeps the rung calculation with the row through collapse, notes, rep edits and a new work reference', () => {
@@ -482,6 +538,31 @@ it.each([
   check(JSON.parse(stateJson(S)).active.entries[0], corrected)
 })
 
+it('does not cite a previous positive warm-up target when the current Smith load is zero', () => {
+  const { S, e } = open({ ...cfg, id: '0764', weight: 40, warmupSets: 2 }, [], {
+    barWeights: { '0764': 0 }, plates: { kg: { 1.25: 2, 2.5: 1, 5: 1, 10: 1, 15: 1, 20: 2, 25: 1 } }
+  })
+  const why = (entry: Entry, i: number) => loadExplanation(entry, entry.sets[i]!, false).join(' ')
+  log(S, e, 0, 5)
+  const logged = why(e, 0), openRamp = why(e, 1)
+  expect(openRamp).toContain('40 kg')
+  expect(changeSet(S, e, 2, 'w', null)).toBe(true)
+  expect(e.sets[2]!.w).toBeNull()
+  expect(why(e, 1)).toBe(openRamp)
+  expect(changeSet(S, e, 2, 'w', 0)).toBe(true)
+  for (const entry of [e, JSON.parse(stateJson(S)).active.entries[0] as Entry]) {
+    expect(entry.sets.slice(0, 3).map(s => s.w)).toEqual([20, 30, 0])
+    expect(why(entry, 0)).toBe(logged)
+    expect(why(entry, 1)).toBe('The reason for this weight is unavailable.')
+  }
+  expect(changeSet(S, e, 2, 'w', 50)).toBe(true)
+  expect(why(e, 1)).toContain('50 kg')
+  expect(changeSet(S, e, 1, 'w', 25)).toBe(true)
+  const manual = why(e, 1)
+  expect(changeSet(S, e, 2, 'w', 0)).toBe(true)
+  expect(why(e, 1)).toBe(manual)
+})
+
 it('explains a count warm-up capped at work after logging 25 kg and lowering work to 20', () => {
   const { S, e } = open({ ...cfg, weight: 50, warmupSets: 2 })
   log(S, e, 0, 5)
@@ -525,6 +606,19 @@ it.each([45, 35])('limits an assisted count warm-up after logging %i kg and rais
   expect(next.loadReason?.target).toBe((from + 30) / 2)
   expect(loadExplanation(e, next, false).join(' ')).toMatch(/Halfway.*30 kg of assistance.*above the target/)
   expect(loadExplanation(e, next, true).join(' ').includes('5 kg less assistance')).toBe(from === 45)
+})
+
+it('does not explain a cleared working load as the previous assisted suggestion', () => {
+  const { S, e, active } = open(assisted, [saved([done(55, 18)], assisted)], {}, null)
+  expect(e.sets[0]).toMatchObject({ w: 50, loadReason: { kind: 'adp', selected: 50 } })
+  expect(changeSet(S, e, 0, 'w', null)).toBe(true)
+  active.mass = 50
+  refreshAfterMass(S, e)
+  expect(e.sets[0]!.w).toBeNull()
+  expect(loadExplanation(e, e.sets[0]!, false)).toEqual(['The reason for this weight is unavailable.'])
+  expect(loadExplanation(e, e.sets[1]!, false)).toEqual(['The weight for set 1 is blank.'])
+  expect(changeSet(S, e, 0, 'w', 35)).toBe(true)
+  expect(loadExplanation(e, e.sets[0]!, true).join(' ')).toContain('35 kg of assistance manually')
 })
 
 it.each(['adp', 'off'])('identifies the cleared source of an inherited %s load', prog => {
@@ -583,6 +677,22 @@ it('distinguishes row-specific history, confirmed, session and weekly overrides'
   expect(deload.deload).toBe(true)
   expect(deload.sets[0]!.loadReason).toMatchObject({ kind: 'weekly', d: p.d, w: 50, selected: 50 })
 })
+
+it.each([[12, 30.55, 30], [13, 31.25, 30], [14, 32.02, 32.5]])(
+  'rounds the Undulating light-day target before choosing a pin after 40 kg × %i', (reps, target, selected) => {
+    const ex = { ...cfg, prog: 'undulating', reps: 15, sets: 1 }
+    const prior = saved([done(40, reps)], ex)
+    prior.entries[0]!.target!.dup = 1
+    const history = structuredClone(prior)
+    // 40 × 13 gives a max of 57.3; for 23 reps + 2 in reserve, 31.2545… ties at 31.25.
+    const { S, e } = open(ex, [prior])
+    expect(e.sets[0]).toMatchObject({ w: selected, loadReason: { rule: 'undulating', target, selected } })
+    expect(e.sets[0]!.loadReason!.tie).toBe(reps === 13 ? 32.5 : undefined)
+    expect(changeSet(S, e, 0, 'w', 35)).toBe(true)
+    expect(changeSet(S, e, 0, 'w', 31.25)).toBe(false)
+    expect(e.sets[0]!.w).toBe(35)
+    expect(prior).toEqual(history)
+  })
 
 it('records the native criterion that kept or moved the load without changing the prescription', () => {
   for (const [prog, reps, rule, w] of [

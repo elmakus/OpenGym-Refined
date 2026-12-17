@@ -92,6 +92,9 @@ export default {
   "Exercise technique": "Техніка виконання",
   "Falling": "Спад",
   "Hide suggested reps": "Приховати запропоновані повторення",
+  "Disband group": "Розформувати групу",
+  "Only “{0}” will remain in this routine. The other two stages will be removed.": "У цій програмі залишиться лише «{0}». Два інші етапи буде вилучено.",
+  "The entire group, including all three exercises, will be removed from this routine.": "З цієї програми буде вилучено всю групу з усіма трьома вправами.",
   "Keep only {0}": "Залишити лише {0}",
   "No set for {0} minutes. Your workout is still open.": "Уже {0} хв без підходів. Тренування досі відкрите.",
   "Not enough data": "Недостатньо даних",
@@ -1138,6 +1141,7 @@ export default {
   '{0}/side': '{0}/стор.',
   '{0} reps in every set! Add a set and go back to {1}.': '{0} повторень в усіх підходах! Додай підхід і повернись до {1}.',
   '{0} sets of {1}. Time to add weight or try a harder variation.': '{0} підходи по {1}. Час додати вагу або спробувати складніший варіант.',
+  '{0} sets of {1} per side. Time to add weight or try a harder variation.': '{0} × {1} на кожну сторону. Час додати вагу або спробувати складніший варіант.',
   '{0} per side': '{0} на сторону',
   'You still log the total: {0} is {1} per side.': 'Ти й далі записуєш загальну кількість: {0} означає {1} на сторону.',
 

@@ -27,7 +27,7 @@ import { nextRung } from './ladders.js'
 import { gymSplitView } from './gym-split.js'
 import { isPyramid } from './pyramid.js'
 import { backoffAt, backoffPctOf } from './backoff.js'
-import { ownedKindFor, ownedUp, ownedDeload, ownedAround } from './dumbbells.ts'
+import { ownedKindFor, ownedUp, ownedDeload, ownedAround, roundRecommendation } from './dumbbells.ts'
 import { best1RM } from './onerm.ts'
 import { isTmPolicy, wendlerPrescription, accumulationPrescription, wendlerWeekNext } from './training-max.ts'
 import type { WarmupStep } from '../types/history.ts'
@@ -751,6 +751,13 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
   }
 
   const w = last.weight
+  // An earned increase can be a shorter jump, or no jump, on a configured assistance stack.
+  const helpHint = (up: number, reduced: (by: number) => Why): Why => {
+    if (!loads.list) return reduced(inc)
+    if (!loads.valid(up)) return ['No suitable weight is available.']
+    if (up >= w) return ['{0} is the minimum available.', up + ' ' + unit]
+    return reduced(Math.round((w - up) * 1000) / 1000)
+  }
   // Bodyweight work carries no external load, so there is nothing to add or take away —
   // "deload your push-ups to 2.5 kg" is not advice. Progress in reps instead. This runs ahead
   // of the individual policies because it is true for all of them. The trigger is work with no
@@ -906,7 +913,7 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
     const up = harder(w, inc, top)
     const by = owned ? Math.round((up - w) * 100) / 100 : inc
     return out('up', up, startRows(bottom), assisted
-      ? ['Top of the range on all {0} sets. {1} {2} less help, back to {3} sets of {4}.', n, inc, unit, setsMin, bottom]
+      ? helpHint(up, by => ['Top of the range on all {0} sets. {1} {2} less help, back to {3} sets of {4}.', n, by, unit, setsMin, bottom])
       : ['Top of the range on all {0} sets. {1} {2} more, back to {3} sets of {4}.', n, by, unit, setsMin, bottom])
   }
 
@@ -924,7 +931,7 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
       return {
         policy, kind: 'up', weight: up, reps: bottom,
         why: assisted
-          ? ['Top of the rep range in every set. {0} {1} less help, back to {2} reps.', inc, unit, bottom]
+          ? helpHint(up, by => ['Top of the rep range in every set. {0} {1} less help, back to {2} reps.', by, unit, bottom])
           : ['Top of the rep range in every set. {0} {1} more, back to {2} reps.', by, unit, bottom]
       }
     }
@@ -959,7 +966,7 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
       const up = harder(w, inc, last.goal, rest)
       const by = owned ? Math.round((up - w) * 100) / 100 : inc
       return { policy, kind: 'up', weight: up, rest: start, why: assisted
-        ? ['Clean at your shortest rest. {0} {1} less help, rest back to {2}s.', inc, unit, start]
+        ? helpHint(up, by => ['Clean at your shortest rest. {0} {1} less help, rest back to {2}s.', by, unit, start])
         : ['Clean at your shortest rest. {0} {1} more, rest back to {2}s.', by, unit, start] }
     }
     // Missing reps on short rest is the rest talking, so a stall gives the rest back, not the weight.
@@ -994,7 +1001,7 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
       return {
         policy, kind: 'up', weight: up, reps: bottom,
         why: assisted
-          ? ['Top of the rep range in every set. {0} {1} less help, back to {2} reps.', inc, unit, bottom]
+          ? helpHint(up, by => ['Top of the rep range in every set. {0} {1} less help, back to {2} reps.', by, unit, bottom])
           : ['Top of the rep range in every set. {0} {1} more, back to {2} reps.', by, unit, bottom]
       }
     }
@@ -1024,10 +1031,10 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
     const step = owned ? Math.round((up - w) * 100) / 100 : dbl ? inc * 2 : inc
     return {
       policy, kind: 'up', weight: up,
-      why: dbl
+      why: dbl && (!assisted || !loads.list || w - up === step)
         ? ['Last set hit {0} reps, twice the target! Take a double jump of {1} {2}.', last.amrap!, step, unit]
         : assisted
-          ? ['Every rep last time. {0} {1} less help.', step, unit]
+          ? helpHint(up, by => ['Every rep last time. {0} {1} less help.', by, unit])
           : ['Every rep last time. {0} {1} more.', step, unit]
     }
   }
@@ -1097,7 +1104,8 @@ function undulatingPrescription(S: State, cfg: ExerciseCfg, { policy, inc, unit,
     if (all.length && !(lastW > 0)) return null
     return { policy, kind: 'first', dup: day, reps, why: ['Nothing logged yet, so this session sets the baseline.'] }
   }
-  const ideal = max! / (1 + ((perSide ? reps / 2 : reps) + DUP_RIR) / 30)
+  const raw = max! / (1 + ((perSide ? reps / 2 : reps) + DUP_RIR) / 30)
+  const ideal = owned ? roundRecommendation(raw, S.unit) : raw
   const pick: LoadChoice = owned ? { target: ideal, choice: 'nearest' } : { target: ideal, choice: 'grid', inc }
   let weight
   if (owned) {

@@ -20,6 +20,13 @@ import { legacySyncKey, rebuildPrHistory } from './workout-date.ts'
 const clone = value => structuredClone(value)
 const list = v => (Array.isArray(v) ? v : [])
 
+// A phone mirror or a signed-out copy may predate Finish. Only the history editor
+// intentionally runs a second copy of a workout already saved under that id.
+export function recoverableActive(active, workouts) {
+  if (active?.id && !active.editingWorkoutId && list(workouts).some(w => w?.id === active.id)) return null
+  return active
+}
+
 // Which record the editor works on. A workout logged before ids existed is keyed by its day and
 // start, the way the sync keys it; Save freezes that key as its id (as a date move does), so the
 // other device's untouched copy is still recognised as the same record.

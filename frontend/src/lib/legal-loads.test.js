@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest'
+import { t } from './i18n-core.ts'
+import { progressionGuidance } from './progression-copy.js'
 import { cleanWeights, withStack, stackOf, parseWeightList, stackFromStep, stackCountTo, rowsOnOwned } from './dumbbells.ts'
 import { loadChoices, rowLoad, inventoryFor } from './plates.ts'
 import { buildCompletedWorkout } from './finish-workout.ts'
@@ -143,6 +145,31 @@ it.each([{ warmupSets: 1 }, { warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] }])(
   expect(changeSet(S, e, 1, 'w', 19.99)).toBe(true)
   expect(e.sets.map(s => s.w)).toEqual([10, 19.99])
 })
+
+it.each(['triple', 'steady', 'double', 'linear', 'greyskull', 'density'])(
+  'describes the actual available assistance step for %s', prog => {
+    const next = (w, stock = stack(stackFromStep(5, 5, 20, true)), r = 10) => {
+      const ex = { ...a, prog, sets: 1, setsMax: 1, repsMin: 8, reps: 10, inc: 5, restSec: 60, restMin: 60 }
+      const routine = { id: 'r', ex: [ex] }
+      const target = { ...ex, weight: w, rowReps: [10] }
+      const entries = [{ id: ex.id, target, sets: [{ w, r, done: true }] }]
+      const workouts = [{ d: '2026-01-01', routineId: 'r', entries }]
+      const before = JSON.stringify(workouts)
+      const [e] = buildSessionEntries({ ...stock, unit: 'kg', workouts, active: { mass: 80 } }, routine)
+      expect(JSON.stringify(workouts)).toBe(before)
+      expect(e.plan.policy).toBe(prog)
+      return [e.sets[0].w, t(...progressionGuidance(e.plan).why)]
+    }
+    expect(next(10)).toEqual([5, expect.stringContaining('5 kg less help')])
+    expect(next(5, {})).toEqual([0, expect.stringContaining('5 kg less help')])
+    expect(next(5)).toEqual([5, '5 kg is the minimum available.'])
+    expect(next(15, stack([5, 15, 20]))).toEqual([5, expect.stringContaining('10 kg less help')])
+    if (prog === 'greyskull') {
+      expect(next(5, undefined, 20)).toEqual([5, '5 kg is the minimum available.'])
+      expect(next(10, undefined, 20)).toEqual([5, expect.stringContaining('5 kg less help')])
+      expect(next(15, undefined, 20)).toEqual([5, expect.stringContaining('double jump of 10 kg')])
+    }
+  })
 
 it('keeps native work and count warmups legal even when the assistance stack has no usable pin', () => {
   const open = (pins, weight) => buildSessionEntries({

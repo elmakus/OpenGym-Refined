@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Workout from './Workout.jsx'
+import Toast from '../components/Toast.jsx'
 import Modals from '../components/Modals.jsx'
 import RestTimer from '../components/RestTimer.jsx'
 import { DEF, useStore } from '../store/useStore.js'
@@ -666,6 +667,30 @@ describe('Why this weight on live Android Cards', () => {
 })
 
 describe('live Cards', () => {
+  it('keeps reps hidden when tapping a toast over the stepper on Android', async () => {
+    vi.stubGlobal('Capacitor', { getPlatform: () => 'android' })
+    try {
+      mount([entry('0025', [{ ...work(40), r: 10 }], { reps: 10 })], { workoutView: 'cards', hideSuggestedReps: true })
+      await act(async () => root.render(<MemoryRouter><Workout /><RestTimer /><Toast /></MemoryRouter>))
+      tick(0)
+      const toast = container.querySelector('#toast.show')
+      expect(toast.textContent).toBe('Enter a positive rep count.')
+      toast.getBoundingClientRect = () => ({ left: 106, right: 314, top: 765, bottom: 806 })
+      const minus = rows()[0].querySelector('.r button')
+      const tap = () => act(() => {
+        const event = new Event('touchstart', { bubbles: true, cancelable: true })
+        event.changedTouches = [{ clientX: 250, clientY: 786 }]
+        if (minus.dispatchEvent(event)) minus.click()
+      })
+      tap()
+      expect(reps(0).value).toBe('')
+      expect(sets()[0]).toMatchObject({ w: 40, r: 10, done: false })
+      act(() => useUI.getState().dismissToast())
+      tap()
+      expect(reps(0).value).toBe('10')
+    } finally { vi.unstubAllGlobals() }
+  })
+
   function swap(index, id) {
     const ui = useUI.getState
     const sheet = () => ui().sheets.at(-1).render(() => {}).props

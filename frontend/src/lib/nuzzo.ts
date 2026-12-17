@@ -1,17 +1,19 @@
 // Nuzzo et al. mean repetitions to failure at 15–95% in five-point steps, then 100%.
 import type { Entry, State } from '../types/model.ts'
 import type { Observation, Resistance, Side } from '../types/training.ts'
-import { canonicalExId, EXIDX, mediaSourceOf } from './exercises.ts'
+import { builtinById, canonicalExId, EXIDX, isCustomEx, mediaSourceOf } from './exercises.ts'
+import { canonicalMuscle } from './muscles.ts'
 import { exerciseKey, massAt, meaningOf, indexedWork, observation, priorWork, resistanceOf, unweighted, validLoad, workFact } from './work-evidence.ts'
 
 const general = [87.79, 72.75, 60.48, 50.50, 42.37, 35.75, 30.37, 25.99, 22.43, 19.53, 17.11, 14.80, 12.37, 9.75, 7.15, 4.94, 3.28, 1]
 const bench = [127.49, 100.02, 78.88, 62.62, 50.10, 40.45, 33.01, 27.25, 22.79, 19.34, 16.59, 14.08, 11.51, 8.82, 6.23, 4.11, 2.59, 1]
 const leg = [100.30, 87.62, 76.41, 66.47, 57.67, 49.87, 42.96, 36.86, 31.47, 26.74, 22.59, 18.96, 15.79, 13.05, 10.69, 8.69, 7.04, 1]
+const smithLegPress = '0760'
 function curve(id: string) {
   const key = canonicalExId(id)
   if (key === '0025' || key === '3310' || key === '6813') return bench
   const ex = EXIDX[key]
-  return key === '0760' || (ex?.mk === 'leg-press' && ex.bp === 'upper legs') ? leg : general
+  return key === smithLegPress || (ex?.mk === 'leg-press' && ex.bp === 'upper legs') ? leg : general
 }
 
 export function capacityAt(id: string, p: number) {
@@ -84,6 +86,16 @@ function forecastResistance(e: Entry) {
   return kind === 'assisted' || source.eq === 'weighted' ? kind : meaningOf(e)
 }
 
+// A Smith leg press copy has its own history. Only its forecast curve follows the
+// catalogue source, even after the edit sheet normalises "quads" to "quadriceps".
+function forecastCurveId(id: string, kind: Resistance) {
+  const ex = EXIDX[id]
+  if (kind !== 'external' || ex?.mediaFrom !== smithLegPress || !isCustomEx(ex)) return id
+  const source = builtinById(smithLegPress)
+  return source && ex.eq === source.eq && ex.mk === source.mk && ex.bp === source.bp &&
+    canonicalMuscle(ex.tg) === canonicalMuscle(source.tg) ? source.id : id
+}
+
 export function forecast(S: State, e: Entry, ordinal: number, w: number | null, side?: Side) {
   if (!validLoad(w)) return null
   const kind = forecastResistance(e)
@@ -95,7 +107,7 @@ export function forecast(S: State, e: Entry, ordinal: number, w: number | null, 
   }
   const load = effectiveLoad(kind, w, massAt(S))
   if (!load || load <= 0) return null
-  const id = exerciseKey(S, e.id)
+  const id = forecastCurveId(exerciseKey(S, e.id), kind)
   // Decimal assistance and curve interpolation can both lose precision at a boundary.
   const epsilon = 1e-12
   const capacities = facts.flatMap(a => {

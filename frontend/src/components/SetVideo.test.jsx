@@ -40,11 +40,17 @@ function renderTop() {
   return render(sheet.render(() => useUI.getState().closeSheet(sheet.id)))
 }
 const settle = async () => { for (let i = 0; i < 8; i++) await act(async () => { await new Promise(r => setTimeout(r, 0)) }) }
-async function choose(host, which = 'capture') {
+async function choose(host, which = 'capture', toast = 'Video saved with this set') {
   const input = which === 'capture' ? host.querySelector('input[type="file"][capture]') : host.querySelector('input[type="file"]:not([capture])')
   Object.defineProperty(input, 'files', { value: [new File(['x'], 'VID_0001.MOV', { type: 'video/quicktime' })], configurable: true })
-  act(() => { input.dispatchEvent(new Event('change', { bubbles: true })) })
-  await settle()
+  act(() => {
+    useUI.setState({ toastMsg: '' })
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  // A cold dynamic import can outlive a fixed number of event-loop turns.
+  await act(async () => {
+    await vi.waitFor(() => expect(useUI.getState().toastMsg).toBe(toast), { timeout: 5000 })
+  })
 }
 const active = () => ({ id: 'live', d: '2026-10-28', start: 1, name: 'Legs', entries: [{ id: '0043', target: { sets: 2, reps: 5 }, sets: [{ w: 100, r: 5, done: true }, { w: 100, r: 5, done: false }] }] })
 
@@ -93,12 +99,12 @@ describe('filming a set', () => {
     const host = renderTop()
     expect(host.textContent).toContain('Up to 30 seconds.')
     h.ingest = vi.fn(async () => { throw MediaError('too-long', { sec: 30 }) })
-    await choose(host, 'library')
+    await choose(host, 'library', 'That video is too long. Max 30 seconds.')
     expect(h.ingest.mock.calls[0][1]).toMatchObject({ videoMB: 25, videoSec: 30 })
     expect(useUI.getState().toastMsg).toBe('That video is too long. Max 30 seconds.')
     expect('media' in S().active.entries[0].sets[0]).toBe(false)
     h.ingest = vi.fn(async () => { throw MediaError('too-large', { mb: 25 }) })
-    await choose(host, 'library')
+    await choose(host, 'library', 'That file is too big. Max 25 MB.')
     expect(useUI.getState().toastMsg).toBe('That file is too big. Max 25 MB.')
   })
 
@@ -106,7 +112,7 @@ describe('filming a set', () => {
     h.ingest = vi.fn(async () => ({ media: { kind: 'image', hash: hex(3), mime: 'image/webp', size: 10, width: 2, height: 2, at: 1 }, blobs: [], warnings: [] }))
     filmSetSheet({ entry: 0, set: 0 }, 'Film Set 1')
     const host = renderTop()
-    await choose(host)
+    await choose(host, 'capture', 'That’s a photo. Pick a video for a set.')
     expect('media' in S().active.entries[0].sets[0]).toBe(false)
     expect(useUI.getState().toastMsg).toBe('That’s a photo. Pick a video for a set.')
   })

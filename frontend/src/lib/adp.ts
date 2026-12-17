@@ -1,11 +1,11 @@
 // The ADP policy for nextPrescription. Live adjustment and replay both read the
 // performed rows so that a correction or Undo can withdraw a previous increase.
 import type { Entry, SetRow, State, Workout } from '../types/model.ts'
-import type { CaptureLoad, ExerciseCfg, LoadChoice, LoadReason, Observation, Prescription } from '../types/training.ts'
+import type { CaptureLoad, ExerciseCfg, LoadChoice, LoadReason, Observation, Prescription, Why } from '../types/training.ts'
 import { actual, allRequired, canProgress, compatible, enteringGroupStage, helps, indexedWork, massAt, meaningOf, observation, ordinary, originalBounds, priorWork, resistanceOf, shapeOf, validLoad, workFact } from './work-evidence.ts'
 import { effectiveLoad, enteredLoad, initialLoad } from './nuzzo.ts'
 import { loadChoices } from './plates.ts'
-import { repStep } from './history/modes.ts'
+import { isPerSide, repStep } from './history/modes.ts'
 import { hasCompletedWork, isSideSet, syncSideAggregate } from './workout-model.ts'
 import { roundRecommendation, withMeaning } from './dumbbells.ts'
 
@@ -76,9 +76,15 @@ export function refreshAdp(S: State, e: Entry, loads?: ReturnType<typeof loadCho
   const seed = first?.weightOrigin === 'manual' ? first.w : original
   const pick: LoadChoice = {}
   const weight = result ? result.live : typeof seed === 'number' ? loads.suggested(seed, pick) : null
+  const opening = e.openingReason
+  const assistanceReselected = e.loadBasis === 'assistance' && pick.choice
+  // An opening load that needed no snap is its own target.
+  const openingTarget = opening?.target ?? (opening?.choice == null ? opening?.selected : undefined)
   const reason = result ? decisions.live : first?.weightOrigin === 'manual'
     ? { kind: 'inherit' as const, set: 1, selected: weight, ...pick }
-    : e.openingReason && { ...e.openingReason, selected: weight, ...pick }
+    : assistanceReselected && pick.target !== openingTarget ? { kind: 'session' as const, selected: weight, ...pick }
+    : opening && { ...opening, selected: weight, ...pick,
+      ...(opening.tie != null && e.loadBasis === 'assistance' && (assistanceReselected || !loads.valid(opening.tie)) ? { tie: pick.tie } : {}) }
   const step = repStep(e.target)
   const atFloor = weight != null && weight === loads.floor
   const hint = atFloor && (original !== weight || (result && result.anchor.w !== weight)) ? originalBounds(e)![0] * step
@@ -108,6 +114,12 @@ export function adpHistory(S: State, e: Entry) {
     canProgress(workout, entry) && workFact(entry, indexedWork(entry.sets)[0], mass))
 }
 
+export function floorCapHint(sets: number, goal: number, cfg?: ExerciseCfg | null): Why {
+  return isPerSide(cfg)
+    ? ['{0} sets of {1} per side. Time to add weight or try a harder variation.', sets, goal]
+    : ['{0} sets of {1}. Time to add weight or try a harder variation.', sets, goal]
+}
+
 // Replay only exposures since entry into this floor. An earned extra set is
 // relative to the routine's own base count, which can differ on another day.
 function floorPlan(prior: Prior, floor: number, bounds: [number, number], cfg: ExerciseCfg, cap: number) {
@@ -135,7 +147,7 @@ function floorPlan(prior: Prior, floor: number, bounds: [number, number], cfg: E
     else capped = true
   }
   const reps = goal * repStep(cfg), sets = count(cfg.sets || 1)
-  const plan: Partial<Prescription> = capped && sets >= cap ? { sets, reps, harderVariation: true, why: ['{0} sets of {1}. Time to add weight or try a harder variation.', sets, reps] } : { sets, reps }
+  const plan: Partial<Prescription> = capped && sets >= cap ? { sets, reps, harderVariation: true, why: floorCapHint(sets, goal, cfg) } : { sets, reps }
   return { plan, check }
 }
 

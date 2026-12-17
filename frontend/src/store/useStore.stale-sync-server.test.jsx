@@ -148,3 +148,27 @@ describe('paired with another server while a read from the first is on its way',
     expect(useStore.getState().sync.server).toBe(TWO)
   })
 })
+
+describe('recovering the phone copy after a completed workout reached the server', () => {
+  const active = { id: 'w1', d: '2026-10-01', start: 1, entries: [{ id: '0025', sets: [{ w: 30, r: 8, done: true }] }] }
+  const saved = { ...active, end: 2 }
+  it('drops only the obsolete active copy and keeps a new workout across another boot', async () => {
+    const server = serverAt(ONE, { ...clone(DEF), _ts: 200, _rev: 2, workouts: [saved] })
+    h.files.set('DATA/opengym-remote.json', JSON.stringify({ mode: 'remote', base: ONE, token: 'test', user: USER }))
+    h.files.set('DATA/opengym-state-owner.json', JSON.stringify({ owner: USER.id, ts: 100 }))
+    h.files.set('DATA/opengym-state.json', JSON.stringify({ ...clone(DEF), _ts: 100, active }))
+    const phone = await freshStore()
+    await phone.getState().boot()
+    expect(phone.getState().S.workouts).toEqual([saved])
+    expect(phone.getState().S.active).toBeNull()
+    expect(JSON.parse(localStorage.getItem('gym_state_v1')).active).toBeNull()
+
+    const next = { ...active, id: 'w2' }
+    phone.getState().update(s => { s.active = next }, false)
+    const reopened = await freshStore()
+    await reopened.getState().boot()
+    expect(reopened.getState().S.active).toEqual(next)
+    expect(reopened.getState().S.workouts).toEqual([saved])
+    expect(server.doc.workouts).toEqual([saved])
+  })
+})

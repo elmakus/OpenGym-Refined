@@ -280,7 +280,20 @@ function WeightMenu({ menu, owner, cur, entry, row, hide, unit, heading, draft, 
   </>
 }
 
-function ExerciseBlock({ entryIdx, showTechnique, whyOwner, menuDraft, compact, listed, dense, editing, onToggle, onToggleSide, commitRow, onField, onAddSet, onRemoveSet, onAddWarmup, onAskCoach, onRemoveSetAt, onCopySetAt, onStartTimed, onPairPrev, onPairNext, onSetRowRef, onProgressionSettings, onRest, onNoProg, onSwap, onSwapBackup, onMoveUp, onMoveDown, canMoveUp, canMoveDown, onRemoveExercise, busy }) {
+// Plain toasts pass touches through. Cancel the generated click only for a touch that
+// starts under the message on hidden reps. React's touchstart handler is passive.
+function guardHiddenReps(el) {
+  const guard = e => {
+    const box = document.querySelector('#toast.show')?.getBoundingClientRect()
+    if (!box) return
+    const { clientX: x, clientY: y } = e.changedTouches[0]
+    if (x >= box.left && x < box.right && y >= box.top && y < box.bottom) e.preventDefault()
+  }
+  el.addEventListener('touchstart', guard, { passive: false })
+  return () => el.removeEventListener('touchstart', guard)
+}
+
+function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, listed, dense, editing, onToggle, onToggleSide, commitRow, onField, onAddSet, onRemoveSet, onAddWarmup, onAskCoach, onRemoveSetAt, onCopySetAt, onStartTimed, onPairPrev, onPairNext, onSetRowRef, onProgressionSettings, onRest, onNoProg, onSwap, onSwapBackup, onMoveUp, onMoveDown, canMoveUp, canMoveDown, onRemoveExercise, busy }) {
   // The block reads the state as its exercise sees it (lib/ex-unit.js): in the exercise's own
   // weight unit when it has one (#657), so its rows, steppers, plates, owned weights, "last time"
   // and records all speak that unit. Every change goes through inEntryUnit or the parent's
@@ -611,7 +624,8 @@ function ExerciseBlock({ entryIdx, showTechnique, whyOwner, menuDraft, compact, 
     const hide = col.f === 'r' && hiddenReps(S, entry, s, part)
     const weight = col.f === 'w'
     const value = weight && exactLoad && part.w != null ? String(part.w) : viewOf(col, valueOf(col, part))
-    return <div className={'stp ' + cls + (wc.steppers ? '' : ' plain')} role="group" aria-label={inSet(s, i, col.hd, side)}>
+    return <div ref={hide && androidCards ? guardHiddenReps : undefined}
+      className={'stp ' + cls + (wc.steppers ? '' : ' plain')} role="group" aria-label={inSet(s, i, col.hd, side)}>
       {wc.steppers && <button disabled={disabled} aria-label={inSet(s, i, nameIn(col.hd, t('Decrease')), side)} onClick={() => bump(i, col, -1, side)}><Icon name="minus" /></button>}
       <span className="val"><NumberField decimal={col.dec} nullable={col.opt || weight} disabled={disabled}
         strict={weight} commitOnBlur={weight || (col.f === 'r' && part.done && !pastLog(S.active))}
@@ -761,7 +775,7 @@ function ExerciseBlock({ entryIdx, showTechnique, whyOwner, menuDraft, compact, 
   const several = !!(compact || listed)
   const name = exerciseNameText(ex)
   const repeated = S.active.entries.some((x, j) => j !== entryIdx && (x.id === entry.id ||
-    (showTechnique && several && exerciseNameText(exOr(x.id)) === name)))
+    (androidCards && several && exerciseNameText(exOr(x.id)) === name)))
   const exSay = repeated ? `${entryIdx + 1}. ${name}` : name
   const inEx = label => (several ? label + ', ' + said(exSay) : label)
   const inSet = (s, i, label, side) => inEx(nameIn(setSay(s, i, side), label))
@@ -812,7 +826,7 @@ function ExerciseBlock({ entryIdx, showTechnique, whyOwner, menuDraft, compact, 
     const props = { type: 'button', className: 'n', 'aria-label': inEx(trendSay(i, failSay(s, title))),
       'aria-describedby': optsId, title: t('More'), children: <>{setNumOf(s, i)}{failMark(s)}{tagMark(s)}{trendMark(i)}</> }
     const menu = action => openSetMenu(s, i, action)
-    if (!whyOwner || !showTechnique || timed || cardio || bandsHere || isDropSet(s) || isRestPauseSet(s) || S.active.massPrompt === 'pending')
+    if (!whyOwner || !androidCards || timed || cardio || bandsHere || isDropSet(s) || isRestPauseSet(s) || S.active.massPrompt === 'pending')
       return <button {...props} disabled={locked(i)} onClick={() => menu()} />
     return <WeightMenu {...props} key={[S.active.id, entryIdx, entry.id, entry.rid, entry.sg, entry.swapFrom, s.wp, s.wb].join('|')}
       owner={whyOwner} cur={S.active.cur} menu={menu} heading={inEx(title)} draft={menuDraft} entry={entry} row={s} unit={S.unit} hide={S.hideSuggestedReps} />
@@ -1049,7 +1063,7 @@ function ExerciseBlock({ entryIdx, showTechnique, whyOwner, menuDraft, compact, 
     {/* Animations set to Small: a thumbnail beside the name instead of a strip above it, so the
         first set is on screen without scrolling; a tap brings the full animation back. */}
     {!dense && !thumb && <Media ex={ex} notes={entry.target?.notes} key={entry.id} compact={compact} minimizable sayAs={exSay} />}
-    {showTechnique && <Technique key={[S.active.id, S.active.cur, entryIdx, entry.id].join('|')} ex={ex} inEx={inEx} />}
+    {androidCards && <Technique key={[S.active.id, S.active.cur, entryIdx, entry.id].join('|')} ex={ex} inEx={inEx} />}
     <div className="row between exhd" style={{ marginBottom: 8 }}>
       {thumb && <WorkoutThumb ex={ex} dense={dense} sayAs={exSay} onExpand={dense ? () => exerciseDetailSheet(ex) : () => update(s => { s.gifSize = 'full' })} />}
       <div style={{ flex: 1, minWidth: 0, fontSize: (compact || dense) ? 'var(--fs-body)' : 'var(--fs-title3)', fontWeight: 600, letterSpacing: '-.02em', lineHeight: 1.2 }} className={exerciseNameClass(ex)}>{exerciseNameFor(ex)}</div>
@@ -1925,7 +1939,7 @@ function ActiveWorkout() {
   }
   const blockProps = idx => ({
     editing,
-    showTechnique: !editable && workoutView === 'cards' && platformNow() === 'android',
+    androidCards: !editable && workoutView === 'cards' && platformNow() === 'android',
     onSwap: swappable(idx) && (() => swapExercise(idx)),
     onSwapBackup: swappable(idx) && (id => {
       if (focusMode) focusPointerEpoch.current++

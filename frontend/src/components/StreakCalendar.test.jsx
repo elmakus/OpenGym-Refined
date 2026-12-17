@@ -90,7 +90,8 @@ describe('missed and moved planned days', () => {
 
   it('a planned day gone by is a hollow dot, and says the week still counts', () => {
     useStore.setState({ S: planState() })
-    calendarSheet(mon)
+    // Open the month of the asserted day; Wed/Thu can fall in the next month.
+    calendarSheet(plus(mon, 2))
     const el = renderTop()
     const wed = [...el.querySelectorAll('.cal-d')].find(b => b.querySelector('span')?.textContent === String(Number(plus(mon, 2).slice(8))))
     expect(wed.classList.contains('missed')).toBe(true)
@@ -107,8 +108,14 @@ describe('missed and moved planned days', () => {
   })
 
   it('a moved day that was trained keeps an orange hint, the others plain', () => {
-    useStore.setState({ S: planState() })
-    calendarSheet(mon)
+    const state = planState()
+    const moved = plus(mon, 3)
+    // If the moved Thursday opens a new month, its Monday control is not visible.
+    if (moved.slice(0, 7) !== mon.slice(0, 7)) {
+      state.workouts.push({ id: 'plain', d: plus(mon, 4), start: 5, end: 6, name: 'Push', routineId: 'r1', entries: [] })
+    }
+    useStore.setState({ S: state })
+    calendarSheet(moved)
     const el = renderTop()
     const thu = [...el.querySelectorAll('.cal-d.has')].find(b => b.querySelector('span')?.textContent === String(Number(plus(mon, 3).slice(8))))
     expect(thu.querySelector('i').className).toBe('done moved')

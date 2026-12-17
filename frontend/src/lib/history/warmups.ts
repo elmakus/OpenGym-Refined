@@ -68,6 +68,12 @@ export function rerampWarmups(rows: SetRow[], step: WarmupStep | null = 2.5, flo
   const firstWork = rows.findIndex(x => !isWarmupRow(x))
   if (firstWork <= 0) return rows
   const target = rows[firstWork]!.w
+  // Zero leaves the warm-up numbers alone, but an open automatic rung no longer
+  // has a positive work load to explain it. Never rewrite a logged or manual choice.
+  if (target === 0 && step != null && !assisted) {
+    return rows.map((row, i) => i < firstWork && row.loadReason?.kind === 'ramp' && !hasCompletedWork(row) && row.weightOrigin !== 'manual'
+      ? { ...row, loadReason: undefined } : row)
+  }
   if (target == null || (step != null && !assisted && !(target > 0))) return rows
   const out = rows.slice()
   let from = 0

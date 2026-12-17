@@ -13,20 +13,37 @@ type Flow = {
   step?: { roundDone: boolean } | null
 }
 
+// Native navigation can wrap at B while A is still open. A warm-up can
+// consume a native boundary, but never stands in for a completed work set.
+function roundComplete(entries: Entry[], unit: number[], round: number) {
+  return unit.every(idx => {
+    const { sets } = entries[idx]!
+    if (!sets.some(r => !r.done && !isWarmupRow(r))) return true
+    return sets.some((r, i) => {
+      if (r.restRound !== round || !r.done || isWarmupRow(r)) return false
+      const [start, count] = setSpanAt(sets, i)
+      return sets.slice(start, start + count).every(part => part.done)
+    })
+  })
+}
+
 // The row stays with its round through Undo, edits and moving warm-up rungs.
-// A boundary consumes a round even if no timer will run.
-export function recordRound(entries: Entry[], head: SetRow, flow: Flow) {
-  if (!flow.step || head.restRound != null || head.rechecked) return
-  let closed = 0
+export function recordRound(entries: Entry[], member: number, head: SetRow, flow: Flow) {
+  if (!flow.step || (head.rechecked && head.restRound == null)) return
+  let closed = 0, previous = 0
   for (const idx of flow.unit) {
     const { sets, swappedThroughRound } = entries[idx]!
     if (Number.isSafeInteger(swappedThroughRound)) closed = Math.max(closed, swappedThroughRound!)
     for (const row of sets) {
-      if (row.closesRound && Number.isSafeInteger(row.restRound)) closed = Math.max(closed, row.restRound!)
+      if (!Number.isSafeInteger(row.restRound)) continue
+      if (row.closesRound) closed = Math.max(closed, row.restRound!)
+      if (idx === member && !isWarmupRow(row)) previous = Math.max(previous, row.restRound!)
     }
   }
-  head.restRound = closed + 1
-  if (flow.step.roundDone || flow.unitDone) head.closesRound = true
+  // A member can log ahead before its partners catch up.
+  head.restRound ??= Math.max(closed, previous) + 1
+  const warmBoundary = flow.step.roundDone && isWarmupRow(head)
+  if (head.restRound > closed && (warmBoundary || roundComplete(entries, flow.unit, head.restRound))) head.closesRound = true
 }
 
 function lowerBound(e: Entry, row: SetRow) {
@@ -69,6 +86,7 @@ export function adaptiveRestSeconds(active: Workout, idx: number, i: number, flo
   if (!step) return missed(e, row) ? seconds + 30 : seconds
   const head = e.sets[setSpanAt(e.sets, i)[0]]!
   if (!Number.isSafeInteger(head.restRound) || !(head.restRound! > 0)) return seconds
+  if (!roundComplete(active.entries, unit, head.restRound!)) return seconds
   // A now-spent partner may have closed this round before the recheck.
   let closures = 0
   let extend = false

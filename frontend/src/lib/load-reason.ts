@@ -3,6 +3,7 @@ import type { LoadBasis, LoadChoice, LoadReason, Observation, ProgPolicy } from 
 import { t, tn, tnf } from './i18n-core.ts'
 import { fmtDate, fmtPlate } from './format.ts'
 import { isoRun } from './bidi.js'
+import { floorCapHint } from './adp.ts'
 import { POLICY_NAME } from './progression.ts'
 import { ownExerciseRest } from './supersetFlow.js'
 import { WEIGHT_ORIGIN_MANUAL } from './workout-model.ts'
@@ -91,6 +92,7 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
   const weight = (n: number) => amount(n, entry.loadBasis, unit)
   const count = (n: number) => entry.target?.side ? t('{0} total', reps(n)) : reps(n)
   const unavailable = t('The reason for this weight is unavailable.')
+  if (row.weightOrigin === WEIGHT_ORIGIN_MANUAL && row.w == null) return [unavailable]
   const manual = row.weightOrigin === WEIGHT_ORIGIN_MANUAL && Number.isFinite(row.w)
   const lines: string[] = []
   if (manual) lines.push(t('You entered {0} manually.', weight(row.w!)))
@@ -159,17 +161,20 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
       previous = r.loggedFrom
       if (previous != null && previous !== r.from) lines.push(join(t('Previous set'), weight(previous)))
       if (r.workLimit && r.from != null && Number.isFinite(r.from)) {
-        if (r.inverse && previous !== r.from) lines.push(join(t('Work sets'), weight(r.w)))
+        if (manual || (r.inverse && previous !== r.from)) lines.push(join(t('Work sets'), weight(r.w)))
         else lines.push(t('The last warm-up used {0}. Match the work sets at {1} to avoid a harder warm-up.', weight(r.from), weight(r.w)))
         break
       }
-      if (r.pct != null && Number.isFinite(r.pct)) lines.push(r.inverse
-        ? t('For a {0}% warm-up, add {1}% more help to {2}.', r.pct, 100 - r.pct, weight(r.w))
-        : t('Warm up with {0}% of your working weight of {1}.', r.pct, weight(r.w)))
-      else if (r.from != null && Number.isFinite(r.from)) lines.push(r.target == null ? join(t('Work sets'), weight(r.w)) :
+      if (r.pct != null && Number.isFinite(r.pct)) {
+        if (manual) lines.push(r.inverse ? weight(r.w) + ' ' + signed(100 - r.pct) : isoRun(fmtPlate(r.pct) + '%') + ' × ' + weight(r.w))
+        else lines.push(r.inverse
+          ? t('For a {0}% warm-up, add {1}% more help to {2}.', r.pct, 100 - r.pct, weight(r.w))
+          : t('Warm up with {0}% of your working weight of {1}.', r.pct, weight(r.w)))
+      } else if (r.from != null && Number.isFinite(r.from)) lines.push(r.target == null ? join(t('Work sets'), weight(r.w)) :
         t('Halfway from {0} to the working weight of {1}.', weight(r.from), weight(r.w)))
       else return [...lines, unavailable]
-      lines.push(t('Target {0}', raw))
+      if (!manual) lines.push(t('Target {0}', raw))
+      else if (raw !== selected) lines.push(raw)
       break
     case 'estimate':
       if (!Array.isArray(r.inputs) || !r.inputs.length || r.inputs.length > 3 || !(r.midpoint > 0) ||
@@ -198,7 +203,7 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
           check.met ? t('Every set met its goal.') : t('Keep this load until every set meets its goal.')))
         if (!r.harderVariation) lines.push(join(t('At minimum assistance, progress with reps or sets.'),
           !hidden && tn('{0} set', '{0} sets', r.floorSets) + ' × ' + reps(r.floorGoal)))
-        else if (!hidden) lines.push(t('{0} sets of {1}. Time to add weight or try a harder variation.', r.floorSets, r.floorGoal))
+        else if (!hidden) lines.push(t(...floorCapHint(r.floorSets, r.floorGoal, entry.target)))
       }
       break
     }
