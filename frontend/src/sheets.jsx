@@ -294,10 +294,10 @@ const PLAN_COPY = {
 // and only the weekdays the plan asks for are reassigned; an id with no plan behind it changes
 // nothing at all. planId is deliberately required — a default invites `onClick={loadStarterPlan}`,
 // which hands the click event in as the plan and silently loads nothing.
-export function loadStarterPlan(planId, profile, owner) {
+export function loadStarterPlan(planId, profile, owner, write = editPlan) {
   const plan = buildStarterPlan(planId, profile ? profileEquipment(profile) : undefined, profileMachines(profile))
   if (!plan) return false
-  if (!editPlan(st => {
+  if (!write(st => {
     // Loading the same plan again reuses the routines it added last time (same name, same
     // exercises) for the weekdays instead of a second Upper A, Lower A, ... under the same names.
     // A plan fitted to different equipment has other exercises, so it is added alongside.
@@ -318,7 +318,7 @@ export function loadStarterPlan(planId, profile, owner) {
 // Intl joins the days the way each language does it — "and" vs "und", "、" in Chinese.
 const dayList = days => new Intl.ListFormat(dateLocale()).format(days.map(d => t(DAYN[d])))
 
-function StarterPlanChooser({ close }) {
+function StarterPlanChooser({ close, write }) {
   const week = useStore(s => s.S.week)
   const routines = useStore(s => s.S.routines)
   const profiles = useStore(s => s.S.equipProfiles) || []
@@ -332,12 +332,12 @@ function StarterPlanChooser({ close }) {
     // A confirmation is only worth showing when one of those days is actually occupied — by a
     // routine that still exists, not by a stale id the Plan already shows as "Rest".
     const taken = day => [].concat(week[day] || []).some(id => routines.some(r => r.id === id))
-    if (!days.some(taken)) { loadStarterPlan(id, fit, owner); return }
+    if (!days.some(taken)) { loadStarterPlan(id, fit, owner, write); return }
     confirmSheet({
       title: t('Load {0}?', name),
       message: t('The new plan goes on {0}. Your existing routines stay; only those days of the weekly plan change.', dayList(days)),
       confirmText: t('Load plan'),
-      onConfirm: () => loadStarterPlan(id, fit, owner)
+      onConfirm: () => loadStarterPlan(id, fit, owner, write)
     })
   }
   return <>
@@ -365,7 +365,7 @@ function StarterPlanChooser({ close }) {
   </>
 }
 
-export const starterPlanSheet = () => ui().openSheet(close => <StarterPlanChooser close={close} />)
+export const starterPlanSheet = ({ write } = {}) => ui().openSheet(close => <StarterPlanChooser write={write} close={close} />)
 
 /* ============================ weight picker (shared: body weight + goal) ============================ */
 // Fixed range, not a moving window — a window that resizes itself mid-drag (the previous
@@ -2796,9 +2796,9 @@ export function ExerciseRestFields({ c, setC }) {
     {/* The default rest, no timer, or a time of its own: the warm-ups' three choices. The wheel
         opens on the rest that applies now (#735), and 0:00 on it is no timer. */}
     <div className="sect-b cfg-rest" style={{ marginBottom: 6 }}>
-      <Row icon="timer" iconTint="var(--orange)" title={t('Rest for this exercise')} accessory="chevron"
+      <Row icon="timer" iconTint="var(--orange)" title={t('Rest for this exercise')} accessory={setC && 'chevron'}
         value={c.restSec > 0 ? fmtRest(c.restSec) : c.restOff === true ? t('No timer') : restLikeAll}
-        onClick={() => menuSheet({
+        onClick={setC && (() => menuSheet({
           title: t('Rest for this exercise'),
           items: [
             { icon: 'timer', label: restLikeAll, on: !(c.restSec > 0) && c.restOff !== true, onClick: () => setC(x => { const { restOff, restSec, ...rest } = x; return rest }) },
@@ -2808,16 +2808,16 @@ export function ExerciseRestFields({ c, setC }) {
               onDone: v => setC(x => { const { restOff, restSec, ...rest } = x; return v > 0 ? { ...rest, restSec: v } : { ...rest, restOff: true } }),
             }) },
           ],
-        })} />
+        }))} />
     </div>
     <div className="small dim" style={{ marginBottom: 18 }}>
       {t('Rest after each set of this exercise. No timer means no countdown, you go when you’re ready.')}
     </div>
     {/* The rest after this exercise's last set, into the next one (D#487). */}
     <div className="sect-b cfg-rest" style={{ marginBottom: 6 }}>
-      <Row icon="timer" iconTint="var(--teal)" title={t('Rest before the next exercise')} accessory="chevron"
+      <Row icon="timer" iconTint="var(--teal)" title={t('Rest before the next exercise')} accessory={setC && 'chevron'}
         value={c.nextRestOff === true ? t('No timer') : c.nextRestSec > 0 ? fmtRest(c.nextRestSec) : nextLikeAll}
-        onClick={() => menuSheet({
+        onClick={setC && (() => menuSheet({
           title: t('Rest before the next exercise'),
           items: [
             { icon: 'timer', label: nextLikeAll, on: !(c.nextRestOff === true) && !(c.nextRestSec > 0), onClick: () => setC(x => { const { nextRestOff, nextRestSec, ...rest } = x; return rest }) },
@@ -2827,7 +2827,7 @@ export function ExerciseRestFields({ c, setC }) {
               onDone: v => setC(x => { const { nextRestOff, nextRestSec, ...rest } = x; return v > 0 ? { ...rest, nextRestSec: v } : { ...rest, nextRestOff: true } }),
             }) },
           ],
-        })} />
+        }))} />
     </div>
     <div className="small dim" style={{ marginBottom: 18 }}>
       {t('The break after this exercise’s last set, to change machines before the next one.')}
@@ -3680,28 +3680,28 @@ export const printPlanSheet = ({ routineId, name } = {}) =>
   ui().openSheet(close => <PrintPlanSheet routineId={routineId} name={name} close={close} />)
 export const printWholePlan = () => printPlanSheet()
 // A picked plan file → the import sheet, or a toast saying why not.
-export function importPlanFile(f, onRead) {
+export function importPlanFile(f, onRead, write) {
   if (!f) return
   const owner = useStore.getState().ownerSession()
   const rd = new FileReader()
   rd.onload = () => {
     if (!owner || owner !== useStore.getState().ownerSession()) return
-    try { const bundle = parsePlan(rd.result, S().unit || 'kg'); onRead?.(); planImportSheet(bundle) }
+    try { const bundle = parsePlan(rd.result, S().unit || 'kg'); onRead?.(); planImportSheet(bundle, write) }
     // parsePlan's own refusal is written for people; anything else is not shown raw.
     catch (e) { toast(e?.code === 'not-plan' ? t('Import failed: {0}', e.message) : t('Couldn’t read that file.')) }
   }
   rd.readAsText(f)
 }
 
-export function planImportSheet(bundle) {
+export function planImportSheet(bundle, write = editPlan) {
   const owner = useStore.getState().ownerSession()
-  return ui().openSheet(close => <PlanImport bundle={bundle} owner={owner} close={close} />)
+  return ui().openSheet(close => <PlanImport bundle={bundle} write={write} owner={owner} close={close} />)
 }
 
-function PlanImport({ bundle, owner, close }) {
+function PlanImport({ bundle, owner, close, write }) {
   const [schedule, setSchedule] = useState(false)
   const apply = () => {
-    if (!editPlan(s => mergePlan(s, bundle, { schedule, rename: true }), owner)) return
+    if (!write(s => mergePlan(s, bundle, { schedule, rename: true }), owner)) return
     close()
     toast(tn('Added {0} routine to your plan', 'Added {0} routines to your plan', bundle.routineCount))
     nav('/plan')
@@ -3902,7 +3902,7 @@ export const dayNoteSheet = iso => ui().openSheet(close => <DayNote iso={iso} cl
 // take them off (two or more make a combined day, docs/dev/COMBINE_ROUTINES.md), in the order
 // tapped, which is the order the session runs them; "Rest day" clears it. The sheet stays open
 // for a second pick, so "Done" closes it. The weekday never stores [] (the key goes instead).
-function DayAssign({ day, close }) {
+function DayAssign({ day, close, update }) {
   const st = useStore(s => s.S)
   const cur = [].concat(st.week[day] || [])
   const toggle = id => update(s => {
@@ -3940,7 +3940,7 @@ function DayAssign({ day, close }) {
     <Button variant="primary" onClick={close}>{t('Done')}</Button>
   </>
 }
-export const dayAssignSheet = day => ui().openSheet(close => <DayAssign day={day} close={close} />)
+export const dayAssignSheet = (day, save = update) => ui().openSheet(close => <DayAssign day={day} update={save} close={close} />)
 
 /* ============================ workout detail ============================ */
 // Correcting when a saved session happened: typed in from another app, or logged on the wrong

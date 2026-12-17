@@ -101,7 +101,7 @@ export const shareRoutineSheet = routine => ui().openSheet(close => <ShareRoutin
 
 /* ------------------------------- receiving ------------------------------- */
 
-function RoutinePreview({ parsed, close, owner }) {
+function RoutinePreview({ parsed, close, owner, write }) {
   const st = useStore(s => s.S)
   const r = parsed.routines[0]
   const custom = new Map((parsed.customEx || []).map(c => [c.id, c]))
@@ -111,7 +111,7 @@ function RoutinePreview({ parsed, close, owner }) {
   const speedUnit = speedUnitOf(st)
   const add = () => {
     let id
-    if (!editPlan(s => { id = importRoutineLink(s, parsed) }, owner)) return
+    if (!write(s => { id = importRoutineLink(s, parsed) }, owner)) return
     close()
     toast(t('Added to your routines'))
     if (id) nav('/plan/r/' + id)
@@ -150,7 +150,7 @@ const LINK_ERRORS = {
 let lastOpened = { payload: null, at: 0 }
 
 /** Opens the preview for a link's payload (or says why not). Resolves true when it opened. */
-export async function openRoutinePayload(payload, now = Date.now()) {
+export async function openRoutinePayload(payload, now = Date.now(), write = editPlan) {
   if (!payload) return false
   // The cold-start link can arrive twice (getLaunchUrl and the retained appUrlOpen event).
   if (lastOpened.payload === payload && now - lastOpened.at < 5000) return false
@@ -160,7 +160,7 @@ export async function openRoutinePayload(payload, now = Date.now()) {
     const data = await decodePayload(payload)
     if (!owner || owner !== useStore.getState().ownerSession()) return false
     const parsed = readRoutineBundle(data, useStore.getState().S.unit || 'kg')
-    ui().openSheet(close => <RoutinePreview parsed={parsed} owner={owner} close={close} />)
+    ui().openSheet(close => <RoutinePreview parsed={parsed} owner={owner} write={write} close={close} />)
     return true
   } catch (e) {
     toast((LINK_ERRORS[e?.code] || (() => t('This routine link is broken or cut off.')))())
