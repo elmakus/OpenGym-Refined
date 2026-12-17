@@ -175,6 +175,8 @@ export function freestyleConfig(S: State, cfg: ExerciseCfg & { id: string }): Ex
   const { dbLoad: _meant, ...lastTarget } = last.target || {}
   const base = last.target ? (({ side: _side, ...rest }) => rest)(cfg) : cfg
   const next = { ...base, ...lastTarget, id: cfg.id }
+  // Frozen back-off grades belong only to the session where those sets were completed.
+  if (Number(lastTarget.backoffStep) > 0) delete next.rowWeights
   const sets = modeOf(next) === 'time' && isPerSide(next)
     ? (last.sideTimeSets ?? (last.sets.some(r => r.side === 'L' || r.side === 'R') ? setsFromRows(next, last.sets.length) : last.sets.length))
     : last.sets.length

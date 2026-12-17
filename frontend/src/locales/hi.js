@@ -1,5 +1,7 @@
 // Hindi UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "दो पिन",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "सिर्फ़ जुड़े हुए पिनों के लिए जिन पर असमान भार लगा सकते हैं। मानक प्लेटें, आधार 0 किग्रा, कुल भार में {0} किग्रा के चरण।",
   "Add a set at the same weight.": "इसी वज़न पर एक सेट जोड़ें।",
   "At minimum assistance, progress with reps or sets.": "न्यूनतम सहायता पर रेप या सेट बढ़ाकर आगे बढ़ें।",
   "Based on your best recent strength estimate.": "हाल में आपकी ताकत के सबसे अच्छे अनुमान के आधार पर।",
@@ -1254,6 +1256,12 @@ export default {
   'Linear progression': 'रैखिक प्रोग्रेशन',
   'Greyskull LP': 'Greyskull LP',
   'Double progression': 'डबल प्रोग्रेशन',
+  "Time + load": "समय + वज़न",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "हर होल्ड में अधिकतम समय तक रुकें, फिर वज़न बढ़ाएँ और न्यूनतम समय से दोबारा शुरू करें।",
+  "Seconds from": "न्यूनतम सेकंड",
+  "Seconds up to": "अधिकतम सेकंड",
+  "Check the time range, step and weight list.": "समय सीमा, बढ़ोतरी और वज़न की सूची जाँचें।",
+  "Heavier load. Start again at {0}s.": "ज़्यादा वज़न। {0} सेकंड से फिर शुरू करें।",
   'Add time': 'समय बढ़ाएँ',
   'Targets stay where you set them.': 'लक्ष्य वैसे ही रहते हैं जैसे आपने तय किए।',
   'Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.': 'हर सेट में सभी रेप्स पूरे करें तो वज़न बढ़ता है। बार-बार चूकने पर डीलोड होता है।',
@@ -3652,6 +3660,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "“{0}” का लिंक। आपका दोस्त उस पर टैप करके इसे अपने openGym में जोड़ लेता है। रूटीन लिंक के अंदर जाता है, बीच में कोई सर्वर नहीं।",
   "Include my weights": "मेरे वज़न भी जोड़ें",
   "Off: just sets, reps and rest. They pick their own weights.": "बंद: सिर्फ़ सेट, रेप्स और आराम। वज़न वे खुद चुनें।",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "बंद होने पर शुरुआती वज़न साझा नहीं होते। समय + वज़न की सूची फिर भी साझा होती है।",
   "So they know who it’s from.": "ताकि उन्हें पता रहे कि यह किसकी तरफ़ से है।",
   "Share link": "लिंक शेयर करें",
   "From {0}": "{0} की ओर से",
@@ -6284,4 +6293,6 @@ export default {
   "Hold each rep (s)": "हर रेप में होल्ड (सेकंड)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "हर रेप: पोज़िशन में जाएँ, {0} सेकंड होल्ड करें, फिर आराम पर लौटें। वर्कआउट में गाइड आपके लिए गिनती करता है।",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "रीहैब और नियंत्रित एक्सरसाइज़ के लिए: हर रेप में पोज़िशन में रुकें। 0 का मतलब बंद।",
+  "Unlock editing": "संपादन का लॉक खोलें",
+  "Done editing": "संपादन पूरा करें",
 }

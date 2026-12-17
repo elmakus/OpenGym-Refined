@@ -1,5 +1,7 @@
 // Portuguese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Dois suportes",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Só para suportes ligados que permitem cargas diferentes. Discos padrão, base de 0 kg, incrementos de {0} kg no total.",
   "Add a set at the same weight.": "Adiciona uma série com o mesmo peso.",
   "At minimum assistance, progress with reps or sets.": "Com a assistência mínima, progride nas repetições ou séries.",
   "Based on your best recent strength estimate.": "Com base na tua melhor estimativa de força recente.",
@@ -1254,6 +1256,12 @@ export default {
   'Linear progression': 'Progressão linear',
   'Greyskull LP': 'Greyskull LP',
   'Double progression': 'Progressão dupla',
+  "Time + load": "Tempo + carga",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "Atinge o tempo máximo em cada série, depois aumenta a carga e recomeça com o tempo mínimo.",
+  "Seconds from": "Segundos desde",
+  "Seconds up to": "Segundos até",
+  "Check the time range, step and weight list.": "Verifica o intervalo de tempo, o incremento e a lista de pesos.",
+  "Heavier load. Start again at {0}s.": "Mais carga. Recomeça nos {0} s.",
   'Add time': 'Aumentar o tempo',
   'Targets stay where you set them.': 'Os objetivos ficam como os definires.',
   'Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.': 'Se completares todas as repetições em todas as séries, o peso sobe. Falhas repetidas provocam uma descarga.',
@@ -3652,6 +3660,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Uma ligação para “{0}”. O teu amigo toca e adiciona-a ao seu openGym. A rotina vai dentro da ligação, sem servidor pelo meio.",
   "Include my weights": "Incluir os meus pesos",
   "Off: just sets, reps and rest. They pick their own weights.": "Desligado: só séries, repetições e descanso. Os pesos escolhem eles.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Desativado: os pesos iniciais são omitidos. A lista de pesos de Tempo + peso continua a ser partilhada.",
   "So they know who it’s from.": "Para saberem de quem é.",
   "Share link": "Partilhar ligação",
   "From {0}": "De {0}",
@@ -6284,4 +6293,6 @@ export default {
   "Hold each rep (s)": "Manter cada repetição (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Cada repetição: vai à posição, mantém {0} s, volta ao repouso. No treino, um guia conta por ti.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Para reabilitação e trabalho controlado: fica na posição em cada repetição. 0 desliga.",
+  "Unlock editing": "Desbloquear a edição",
+  "Done editing": "Terminar a edição",
 }

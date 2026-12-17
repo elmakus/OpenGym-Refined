@@ -15,6 +15,7 @@ import { MOBILE, shareExport } from '../lib/mobile.js'
 import { DEMO } from '../lib/demo.js'
 import { copyText } from '../lib/clipboard.js'
 import { routineLink, routinePayloadFromUrl, ownPayloadFromLocation, ownServer, decodePayload, readRoutineBundle, importRoutineLink, FROM_MAX } from '../lib/routine-link.js'
+import { cleanTimeLoadFields } from '../lib/plan-share.js'
 import { libraryLinkFromUrl } from '../lib/library-link.js'
 import { openLibraryLink } from './LibraryLink.jsx'
 import { Button, Switch } from './ui.jsx'
@@ -58,6 +59,8 @@ function ShareRoutine({ routine, close }) {
   const [from, setFrom] = useState(user?.name || '')
   const [busy, setBusy] = useState(false)
   const name = routine.name || t('Routine')
+  const sharesTimeLoad = e => !!cleanTimeLoadFields(e).timeLoadWeights
+  const hasTimeLoad = routine.ex?.some(e => sharesTimeLoad(e) || e.members?.some(sharesTimeLoad))
   const go = async () => {
     setBusy(true)
     try {
@@ -80,7 +83,10 @@ function ShareRoutine({ routine, close }) {
       {t('A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.', name)}
     </div>
     <div className="row between" style={{ padding: '10px 2px', borderTop: '1px solid var(--sep)', gap: 12 }}>
-      <div><div className="tt" style={{ fontSize: 'var(--fs-subhead)' }}>{t('Include my weights')}</div><div className="small dim">{t('Off: just sets, reps and rest. They pick their own weights.')}</div></div>
+      <div><div className="tt" style={{ fontSize: 'var(--fs-subhead)' }}>{t('Include my weights')}</div>
+        <div className="small dim">{hasTimeLoad
+          ? t('Off: starting weights are omitted. The Time + load weight list is still shared.')
+          : t('Off: just sets, reps and rest. They pick their own weights.')}</div></div>
       <Switch checked={weights} onChange={setWeights} aria-label={t('Include my weights')} />
     </div>
     <div className="row between" style={{ padding: '10px 2px', borderTop: '1px solid var(--sep)', borderBottom: named ? 'none' : '1px solid var(--sep)', gap: 12 }}>
@@ -101,7 +107,7 @@ export const shareRoutineSheet = routine => ui().openSheet(close => <ShareRoutin
 
 /* ------------------------------- receiving ------------------------------- */
 
-function RoutinePreview({ parsed, close, owner }) {
+function RoutinePreview({ parsed, close, owner, write }) {
   const st = useStore(s => s.S)
   const r = parsed.routines[0]
   const custom = new Map((parsed.customEx || []).map(c => [c.id, c]))
@@ -111,7 +117,7 @@ function RoutinePreview({ parsed, close, owner }) {
   const speedUnit = speedUnitOf(st)
   const add = () => {
     let id
-    if (!editPlan(s => { id = importRoutineLink(s, parsed) }, owner)) return
+    if (!write(s => { id = importRoutineLink(s, parsed) }, owner)) return
     close()
     toast(t('Added to your routines'))
     if (id) nav('/plan/r/' + id)
@@ -150,7 +156,7 @@ const LINK_ERRORS = {
 let lastOpened = { payload: null, at: 0 }
 
 /** Opens the preview for a link's payload (or says why not). Resolves true when it opened. */
-export async function openRoutinePayload(payload, now = Date.now()) {
+export async function openRoutinePayload(payload, now = Date.now(), write = editPlan) {
   if (!payload) return false
   // The cold-start link can arrive twice (getLaunchUrl and the retained appUrlOpen event).
   if (lastOpened.payload === payload && now - lastOpened.at < 5000) return false
@@ -160,7 +166,7 @@ export async function openRoutinePayload(payload, now = Date.now()) {
     const data = await decodePayload(payload)
     if (!owner || owner !== useStore.getState().ownerSession()) return false
     const parsed = readRoutineBundle(data, useStore.getState().S.unit || 'kg')
-    ui().openSheet(close => <RoutinePreview parsed={parsed} owner={owner} close={close} />)
+    ui().openSheet(close => <RoutinePreview parsed={parsed} owner={owner} write={write} close={close} />)
     return true
   } catch (e) {
     toast((LINK_ERRORS[e?.code] || (() => t('This routine link is broken or cut off.')))())

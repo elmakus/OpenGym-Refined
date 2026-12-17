@@ -1,5 +1,7 @@
 // Vietnamese UI strings. Generated for openGym.
 export default {
+  "Two posts": "Hai chốt",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Chỉ dành cho hai chốt nối liền cho phép tải không đều. Đĩa chuẩn, trọng lượng cơ sở 0 kg, tổng tải thay đổi mỗi lần {0} kg.",
   "Add a set at the same weight.": "Thêm một hiệp với cùng mức tạ.",
   "At minimum assistance, progress with reps or sets.": "Khi hỗ trợ ở mức tối thiểu, hãy tăng số lần lặp hoặc số hiệp.",
   "Based on your best recent strength estimate.": "Dựa trên ước tính sức mạnh tốt nhất gần đây của bạn.",
@@ -1296,6 +1298,12 @@ export default {
   'Linear progression': 'Tăng tiến tuyến tính (Linear progression)',
   'Greyskull LP': 'Greyskull LP',
   'Double progression': 'Tăng tiến kép (Double progression)',
+  "Time + load": "Thời gian + tạ",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "Khi giữ đủ thời gian tối đa ở mọi hiệp, hãy tăng mức tạ và bắt đầu lại từ thời gian tối thiểu.",
+  "Seconds from": "Từ (giây)",
+  "Seconds up to": "Đến (giây)",
+  "Check the time range, step and weight list.": "Kiểm tra khoảng thời gian, bước tăng và danh sách mức tạ.",
+  "Heavier load. Start again at {0}s.": "Tạ nặng hơn. Bắt đầu lại từ {0} giây.",
   'Add time': 'Thêm thời gian',
   'Targets stay where you set them.': 'Mục tiêu giữ nguyên theo mức bạn cài đặt.',
   'Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.': 'Hoàn thành đủ reps trong mọi hiệp để tăng mức tạ. Thất bại liên tục sẽ kích hoạt xả cơ (Deload).',
@@ -3627,6 +3635,7 @@ export default {
   'A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.': 'Một liên kết tới “{0}”. Bạn của bạn chạm vào và thêm nó vào openGym của họ. Lịch tập nằm ngay trong liên kết, không có máy chủ ở giữa.',
   'Include my weights': 'Kèm mức tạ của tôi',
   'Off: just sets, reps and rest. They pick their own weights.': 'Tắt: chỉ có hiệp, reps và thời gian nghỉ. Họ tự chọn mức tạ.',
+  'Off: starting weights are omitted. The Time + load weight list is still shared.': 'Khi tắt, mức tạ ban đầu không được gửi. Danh sách mức tạ của chế độ Thời gian + mức tạ vẫn được chia sẻ.',
   'So they know who it’s from.': 'Để họ biết ai gửi.',
   'Share link': 'Chia sẻ liên kết',
   'From {0}': 'Từ {0}',
@@ -6250,4 +6259,6 @@ export default {
   "Hold each rep (s)": "Giữ mỗi lần lặp (giây)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Mỗi lần lặp: vào tư thế, giữ {0} giây, trở về nghỉ. Khi tập, hướng dẫn sẽ đếm giúp bạn.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Cho phục hồi chức năng và tập có kiểm soát: dừng ở tư thế mỗi lần lặp. 0 là tắt.",
+  "Unlock editing": "Mở khóa chỉnh sửa",
+  "Done editing": "Hoàn tất chỉnh sửa",
 };

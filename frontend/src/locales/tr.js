@@ -1,5 +1,7 @@
 // Turkish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "İki pim",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Yalnızca farklı yükleri destekleyen bağlantılı pimler için. Standart plakalar, 0 kg taban ağırlığı, toplam ağırlık adımı {0} kg.",
   "Add a set at the same weight.": "Aynı ağırlıkla bir set ekle.",
   "At minimum assistance, progress with reps or sets.": "En düşük destekte tekrar veya set sayısını artırarak ilerle.",
   "Based on your best recent strength estimate.": "Son dönemdeki en iyi kuvvet tahminine göre.",
@@ -1254,6 +1256,12 @@ export default {
   'Linear progression': 'Doğrusal ilerleme',
   'Greyskull LP': 'Greyskull LP',
   'Double progression': 'Çift ilerleme',
+  "Time + load": "Süre + ağırlık",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "Her sette üst süre sınırına ulaş, ardından ağırlığı artır ve alt süreden yeniden başla.",
+  "Seconds from": "En az (sn)",
+  "Seconds up to": "En çok (sn)",
+  "Check the time range, step and weight list.": "Süre aralığını, artış miktarını ve ağırlık listesini kontrol et.",
+  "Heavier load. Start again at {0}s.": "Daha fazla ağırlık. {0} sn ile yeniden başla.",
   'Add time': 'Süreyi artır',
   'Targets stay where you set them.': 'Hedefler senin belirlediğin gibi kalır.',
   'Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.': 'Her sette her tekrarı tamamlarsan ağırlık artar. Üst üste başarısızlık bir deload getirir.',
@@ -3652,6 +3660,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "“{0}” için bir bağlantı. Arkadaşın dokunur ve kendi openGym’ine ekler. Rutin bağlantının içinde gider, arada sunucu yok.",
   "Include my weights": "Ağırlıklarımı da ekle",
   "Off: just sets, reps and rest. They pick their own weights.": "Kapalı: sadece set, tekrar ve dinlenme. Ağırlıkları kendileri seçer.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Kapalıyken başlangıç ağırlıkları paylaşılmaz. Süre + ağırlık için ağırlık listesi yine paylaşılır.",
   "So they know who it’s from.": "Kimden geldiğini bilsinler diye.",
   "Share link": "Bağlantıyı paylaş",
   "From {0}": "{0} gönderdi",
@@ -6284,4 +6293,6 @@ export default {
   "Hold each rep (s)": "Her tekrarda tutma (sn)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Her tekrar: pozisyona gel, {0} sn tut, dinlenmeye dön. Antrenmanda bir rehber senin için sayar.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Rehabilitasyon ve kontrollü çalışma için: her tekrarda pozisyonda kal. 0 kapalı demek.",
+  "Unlock editing": "Düzenleme kilidini aç",
+  "Done editing": "Düzenlemeyi bitir",
 }

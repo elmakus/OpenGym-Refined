@@ -2,9 +2,9 @@ import { expect, it } from 'vitest'
 import { t } from './i18n-core.ts'
 import { progressionGuidance } from './progression-copy.js'
 import { cleanWeights, withStack, stackOf, parseWeightList, stackFromStep, stackCountTo, rowsOnOwned } from './dumbbells.ts'
-import { loadChoices, rowLoad, inventoryFor } from './plates.ts'
+import { loadChoices, rowLoad, inventoryFor, dropGrid } from './plates.ts'
 import { buildCompletedWorkout } from './finish-workout.ts'
-import { changeSet, toggleLogged } from './live-logging.ts'
+import { changeSet, toggleLogged, completion } from './live-logging.ts'
 
 const a = { id: '0017' }
 const cfg = { id: '2330', inc: 2.5 }
@@ -239,4 +239,61 @@ it('matches sparse physical sums, fractional bases, pin precision and native off
   S.barWeights = { '0025': 29.25 }
   for (const w of loadChoices(S, { id: '0025' }).list) expect(rowLoad('pairs', w, 29.25, inventoryFor(S)).missing).toBe(0)
   expect(loadChoices(S, { id: '0025' }).valid(45.25)).toBe(true)
+})
+
+import { nextDropWeight } from './workout-model.ts'
+
+it('keeps the two posts grid for warm-ups, clears invalid seeds and accepts a logged zero', () => {
+  const id = '7384'
+  const S = { unit: 'kg', loadKind: { [id]: 'balanced' }, workouts: [], active: { id: 'w', start: Date.UTC(2026, 10, 10) } }
+  const start = weight => buildSessionEntries(S, { id: 'r', ex: [{ id, sets: 1, reps: 10, weight, warmupSets: 1, prog: 'off' }] })
+  expect(start(22.5)[0].sets.map(s => s.w)).toEqual([11.25, 22.5])
+  S.active.entries = start(21)
+  const [entry] = S.active.entries
+  expect(entry.target.weight).toBeNull()
+  expect(entry.sets.map(s => s.w)).toEqual([null, null])
+  expect(changeSet(S, entry, 0, 'w', 0)).toBe(true)
+  expect(toggleLogged(S, entry, 0)).toBe(true)
+  expect(entry.sets[0].w).toBe(0)
+})
+
+it('opens and edits two posts back-off sets without rounding hundredths to tenths', () => {
+  const id = '7384'
+  const S = { unit: 'kg', loadKind: { [id]: 'balanced' }, workouts: [], active: { id: 'w', start: Date.UTC(2026, 10, 10) } }
+  const [entry] = buildSessionEntries(S, { id: 'r', ex: [{ id, sets: 3, reps: 10, weight: 20, inc: 5, backoff: true, prog: 'off' }] })
+  expect(entry.sets.map(s => s.w)).toEqual([20, 18.75, 17.5])
+  expect(changeSet(S, entry, 0, 'w', 21.25)).toBe(true)
+  expect(entry.sets.map(s => s.w)).toEqual([21.25, 20, 18.75])
+})
+
+it.each(['linear', 'adp'])('uses one total for two posts in %s logging and the next workout', prog => {
+  const id = '5784', start = Date.UTC(2026, 10, 10)
+  const ex = { id, sets: 1, repsMin: 8, reps: 12, inc: 5, prog }
+  const routine = { id: 'r', ex: [ex] }
+  const S = { unit: 'kg', workouts: [], loadKind: { [id]: 'balanced' }, active: { start, exposureStart: start, id: 'one', routineId: 'r' } }
+  if (prog === 'adp') S.plates = { kg: { 10: 1 } }
+  const loads = loadChoices(S, ex)
+  expect(loads.step(0, -1)).toBe(0)
+  expect(loads.step(0, 1)).toBe(1.25)
+  expect(loads.step(20, 1)).toBe(21.25)
+  expect(loads.step(22.5, -1)).toBe(21.25)
+  expect(loads.suggested(21)).toBeNull()
+  expect(loads.valid(201.25)).toBe(true)
+  expect(nextDropWeight(20, 20, dropGrid(S, ex))).toBe(16.25)
+  S.active.entries = buildSessionEntries(S, routine)
+  const [entry] = S.active.entries
+  expect(changeSet(S, entry, 0, 'w', 21)).toBe(false)
+  expect(completion(S, { ...entry, sets: [{ w: 21, r: 13 }] }, 0).error).toBe('load')
+  expect(changeSet(S, entry, 0, 'w', 20)).toBe(true)
+  changeSet(S, entry, 0, 'r', 13)
+  expect(toggleLogged(S, entry, 0)).toBe(true)
+  S.workouts.push(buildCompletedWorkout(S.active, { end: start + 60000 }))
+  expect(S.workouts[0].entries[0].sets[0]).toMatchObject({ w: 20, r: 13 })
+  expect(S.workouts[0].entries[0].sets[0].sides).toBeUndefined()
+  const saved = JSON.stringify(S.workouts)
+  const next = { ...S, active: { start: start + 86400000, id: 'two', routineId: 'r' } }
+  const [opened] = buildSessionEntries(next, { ...routine, ex: [{ ...ex, warmupSets: 1 }] })
+  expect(opened.sets.map(s => s.w)).toEqual([10, 21.25])
+  expect(JSON.stringify(S.workouts)).toBe(saved)
+  expect(ex.inc).toBe(5)
 })

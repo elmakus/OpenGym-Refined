@@ -1,5 +1,7 @@
 // French UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Deux supports",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Uniquement pour les supports solidaires acceptant des charges inégales. Disques standard, base de 0 kg, charge totale par pas de {0} kg.",
   "Add a set at the same weight.": "Ajoute une série à la même charge.",
   "At minimum assistance, progress with reps or sets.": "À l’assistance minimale, progresse en répétitions ou en séries.",
   "Based on your best recent strength estimate.": "D’après ta meilleure estimation de force récente.",
@@ -1254,6 +1256,12 @@ export default {
   'Linear progression': 'Progression linéaire',
   'Greyskull LP': 'Greyskull LP',
   'Double progression': 'Double progression',
+  "Time + load": "Durée + charge",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "Atteins la durée maximale à chaque maintien, puis augmente la charge et repars de la durée minimale.",
+  "Seconds from": "Secondes min.",
+  "Seconds up to": "Secondes max.",
+  "Check the time range, step and weight list.": "Vérifie la plage de temps, le pas et la liste des charges.",
+  "Heavier load. Start again at {0}s.": "Charge plus lourde. Repars de {0} s.",
   'Add time': 'Ajouter du temps',
   'Targets stay where you set them.': 'Les objectifs restent tels que tu les as définis.',
   'Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.': 'Réussis toutes les répétitions de toutes les séries et le poids augmente. Des échecs répétés déclenchent une décharge.',
@@ -3652,6 +3660,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Un lien vers « {0} ». Ton ami le touche et l’ajoute à son propre openGym. La routine voyage dans le lien, sans serveur au milieu.",
   "Include my weights": "Inclure mes charges",
   "Off: just sets, reps and rest. They pick their own weights.": "Désactivé : séries, répétitions et repos seulement. Il choisit ses charges.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Désactivé : les charges de départ sont omises. La liste des charges de Temps + charge reste partagée.",
   "So they know who it’s from.": "Pour qu’il sache de qui elle vient.",
   "Share link": "Partager le lien",
   "From {0}": "De {0}",
@@ -6284,4 +6293,6 @@ export default {
   "Hold each rep (s)": "Maintien par répétition (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "À chaque répétition : en position, tenir {0} s, retour au repos. Pendant la séance, un guide compte pour toi.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Pour la rééducation et le travail contrôlé : tiens la position à chaque répétition. 0 = désactivé.",
+  "Unlock editing": "Déverrouiller la modification",
+  "Done editing": "Terminer la modification",
 }

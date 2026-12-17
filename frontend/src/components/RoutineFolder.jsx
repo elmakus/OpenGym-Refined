@@ -8,7 +8,7 @@ import { cleanFolder, folderOf, foldersOf, FOLDER_MAX } from '../lib/routine-fol
 import { useSheetKeyboard } from '../lib/use-sheet-keyboard.js'
 import { Button, Row } from './ui.jsx'
 
-function FolderSheet({ id, close }) {
+function FolderSheet({ id, close, write }) {
   const routines = useStore(s => s.S.routines)
   const r = routines.find(x => x.id === id)
   const [name, setName] = useState(folderOf(r))
@@ -16,7 +16,7 @@ function FolderSheet({ id, close }) {
   const onFocus = useSheetKeyboard(inputRef)
   const save = v => {
     const f = cleanFolder(v)
-    if (!editPlan(s => {
+    if (!write(s => {
       const x = s.routines.find(y => y.id === id)
       if (!x) return false
       if (f) x.folder = f; else delete x.folder
@@ -40,10 +40,10 @@ function FolderSheet({ id, close }) {
     {folderOf(r) && <Button onClick={() => save('')}>{t('No folder')}</Button>}
   </>
 }
-export const routineFolderSheet = id => useUI.getState().openSheet(close => <FolderSheet id={id} close={close} />)
+export const routineFolderSheet = (id, write = editPlan) => useUI.getState().openSheet(close => <FolderSheet id={id} write={write} close={close} />)
 
-export function RoutineFolderRow({ r }) {
+export function RoutineFolderRow({ r, write }) {
   const f = folderOf(r)
   return <Row icon="folder" iconTint="var(--blue)" title={t('Folder')} accessory="chevron" value={f || t('None')}
-    onClick={() => routineFolderSheet(r.id)} />
+    onClick={() => routineFolderSheet(r.id, write)} />
 }

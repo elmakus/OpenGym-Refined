@@ -22,7 +22,7 @@ describe('progression reasons', () => {
   for (const file of readdirSync(dir).filter(f => f.endsWith('.js'))) {
     it(`are all translated in ${file}`, async () => {
       const pack = (await import(new URL(file, dir).href)).default
-      expect([...reasons, POLICY_NAME.adp, POLICY_DESC.adp].filter(k => !(k in pack))).toEqual([])
+      expect([...reasons, POLICY_NAME.adp, POLICY_DESC.adp, POLICY_NAME['time-load'], POLICY_DESC['time-load']].filter(k => !(k in pack))).toEqual([])
     })
   }
 })

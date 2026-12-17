@@ -1,5 +1,7 @@
 // Catalan UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Dos suports",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Només per a suports units que admeten càrregues desiguals. Discos estàndard, base de 0 kg, increments totals de {0} kg.",
   "Add a set at the same weight.": "Afegeix una sèrie amb el mateix pes.",
   "At minimum assistance, progress with reps or sets.": "Amb l’assistència mínima, progressa amb més repeticions o sèries.",
   "Based on your best recent strength estimate.": "Segons la teva millor estimació de força recent.",
@@ -916,6 +918,12 @@ export default {
   'Linear progression': 'Progressió lineal',
   'Greyskull LP': 'Greyskull LP',
   'Double progression': 'Progressió doble',
+  "Time + load": "Temps + pes",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "Arriba al temps màxim en cada manteniment, augmenta el pes i torna a començar amb el temps mínim.",
+  "Seconds from": "Segons des de",
+  "Seconds up to": "Segons fins a",
+  "Check the time range, step and weight list.": "Comprova l’interval de temps, l’increment i la llista de pesos.",
+  "Heavier load. Start again at {0}s.": "Més pes. Torna a començar a {0} s.",
   'Add time': 'Afegeix temps',
   'Targets stay where you set them.': 'Els objectius es queden tal com els has configurat.',
   'Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.': 'Completa totes les repeticions de cada sèrie i el pes pujarà. Si falles repetidament, s\'activarà una descàrrega.',
@@ -3163,6 +3171,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Un enllaç a «{0}». El teu amic el toca i l'afegeix al seu openGym. La rutina va inclosa dins l'enllaç, sense cap servidor entremig.",
   "Include my weights": "Inclou els meus pesos",
   "Off: just sets, reps and rest. They pick their own weights.": "Desactivat: només sèries, repeticions i descans. Cadascú tria els seus pesos.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Desactivat: no s’inclouen els pesos inicials. La llista de pesos de Temps + pes es continua compartint.",
   "So they know who it’s from.": "Perquè sàpiga qui l'envia.",
   "Share link": "Comparteix l'enllaç",
   "From {0}": "De {0}",
@@ -6313,4 +6322,6 @@ export default {
   "Hold each rep (s)": "Mantenir cada repetició (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Cada repetició: a la posició, mantén {0} s, torna al repòs. Durant l’entrenament, una guia ho compta per tu.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Per a rehabilitació i treball controlat: queda’t a la posició a cada repetició. 0 és desactivat.",
+  "Unlock editing": "Desbloqueja l’edició",
+  "Done editing": "Acaba l’edició",
 }

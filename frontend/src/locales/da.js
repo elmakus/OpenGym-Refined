@@ -1,6 +1,8 @@
 // Danish UI strings. Keys are the English source strings (see lib/i18n.js).
 // Started by @jonasdkgit (#1039); the strings the app learnt since were filled in by the maintainer.
 export default {
+  "Two posts": "To pinde",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Kun til sammenkoblede pinde, der tillader ulige belastning. Standardskiver, grundvægt 0 kg, samlet trin på {0} kg.",
   "Add a set at the same weight.": "Tilføj et sæt med samme vægt.",
   "At minimum assistance, progress with reps or sets.": "Når hjælpen er mindst mulig, kan du øge gentagelser eller sæt.",
   "Based on your best recent strength estimate.": "Baseret på dit bedste nylige styrkeestimat.",
@@ -1331,6 +1333,12 @@ export default {
   "Linear progression": "Lineær progression",
   "Greyskull LP": "Greyskull LP",
   "Double progression": "Dobbelt progression",
+  "Time + load": "Tid + vægt",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "Nå den øvre tidsgrænse i hvert hold, øg derefter vægten, og start igen ved den nedre grænse.",
+  "Seconds from": "Sekunder fra",
+  "Seconds up to": "Sekunder til",
+  "Check the time range, step and weight list.": "Tjek tidsintervallet, trinnet og listen over vægte.",
+  "Heavier load. Start again at {0}s.": "Mere vægt. Start igen ved {0} s.",
   "Add time": "Læg tid til",
   "Targets stay where you set them.": "Målene bliver, hvor du satte dem.",
   "Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.": "Klar hver rep i hvert sæt, så stiger vægten. Gentagne miss udløser en deload.",
@@ -3622,6 +3630,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Et link til “{0}”. Din ven trykker på det og tilføjer den til sit eget openGym. Rutinen rejser inde i linket, ingen server imellem.",
   "Include my weights": "Tag mine vægte med",
   "Off: just sets, reps and rest. They pick their own weights.": "Fra: kun sæt, gentagelser og pause. De vælger selv deres vægte.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Fra: Startvægte udelades. Listen over vægte til Tid + vægt deles stadig.",
   "So they know who it’s from.": "Så de ved, hvem den er fra.",
   "Share link": "Del link",
   "From {0}": "Fra {0}",
@@ -6224,4 +6233,6 @@ export default {
   "Hold each rep (s)": "Hold i hver gentagelse (sek.)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Hver gentagelse: ind i positionen, hold {0} sek., tilbage til hvile. Under træningen tæller en guide for dig.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Til genoptræning og kontrolleret arbejde: bliv i positionen i hver gentagelse. 0 er slået fra.",
+  "Unlock editing": "Lås op for redigering",
+  "Done editing": "Afslut redigering",
 }

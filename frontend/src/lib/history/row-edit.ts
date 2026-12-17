@@ -27,7 +27,7 @@ import type { Side } from '../../types/training.ts'
  * 70/85/100/110, or each set's weight carried from last time) keeps it. Without it, every later
  * undone row follows, as before. Back-off rows always follow, since they hang off the edited one.
  */
-export function cascadeWeight(rows: SetRow[], from: number, value: number | null | undefined, side?: Side | null, backoffStep: number = 0, opts: { prev?: unknown; live?: boolean } | null = {}): SetRow[] {
+export function cascadeWeight(rows: SetRow[], from: number, value: number | null | undefined, side?: Side | null, backoffStep: number = 0, opts: { prev?: unknown; live?: boolean; exact?: boolean } | null = {}): SetRow[] {
   const source = rows[from]
   if (!source || isWarmupRow(source)) return rows.slice()
   const sides: Side[] | null = isSideSet(source) ? (side ? [side] : ['L', 'R']) : null
@@ -43,7 +43,7 @@ export function cascadeWeight(rows: SetRow[], from: number, value: number | null
   const setWeight = (row: SetRow): SetRow => {
     const out = { ...row }
     if (value == null) delete out.w
-    else out.w = stepDown ? backoffAt(value, k, backoffStep) : value
+    else out.w = stepDown ? backoffAt(value, k, backoffStep, opts?.exact) : value
     return out
   }
   const setSideWeight = (row: SetRow, key: Side): SetRow => {

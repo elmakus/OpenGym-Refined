@@ -70,11 +70,12 @@ export function normalizePyramidRest(rest, length) {
 // Each set's own planned weight, beside the targets (`pyramidWeight[i]` for `pyramid[i]`), in
 // the plan's unit. 0 is "no plan": the set starts from what that same set lifted last time.
 // Sized to the list; all zeros is no field at all, like pyramidRest.
-export function normalizePyramidWeight(weights, length) {
+export function normalizePyramidWeight(weights, length, keepExact = false) {
   const src = Array.isArray(weights) ? weights : []
   const out = Array.from({ length }, (_, i) => {
     const w = Number(src[i])
-    return Number.isFinite(w) && w > 0 ? Math.round(w * 100) / 100 : 0
+    if (!(Number.isFinite(w) && w > 0)) return 0
+    return keepExact ? w : Math.round(w * 100) / 100
   })
   return out.some(v => v > 0) ? out : []
 }

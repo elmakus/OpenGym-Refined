@@ -20,7 +20,7 @@ import {
 import { weightIncrement, stepWeight } from '../lib/progression.ts'
 import { speedUnitOf, toSpeed, fromSpeed } from '../lib/speed.js'
 import { effortPickerSheet, exerciseDetailSheet, exerciseHistorySheet, exerciseNoteSheet, menuSheet, barWeightSheet } from '../sheets.jsx'
-import { baseWeightFor, inventoryFor, loadKindFor, rowLoad } from '../lib/plates.ts'
+import { baseWeightFor, inventoryFor, loadKindFor, loadChoices, rowLoad } from '../lib/plates.ts'
 import { usesBar } from '../lib/bar.ts'
 import { plateText } from '../lib/plate-text.js'
 import { ownedWeightsFor, stepOwned } from '../lib/dumbbells.ts'
@@ -67,11 +67,11 @@ const toggleWarmup = row => {
   return next
 }
 
-const addDropTo = (row, target) => {
+const addDropTo = (row, target, grid) => {
   if (isSideSet(row)) return addSideDrop(row, target?.intensifier?.pct)
   const drops = dropsOf(row).length ? dropsOf(row) : row.drops || []
   const base = drops.at(-1)?.w ?? row.w ?? 0
-  return addDrop(row, { w: nextDropWeight(base, target?.intensifier?.pct), r: row.r || 0 })
+  return addDrop(row, { w: nextDropWeight(base, target?.intensifier?.pct, grid), r: row.r || 0 })
 }
 
 const addBurstTo = (row, restSec) => {
@@ -162,10 +162,12 @@ export default function FocusView({
   const effortField = EFFORT[effort]?.f
   const effortValue = set && effortField ? set[effortField] ?? null : null
   const effortTint = effortValue == null ? null : effortColor(rirOf({ [effortField]: effortValue }))
-  const loadStep = weightIncrement({ ...(entry.target || {}), id: entry.id }, S.unit)
+  const cfg = { ...entry.target, id: entry.id }
+  const posts = loadKindFor(S, cfg) === 'balanced' && !S.active.editingWorkoutId && !S.active.backfill ? loadChoices(S, cfg) : null
+  const loadStep = posts?.inc ?? weightIncrement(cfg, S.unit)
   // Bell to bell over the dumbbells you own, when the profile lists them (issue #376).
-  const owned = mode === 'reps' ? ownedWeightsFor(S, { ...(entry.target || {}), id: entry.id }) : null
-  const stepLoad = owned ? (v, _step, dir) => stepOwned(owned, v, dir) : stepWeight
+  const owned = mode === 'reps' ? ownedWeightsFor(S, cfg) : null
+  const stepLoad = posts ? (v, _step, dir) => posts.step(v, dir) : owned ? (v, _step, dir) => stepOwned(owned, v, dir) : stepWeight
   const selectSet = index => setPointerState(current => {
     const next = new Map(current.epoch === pointerEpoch ? current.pointers : [])
     next.set(entryIdx, clampSet(entry, index))
@@ -304,7 +306,7 @@ export default function FocusView({
         !isWarmupRow(set) && mode !== 'cardio' && { icon: 'gauge', label: t('Taken to failure'), sub: t('Nothing left in the tank'), on: isFailureSet(set), onClick: () => onMutateSet(setIdx, toggleFailure) },
         // Cardio rates in RPE from here, as in the list's set menu (Workout.jsx): no column to spare.
         !isWarmupRow(set) && mode === 'cardio' && { icon: 'gauge', label: t('How hard it felt'), sub: set.rpe != null ? t(EFFORT.rpe.hd) + ' ' + fmtNum(set.rpe) : t('Not rated yet'), onClick: () => effortPickerSheet('rpe', set.rpe ?? null, value => onField(setIdx, 'rpe', value), { cardio: true }) },
-        { icon: 'arrowDown', label: t('Add drop set'), onClick: () => onMutateSet(setIdx, row => addDropTo(row, entry.target)) },
+        { icon: 'arrowDown', label: t('Add drop set'), onClick: () => onMutateSet(setIdx, row => addDropTo(row, entry.target, posts?.inc)) },
         { icon: 'bolt', label: t('Add burst'), onClick: () => onMutateSet(setIdx, row => addBurstTo(row, ['restpause', 'cluster'].includes(entry.target?.intensifier?.type) ? entry.target.intensifier.restSec : (S.restPauseSec || 15))) },
       ] },
       { more: [{ items: [
@@ -376,7 +378,7 @@ export default function FocusView({
             {cardioCol(ex, entry.sets) === 'level' && <Stepper label={t('Level')} ariaLabel="level" value={set.level || 0} step={1} decimal={false} max={LEVEL_MAX} disabled={readOnly}
               onChange={value => onField(setIdx, 'level', clampLevel(value))} />}
           </> : <>
-            <Stepper label={t('Load ({0})', S.unit)} ariaLabel="load" value={set.w || 0} step={loadStep} onStep={stepLoad} disabled={readOnly}
+            <Stepper label={t('Load ({0})', S.unit)} ariaLabel="load" value={set.w || 0} step={loadStep} onStep={stepLoad} disabled={readOnly} commitOnBlur={!!posts}
               onChange={value => onField(setIdx, 'w', value)} />
           {mode === 'time' ? <div className="focus-timed">
             <strong>{t('{0}s hold', set.sec || entry.target?.sec || 45)}</strong>
@@ -390,8 +392,11 @@ export default function FocusView({
         <div className="focus-extras">
           {drops.map((drop, index) => <div className="focus-extra" key={`drop-${index}`}>
             <span>{t('Drop {0}', index + 1)}</span>
-            <Stepper label={t('Load')} ariaLabel="load" value={drop.w || 0} step={loadStep} onStep={stepLoad} disabled={readOnly}
-              onChange={value => onMutateSet(setIdx, row => setDropAt(row, index, { w: value }))} />
+            <Stepper label={t('Load')} ariaLabel="load" value={drop.w || 0} step={loadStep} onStep={stepLoad} disabled={readOnly} commitOnBlur={!!posts}
+              onChange={value => {
+                if (posts && !posts.valid(value)) return useUI.getState().toast(t('Enter an available weight.'))
+                onMutateSet(setIdx, row => setDropAt(row, index, { w: value }))
+              }} />
             <Stepper label={t('Reps')} ariaLabel="reps" value={drop.r || 0} step={1} decimal={false} disabled={readOnly}
               onChange={value => onMutateSet(setIdx, row => setDropAt(row, index, { r: value }))} />
           </div>)}

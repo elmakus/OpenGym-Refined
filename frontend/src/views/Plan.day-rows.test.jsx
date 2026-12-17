@@ -67,7 +67,7 @@ describe('Plan — the weekday rows', () => {
     expect(monday.querySelector('.tt').textContent).toBe('Push')
     expect(monday.querySelectorAll('button').length).toBe(0)
     act(() => monday.click())
-    expect(dayAssignSheet).toHaveBeenCalledWith(1)
+    expect(dayAssignSheet).toHaveBeenCalledWith(1, expect.any(Function))
   })
 
   it('an empty day is a rest day that asks to be planned, and opens the same picker', () => {
@@ -76,13 +76,13 @@ describe('Plan — the weekday rows', () => {
     expect(tuesday.textContent).toContain('Rest day')
     expect(tuesday.textContent).toContain('Tap to plan something')
     act(() => tuesday.click())
-    expect(dayAssignSheet).toHaveBeenCalledWith(2)
+    expect(dayAssignSheet).toHaveBeenCalledWith(2, expect.any(Function))
   })
 
   it('opens on the keyboard too', () => {
     mount()
     act(() => { day('Friday').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
-    expect(dayAssignSheet).toHaveBeenCalledWith(5)
+    expect(dayAssignSheet).toHaveBeenCalledWith(5, expect.any(Function))
   })
 })
 

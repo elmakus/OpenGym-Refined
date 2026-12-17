@@ -88,6 +88,7 @@ export const mapTargetWeights = (cfg, c, prev, cInc = c, units = null) => {
   } else if (out.tmInc > 0) out.tmInc = cInc(out.tmInc, p.tmInc)
   // The weight each row of a training-max or % back-off session was planned at.
   if (Array.isArray(out.rowWeights)) out.rowWeights = out.rowWeights.map((w, i) => (w > 0 ? c(w, p.rowWeights?.[i]) : w))
+  if (Array.isArray(out.timeLoadWeights)) out.timeLoadWeights = out.timeLoadWeights.map((w, i) => (w > 0 ? c(w, p.timeLoadWeights?.[i]) : w))
   if (out.weight != null) out.weight = c(out.weight, p.weight)
   // A per-exercise increment is a load too — 2.5 kg is 5 lb, not 2.5 lb.
   if (out.inc > 0 && (out.mode == null || out.mode === 'reps')) out.inc = cInc(out.inc, p.inc)

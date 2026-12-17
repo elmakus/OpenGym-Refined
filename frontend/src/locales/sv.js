@@ -1,5 +1,7 @@
 // Swedish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Två tappar",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Endast för sammankopplade tappar som får belastas olika. Standardskivor, grundvikt 0 kg, total vikt i steg om {0} kg.",
   "Add a set at the same weight.": "Lägg till ett set med samma vikt.",
   "At minimum assistance, progress with reps or sets.": "Vid minsta möjliga assistans kan du öka repetitioner eller set.",
   "Based on your best recent strength estimate.": "Utifrån din bästa uppskattade styrka på senare tid.",
@@ -1274,6 +1276,12 @@ export default {
   'Linear progression': 'Linjär progression',
   'Greyskull LP': 'Greyskull LP',
   'Double progression': 'Dubbel progression',
+  "Time + load": "Tid + vikt",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "Håll till den övre tidsgränsen i varje set, öka sedan vikten och börja om vid den nedre gränsen.",
+  "Seconds from": "Sekunder från",
+  "Seconds up to": "Sekunder till",
+  "Check the time range, step and weight list.": "Kontrollera tidsintervallet, steget och viktlistan.",
+  "Heavier load. Start again at {0}s.": "Högre vikt. Börja om på {0} s.",
   'Add time': 'Öka tiden',
   'Targets stay where you set them.': 'Målen stannar där du satt dem.',
   'Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.': 'Klara varje rep i varje set så höjs vikten. Upprepade missar ger en avlastning.',
@@ -3699,6 +3707,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "En länk till ”{0}”. Din vän trycker på den och lägger till den i sitt eget openGym. Rutinen åker med i länken, ingen server emellan.",
   "Include my weights": "Ta med mina vikter",
   "Off: just sets, reps and rest. They pick their own weights.": "Av: bara set, reps och vila. De väljer sina egna vikter.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Av: Startvikterna utelämnas. Viktlistan för Tid + vikt delas fortfarande.",
   "So they know who it’s from.": "Så de vet vem den är från.",
   "Share link": "Dela länk",
   "From {0}": "Från {0}",
@@ -6331,4 +6340,6 @@ export default {
   "Hold each rep (s)": "Håll varje rep (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Varje rep: in i positionen, håll {0} s, tillbaka till vila. Under passet räknar en guide åt dig.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "För rehab och kontrollerat arbete: stanna i positionen på varje rep. 0 är av.",
+  "Unlock editing": "Lås upp redigering",
+  "Done editing": "Avsluta redigering",
 }

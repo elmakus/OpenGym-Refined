@@ -33,7 +33,7 @@ async function indexAddress() {
  * Opens a library link: { kind: 'routine' } fetches and previews it, { kind: 'page' } opens the
  * website. Resolves true when the import sheet opened. `deps` is for tests.
  */
-export async function openLibraryLink(link, { fetchImpl = nativeFetch, now = Date.now(), authorOf } = {}) {
+export async function openLibraryLink(link, { fetchImpl = nativeFetch, now = Date.now(), authorOf, write } = {}) {
   if (!link) return false
   // The cold-start link can arrive twice (getLaunchUrl and the retained appUrlOpen event).
   const key = link.pageUrl || link.browserUrl
@@ -51,7 +51,7 @@ export async function openLibraryLink(link, { fetchImpl = nativeFetch, now = Dat
     const bundle = await fetchLibraryRoutine(link, { fetchImpl, unit: useStore.getState().S?.unit || 'kg', authorOf: author })
     if (!owner || owner !== useStore.getState().ownerSession()) return false
     // The library's own routines are by openGym; any other author is someone in the community.
-    planImportSheet({ ...bundle, community: !!bundle.from && bundle.from !== 'openGym' })
+    planImportSheet({ ...bundle, community: !!bundle.from && bundle.from !== 'openGym' }, write)
     return true
   } catch (e) {
     if (!owner || owner !== useStore.getState().ownerSession()) return false

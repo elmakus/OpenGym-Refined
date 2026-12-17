@@ -1,5 +1,7 @@
 // Czech UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Dva trny",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Jen pro spojené trny, které dovolují nerovnoměrné zatížení. Standardní kotouče, základ 0 kg, celková zátěž po {0} kg.",
   "Add a set at the same weight.": "Přidej sérii se stejnou váhou.",
   "At minimum assistance, progress with reps or sets.": "Při minimální dopomoci přidávej opakování nebo série.",
   "Based on your best recent strength estimate.": "Podle tvého nejlepšího nedávného odhadu síly.",
@@ -1296,6 +1298,12 @@ export default {
   'Linear progression': 'Lineární progrese',
   'Greyskull LP': 'Greyskull LP',
   'Double progression': 'Dvojitá progrese',
+  "Time + load": "Čas + zátěž",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "Dosáhni maximálního času v každé výdrži, pak přidej zátěž a začni znovu od nejkratšího času.",
+  "Seconds from": "Sekundy od",
+  "Seconds up to": "Sekundy do",
+  "Check the time range, step and weight list.": "Zkontroluj časové rozmezí, krok a seznam zátěží.",
+  "Heavier load. Start again at {0}s.": "Vyšší zátěž. Začni znovu na {0} s.",
   'Add time': 'Přidávání času',
   'Targets stay where you set them.': 'Cíle zůstanou tak, jak je nastavíš.',
   'Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.': 'Dáš všechna opakování ve všech sériích a váha jde nahoru. Opakované nezdary spustí odlehčení.',
@@ -3627,6 +3635,7 @@ export default {
   'A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.': "Odkaz na „{0}“. Kamarád na něj klepne a přidá si sestavu do svého openGym. Sestava je uložená přímo v odkazu, bez serveru jako prostředníka.",
   'Include my weights': "Poslat i moje váhy",
   'Off: just sets, reps and rest. They pick their own weights.': "Vypnuto: jen série, opakování a pauzy. Váhy si zvolí sami.",
+  'Off: starting weights are omitted. The Time + load weight list is still shared.': 'Vypnuto: počáteční váhy se nesdílejí. Seznam vah pro Čas + váha se sdílí dál.',
   'So they know who it’s from.': "Ať ví, od koho to je.",
   'Share link': 'Sdílet odkaz',
   'From {0}': "Od uživatele {0}",
@@ -6250,4 +6259,6 @@ export default {
   "Hold each rep (s)": "Výdrž v každém opakování (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Každé opakování: do pozice, výdrž {0} s, zpět do klidu. Při tréninku za tebe počítá průvodce.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Pro rehabilitaci a kontrolovaný pohyb: v každém opakování zůstaň v pozici. 0 je vypnuto.",
+  "Unlock editing": "Odemknout úpravy",
+  "Done editing": "Dokončit úpravy",
 }

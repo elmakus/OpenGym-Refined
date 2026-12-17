@@ -4,6 +4,8 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  "Two posts": "Dois suportes",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Só para suportes interligados que permitem cargas diferentes. Anilhas padrão, base de 0 kg, incrementos de {0} kg no total.",
   "Add a set at the same weight.": "Adicione uma série com o mesmo peso.",
   "At minimum assistance, progress with reps or sets.": "Com a assistência mínima, progrida nas repetições ou séries.",
   "Based on your best recent strength estimate.": "Com base na sua melhor estimativa de força recente.",
@@ -2880,6 +2882,12 @@ export const PT_BR_OVERRIDES = {
   "Swipe a set sideways to copy or remove it. Its number opens even more.": "Deslize uma série para o lado para copiar ou apagar. O número dela abre ainda mais.",
   "The big Start button": "O grande botão Começar",
   "The little body shows what each day works, so leg day can’t hide.": "O corpinho mostra o que cada dia trabalha, então o dia de perna não tem como se esconder.",
+  "Time + load": "Tempo + peso",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "Atinja o tempo máximo em cada série, aumente o peso e recomece com o tempo mínimo.",
+  "Seconds from": "Mínimo (s)",
+  "Seconds up to": "Máximo (s)",
+  "Check the time range, step and weight list.": "Confira o intervalo de tempo, o incremento e a lista de pesos.",
+  "Heavier load. Start again at {0}s.": "Mais peso. Recomece com {0} s.",
   "The rest timer starts by itself. Add time, or skip it if you feel heroic.": "O descanso começa sozinho. Adicione tempo, ou pule se estiver se sentindo herói.",
   "The ⋯ menu": "O menu ⋯",
   "Theme, accent colour and what Home shows.": "Tema, cor de destaque e o que o Início mostra.",
@@ -3137,6 +3145,7 @@ export const PT_BR_OVERRIDES = {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Um link para “{0}”. Seu amigo toca e adiciona ao openGym dele. A rotina vai dentro do link, sem servidor no meio.",
   "Include my weights": "Incluir meus pesos",
   "Off: just sets, reps and rest. They pick their own weights.": "Desligado: só séries, repetições e descanso. Os pesos eles escolhem.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Desativado: os pesos iniciais não são incluídos. A lista de pesos de Tempo + peso continua sendo compartilhada.",
   "So they know who it’s from.": "Para saberem de quem é.",
   "Share link": "Compartilhar link",
   "From {0}": "De {0}",
@@ -4668,6 +4677,8 @@ export const PT_BR_OVERRIDES = {
   "Hold each rep (s)": "Manter cada repetição (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Cada repetição: vá para a posição, mantenha {0} s, volte ao repouso. No treino, um guia conta para você.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Para reabilitação e trabalho controlado: fique na posição em cada repetição. 0 desliga.",
+  "Unlock editing": "Desbloquear edição",
+  "Done editing": "Concluir edição",
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }

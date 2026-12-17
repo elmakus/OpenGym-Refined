@@ -1,5 +1,7 @@
 // Indonesian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Dua pasak",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Hanya untuk pasak terhubung yang boleh diberi beban berbeda. Pelat standar, beban dasar 0 kg, kenaikan total {0} kg.",
   "Add a set at the same weight.": "Tambah satu set dengan beban yang sama.",
   "At minimum assistance, progress with reps or sets.": "Saat bantuan minimal, tingkatkan repetisi atau set.",
   "Based on your best recent strength estimate.": "Berdasarkan perkiraan kekuatan terbaikmu belakangan ini.",
@@ -1336,6 +1338,12 @@ export default {
   "Linear progression": "Progresi linear",
   "Greyskull LP": "Greyskull LP",
   "Double progression": "Progresi ganda",
+  "Time + load": "Waktu + beban",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "Capai durasi maksimum setiap kali menahan posisi, lalu tambah beban dan mulai lagi dari durasi minimum.",
+  "Seconds from": "Detik mulai",
+  "Seconds up to": "Detik hingga",
+  "Check the time range, step and weight list.": "Periksa rentang waktu, kenaikan, dan daftar beban.",
+  "Heavier load. Start again at {0}s.": "Beban lebih berat. Mulai lagi dari {0} dtk.",
   "Add time": "Tambahkan waktu",
   "Targets stay where you set them.": "Target tetap berada di tempat kamu menetapkannya.",
   "Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.": "Capai target repetisi di setiap set agar beban naik di sesi berikutnya. Jika gagal berulang kali, beban akan disesuaikan (deload).",
@@ -3615,6 +3623,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Tautan menuju “{0}”. Temanmu cukup mengetuknya dan menambahkannya ke openGym miliknya. Rutinitas tersimpan langsung di dalam tautan, tanpa perantara server.",
   "Include my weights": "Sertakan beban latihanku",
   "Off: just sets, reps and rest. They pick their own weights.": "Nonaktif: hanya set, repetisi, dan istirahat. Temanmu memilih bebannya sendiri.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Nonaktif: beban awal tidak disertakan. Daftar beban untuk Waktu + beban tetap dibagikan.",
   "So they know who it’s from.": "Agar temanmu tahu pengirimnya.",
   "Share link": "Bagikan tautan",
   "From {0}": "Dari {0}",
@@ -6249,4 +6258,6 @@ export default {
   "Hold each rep (s)": "Tahan tiap repetisi (dtk)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Tiap repetisi: ke posisi, tahan {0} dtk, kembali istirahat. Saat latihan, panduan menghitungnya untukmu.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Untuk rehabilitasi dan gerakan terkontrol: diam di posisi pada tiap repetisi. 0 berarti mati.",
+  "Unlock editing": "Buka kunci pengeditan",
+  "Done editing": "Selesai mengedit",
 };

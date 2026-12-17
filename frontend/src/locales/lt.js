@@ -1,5 +1,7 @@
 // Lithuanian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Du strypai",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Tik sujungtiems strypams, kuriuos galima apkrauti nevienodai. Standartiniai diskai, pradinė masė 0 kg, bendro svorio žingsnis {0} kg.",
   "Add a set at the same weight.": "Pridėk seriją su tuo pačiu svoriu.",
   "At minimum assistance, progress with reps or sets.": "Pasiekus mažiausią pagalbą, didink pakartojimų ar serijų skaičių.",
   "Based on your best recent strength estimate.": "Pagal geriausią pastarojo meto jėgos įvertį.",
@@ -1297,6 +1299,12 @@ export default {
   "Linear progression": "Linijinė progresija",
   "Greyskull LP": "Greyskull LP",
   "Double progression": "Dviguba progresija",
+  "Time + load": "Laikas + svoris",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "Kiekvieną kartą išlaikyk padėtį ilgiausią numatytą laiką, tada padidink svorį ir vėl pradėk nuo trumpiausio laiko.",
+  "Seconds from": "Sekundės nuo",
+  "Seconds up to": "Sekundės iki",
+  "Check the time range, step and weight list.": "Patikrink laiko intervalą, žingsnį ir svorių sąrašą.",
+  "Heavier load. Start again at {0}s.": "Didesnis svoris. Vėl pradėk nuo {0} s.",
   "Add time": "Pridėti laiko",
   "Targets stay where you set them.": "Tikslai lieka ten, kur juos nustatėte.",
   "Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.": "Atlikus visus pakartojimus kiekvienoje serijoje, svoris didinamas. Kelis kartus nepasiekus tikslo, krūvis sumažinamas.",
@@ -3652,6 +3660,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Nuoroda į „{0}“. Draugas ją paspaudžia ir prideda prie savo „openGym“. Programa įterpta į nuorodą, be serverio tarpininko.",
   "Include my weights": "Įtraukti mano svorius",
   "Off: just sets, reps and rest. They pick their own weights.": "Išjungta: tik serijos, pakartojimai ir poilsis. Kiti pasirenka savo svorius.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Išjungus pradiniai svoriai neįtraukiami. Režimo „Laikas + svoris“ svorių sąrašas vis tiek bendrinamas.",
   "So they know who it’s from.": "Kad žinotų, nuo kieno.",
   "Share link": "Dalintis nuoroda",
   "From {0}": "Nuo {0}",
@@ -6280,4 +6289,6 @@ export default {
   "Hold each rep (s)": "Išlaikymas kiekviename pakartojime (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Kiekvienas pakartojimas: į padėtį, išlaikyk {0} s, atgal į ramybę. Treniruotėje vedlys skaičiuoja už tave.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Reabilitacijai ir kontroliuojamam darbui: kiekviename pakartojime sustok padėtyje. 0 išjungta.",
+  "Unlock editing": "Atrakinti redagavimą",
+  "Done editing": "Baigti redaguoti",
 }

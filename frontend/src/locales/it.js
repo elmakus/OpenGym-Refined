@@ -2,6 +2,8 @@
 export const metadata = { description: 'Diario personale di allenamento e peso corporeo' }
 
 export default {
+  "Two posts": "Due perni",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Solo per perni collegati che consentono carichi diversi. Dischi standard, base di 0 kg, incrementi totali di {0} kg.",
   "Add a set at the same weight.": "Aggiungi una serie con lo stesso peso.",
   "At minimum assistance, progress with reps or sets.": "Con l’assistenza minima, progredisci aumentando le ripetizioni o le serie.",
   "Based on your best recent strength estimate.": "In base alla tua migliore stima di forza recente.",
@@ -1258,6 +1260,12 @@ export default {
   'Linear progression': 'Progressione lineare',
   'Greyskull LP': 'Greyskull LP',
   'Double progression': 'Doppia progressione',
+  "Time + load": "Tempo + carico",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "Raggiungi il tempo massimo in ogni tenuta, poi aumenta il carico e riparti dal tempo minimo.",
+  "Seconds from": "Secondi da",
+  "Seconds up to": "Secondi fino a",
+  "Check the time range, step and weight list.": "Controlla l’intervallo di tempo, l’incremento e l’elenco dei pesi.",
+  "Heavier load. Start again at {0}s.": "Carico maggiore. Riparti da {0} s.",
   'Add time': 'Aumenta il tempo',
   'Targets stay where you set them.': 'Gli obiettivi restano come li imposti tu.',
   'Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.': 'Se completi tutte le ripetizioni in ogni serie, il peso sale. Fallimenti ripetuti attivano uno scarico.',
@@ -3656,6 +3664,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Un link a «{0}». Il tuo amico lo tocca e la aggiunge al suo openGym. La routine viaggia dentro il link, nessun server in mezzo.",
   "Include my weights": "Includi i miei pesi",
   "Off: just sets, reps and rest. They pick their own weights.": "Spento: solo serie, ripetizioni e recupero. I pesi li sceglie lui.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Disattivato: i pesi iniziali non vengono inclusi. L’elenco dei pesi di Tempo + peso viene comunque condiviso.",
   "So they know who it’s from.": "Così sa da chi arriva.",
   "Share link": "Condividi link",
   "From {0}": "Da {0}",
@@ -6294,4 +6303,6 @@ export default {
   "Hold each rep (s)": "Tenuta per ripetizione (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Ogni ripetizione: in posizione, tieni {0} s, torna a riposo. Durante l’allenamento una guida conta per te.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Per riabilitazione e lavoro controllato: fermati in posizione a ogni ripetizione. 0 è spento.",
+  "Unlock editing": "Sblocca modifiche",
+  "Done editing": "Termina modifiche",
 }

@@ -1,5 +1,7 @@
 // Hebrew UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "שני מוטות",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "רק למוטות מחוברים שמותר להעמיס עליהם משקל שונה. צלחות רגילות, בסיס 0 ק״ג, מדרגות של {0} ק״ג במשקל הכולל.",
   "Add a set at the same weight.": "אפשר להוסיף סט באותו משקל.",
   "At minimum assistance, progress with reps or sets.": "בסיוע המזערי אפשר להתקדם בעזרת חזרות או סטים נוספים.",
   "Based on your best recent strength estimate.": "לפי אומדן הכוח הטוב ביותר שלך לאחרונה.",
@@ -1094,6 +1096,12 @@ export default {
   "Linear progression": "התקדמות לינארית",
   "Greyskull LP": "Greyskull LP",
   "Double progression": "התקדמות כפולה",
+  "Time + load": "זמן + משקל",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "לאחר הגעה לזמן המרבי בכל החזקה, מעלים משקל ומתחילים שוב מהזמן המזערי.",
+  "Seconds from": "מינימום שניות",
+  "Seconds up to": "מקסימום שניות",
+  "Check the time range, step and weight list.": "יש לבדוק את טווח הזמן, את גודל הצעד ואת רשימת המשקלים.",
+  "Heavier load. Start again at {0}s.": "משקל גבוה יותר. מתחילים שוב ב־{0} שניות.",
   "Add time": "הוספת זמן",
   "Targets stay where you set them.": "היעדים נשארים כפי שנקבעו.",
   "Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.": "משלימים כל חזרה בכל סט והמשקל עולה. החטאות חוזרות מובילות להורדת עומס.",
@@ -3612,6 +3620,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "קישור אל “{0}”. החבר מקיש עליו ומוסיף אותה ל-openGym שלו. השגרה נמצאת בתוך הקישור, בלי שרת באמצע.",
   "Include my weights": "לכלול את המשקלים שלי",
   "Off: just sets, reps and rest. They pick their own weights.": "כבוי: רק סטים, חזרות ומנוחה. הם בוחרים משקלים בעצמם.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "כשהאפשרות כבויה, משקלי ההתחלה לא נכללים. רשימת המשקלים של זמן + משקל עדיין משותפת.",
   "So they know who it’s from.": "כדי שיידעו ממי זה.",
   "Share link": "שיתוף קישור",
   "From {0}": "מאת {0}",
@@ -6191,4 +6200,6 @@ export default {
   "Hold each rep (s)": "החזקה בכל חזרה (ש׳)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "כל חזרה: לתנוחה, החזק {0} ש׳, חזרה למנוחה. באימון מדריך סופר בשבילך.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "לשיקום ולעבודה מבוקרת: עצור בתנוחה בכל חזרה. 0 זה כבוי.",
+  "Unlock editing": "ביטול נעילת העריכה",
+  "Done editing": "סיום עריכה",
 }

@@ -1,5 +1,7 @@
 // Korean UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "두 축",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "양쪽 무게가 달라도 되는 연결된 축에만 사용하세요. 표준 원판, 기본 무게 0kg, 총 무게는 {0}kg 단위.",
   "Add a set at the same weight.": "같은 무게로 한 세트를 추가하세요.",
   "At minimum assistance, progress with reps or sets.": "보조 중량이 최소이면 반복 횟수나 세트 수를 늘리세요.",
   "Based on your best recent strength estimate.": "최근 최고 추정 근력을 기준으로 합니다.",
@@ -1254,6 +1256,12 @@ export default {
   'Linear progression': '선형 증가',
   'Greyskull LP': 'Greyskull LP',
   'Double progression': '이중 점증',
+  "Time + load": "시간 + 중량",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "모든 세트에서 최대 시간까지 버티면 중량을 늘리고 최소 시간부터 다시 시작하세요.",
+  "Seconds from": "최소(초)",
+  "Seconds up to": "최대(초)",
+  "Check the time range, step and weight list.": "시간 범위, 증가 폭, 중량 목록을 확인하세요.",
+  "Heavier load. Start again at {0}s.": "중량을 늘리고 {0}초부터 다시 시작하세요.",
   'Add time': '시간 늘리기',
   'Targets stay where you set them.': '목표는 설정한 그대로 유지됩니다.',
   'Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.': '모든 세트에서 목표 횟수를 채우면 무게가 올라갑니다. 반복해서 실패하면 디로드가 걸립니다.',
@@ -3652,6 +3660,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "“{0}” 링크예요. 친구가 탭하면 자기 openGym에 추가돼요. 루틴은 링크 안에 담겨 가고, 중간에 서버는 없어요.",
   "Include my weights": "내 무게 포함",
   "Off: just sets, reps and rest. They pick their own weights.": "끄면 세트, 횟수, 휴식만 보내요. 무게는 친구가 정해요.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "끄면 시작 중량은 제외됩니다. 시간 + 중량의 중량 목록은 계속 공유됩니다.",
   "So they know who it’s from.": "누가 보냈는지 알 수 있게요.",
   "Share link": "링크 공유",
   "From {0}": "{0} 님이 보냄",
@@ -6284,4 +6293,6 @@ export default {
   "Hold each rep (s)": "매 반복 유지 (초)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "매 반복: 자세를 잡고 {0}초 유지한 뒤 휴식 자세로. 운동 중에는 가이드가 대신 세어 줘요.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "재활과 통제된 운동용: 매 반복마다 그 자세에서 멈춰요. 0이면 꺼짐.",
+  "Unlock editing": "편집 잠금 해제",
+  "Done editing": "편집 완료",
 }

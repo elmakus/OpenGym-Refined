@@ -1,5 +1,7 @@
 // Japanese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "2本の軸",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "左右で異なる負荷をかけられる連動式の軸専用。標準プレート、基礎重量0 kg、合計重量は{0} kg刻み。",
   "Add a set at the same weight.": "同じ重量で1セット追加します。",
   "At minimum assistance, progress with reps or sets.": "補助が最小になったら回数やセット数を増やします。",
   "Based on your best recent strength estimate.": "最近の推定筋力の最高値に基づいています。",
@@ -1000,6 +1002,12 @@ export default {
   "Linear progression": "リニアプログレッション",
   "Greyskull LP": "Greyskull LP",
   "Double progression": "ダブルプログレッション",
+  "Time + load": "時間＋重量",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "毎回の保持時間が上限に達したら、重量を増やして下限の時間からやり直します。",
+  "Seconds from": "最短（秒）",
+  "Seconds up to": "最長（秒）",
+  "Check the time range, step and weight list.": "時間の範囲、増分、重量リストを確認してください。",
+  "Heavier load. Start again at {0}s.": "重量を増やし、{0}秒から再開します。",
   "Add time": "時間を延ばす",
   "Targets stay where you set them.": "目標は設定した値のままです。",
   "Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.": "全セットで目標回数を達成すると重量が増えます。未達成が続くと負荷を軽減します。",
@@ -3275,6 +3283,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "「{0}」のリンクです。友達がタップすると、自分のopenGymに追加できます。ルーティンはリンク自体に含まれており、サーバーを経由しません。",
   "Include my weights": "自分の重量も含める",
   "Off: just sets, reps and rest. They pick their own weights.": "オフの場合はセット数、回数、休憩のみ。重量は受け取った人が設定します。",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "オフにすると開始重量は共有されません。「時間＋重量」の重量リストは引き続き共有されます。",
   "So they know who it’s from.": "誰から届いたか分かるように。",
   "Share link": "リンクを共有",
   "From {0}": "{0}から",
@@ -6216,4 +6225,6 @@ export default {
   "Hold each rep (s)": "各レップのキープ（秒）",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "各レップ：姿勢をとって{0}秒キープし、元に戻す。ワークアウト中はガイドが数えてくれます。",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "リハビリやコントロール重視の練習に：各レップでその姿勢で止まります。0でオフ。",
+  "Unlock editing": "編集ロックを解除",
+  "Done editing": "編集を終了",
 }

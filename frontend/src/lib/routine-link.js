@@ -105,7 +105,8 @@ const stripWeights = e => {
 
 /**
  * One routine as the link's plan file. `weights` keeps the sender's weights (off: sets, reps,
- * times, rest and the rest of the prescription only); `from` is the sender's name, or nothing.
+ * times, rest and the rest of the prescription only, including a Time + load exercise's
+ * available added loads); `from` is the sender's name, or nothing.
  */
 export function routineLinkBundle(S, routine, { weights = false, from = '' } = {}) {
   if (!routine || !Array.isArray(routine.ex) || !routine.ex.length) throw linkError('empty')

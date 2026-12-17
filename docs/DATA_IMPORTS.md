@@ -176,6 +176,11 @@ On the **Plan** screen, tap the share icon:
   never overwritten.
 - **Print / Save as PDF** gives you a clean printout.
 
+Refined's **Time + load** rule travels with a plan file or a routine link, including its duration
+range and list of available added loads. Turning off **Include my weights** on a routine link
+omits the preset starting weight, not the available loads the rule uses.
+The receiving app needs a version that supports this rule.
+
 An export always contains every routine. To share only some of them, import the file into the
 [demo](https://opengym.ch/demo/), delete what you don't want, and export again. The
 demo keeps everything in your browser; nothing is uploaded. The same trick works for building a plan

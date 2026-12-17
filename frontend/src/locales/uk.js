@@ -1,5 +1,7 @@
 // Ukrainian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Два штирі",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Лише для з’єднаних штирів, які можна навантажувати нерівномірно. Стандартні диски, базова вага 0 кг, крок загальної ваги {0} кг.",
   "Add a set at the same weight.": "Додайте підхід із тією самою вагою.",
   "At minimum assistance, progress with reps or sets.": "За мінімальної допомоги збільшуйте кількість повторень або підходів.",
   "Based on your best recent strength estimate.": "За найкращою нещодавньою оцінкою вашої сили.",
@@ -1073,6 +1075,12 @@ export default {
   'Linear progression': 'Лінійна прогресія',
   'Greyskull LP': 'Greyskull LP',
   'Double progression': 'Подвійна прогресія',
+  "Time + load": "Час + вага",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "Коли в кожному підході втримаєш положення максимальний час, збільш вагу й знову почни з мінімального часу.",
+  "Seconds from": "Секунди від",
+  "Seconds up to": "Секунди до",
+  "Check the time range, step and weight list.": "Перевір діапазон часу, крок і список ваг.",
+  "Heavier load. Start again at {0}s.": "Більша вага. Почни знову з {0} с.",
   'Add time': 'Додавати час',
   'Targets stay where you set them.': 'Цілі лишаються такими, якими ти їх задав.',
   'Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.': 'Виконав усі повторення в усіх підходах, і вага зростає. Повторні невдачі запускають розвантаження.',
@@ -3649,6 +3657,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Посилання на «{0}». Друг натискає на нього й додає у свій openGym. Тренування їде всередині посилання, без сервера посередині.",
   "Include my weights": "Додати мої ваги",
   "Off: just sets, reps and rest. They pick their own weights.": "Вимк.: лише підходи, повтори й відпочинок. Ваги оберуть самі.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Вимкнено: початкові ваги не передаються. Список ваг для режиму «Час + вага» все одно передається.",
   "So they know who it’s from.": "Щоб знали, від кого.",
   "Share link": "Поділитися посиланням",
   "From {0}": "Від {0}",
@@ -6281,4 +6290,6 @@ export default {
   "Hold each rep (s)": "Утримання в кожному повторі (с)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Кожен повтор: у позицію, утримуй {0} с, назад у спокій. На тренуванні підказка рахує за тебе.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Для реабілітації та контрольованої роботи: завмирай у позиції на кожному повторі. 0 = вимк.",
+  "Unlock editing": "Розблокувати редагування",
+  "Done editing": "Завершити редагування",
 }

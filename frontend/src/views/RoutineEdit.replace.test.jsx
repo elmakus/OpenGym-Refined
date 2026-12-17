@@ -21,7 +21,7 @@ import { EXIDX } from '../lib/exercises.ts'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const clone = value => JSON.parse(JSON.stringify(value))
-const BENCH = '0025', DB_BENCH = '0289', ROW = '0027'
+const BENCH = '0025', DB_BENCH = '0289', ROW = '0027', FLY = '0596'
 const benchSlot = { id: BENCH, sg: 'g1', sets: 4, mode: 'reps', reps: 6, weight: 80, prog: 'double', repsMin: 4, note: 'touch and go', restSec: 180 }
 const rowSlot = { id: ROW, sg: 'g1', sets: 3, mode: 'reps', reps: 10, weight: 50 }
 let root, host, picker
@@ -70,6 +70,22 @@ describe('RoutineEdit — Replace exercise', () => {
     expect(slots()).toEqual([{ ...benchSlot, id: DB_BENCH }, rowSlot])
     expect(picker.close).toHaveBeenCalledOnce()
     expect(useUI.getState().toastMsg).toBe('Replaced with “Dumbbell Bench Press”')
+  })
+
+  it('opens the normal editor instead of quick-saving an unavailable carried load', () => {
+    mount()
+    act(() => useStore.getState().update(s => {
+      s.routines[0].ex[0].weight = 33
+      s.stackWeights = { [FLY]: { unit: 'kg', weights: [5, 10, 15, 20, 25, 30, 35] } }
+    }))
+    const onPick = openReplace()
+    act(() => onPick(EXIDX[FLY], true))
+    expect(slots()[0]).toMatchObject({ id: BENCH, weight: 33 })
+    expect(picker.close).not.toHaveBeenCalled()
+    const [exercise, cfg, , , , , , label] = sheets.exConfigSheet.mock.lastCall
+    expect(exercise.id).toBe(FLY)
+    expect(cfg.weight).toBe(33)
+    expect(label).toBe('Replace')
   })
 
   it('a tapped picker row opens the new exercise\'s settings at the slot\'s numbers first', () => {

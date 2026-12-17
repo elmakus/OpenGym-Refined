@@ -18,28 +18,28 @@
 
 import { modeOf, repStep, rerampWarmups, isBw, isPerSide, entryExcluded, entryRoutineId, lastAcrossRoutines, restPauseGoal } from './history.ts'
 import { betterWeight, isAssisted, isLoadedEq, defaultIncrement, weightIncrement } from './exercises.ts'
-import { enteringGroupStage, massAt, resistanceOf, unweighted, workFact } from './work-evidence.ts'
+import { enteringGroupStage, massAt, resistanceOf, unweighted, validLoad, workFact } from './work-evidence.ts'
 import { isWarmupRow, isSideSet, syncSideAggregate, makeSideSet, isRestPauseSet } from './workout-model.ts'
-import { snapWeight, addStep, loadChoices } from './plates.ts'
+import { snapWeight, addStep, canTimeLoad, loadChoices } from './plates.ts'
 import { adpPrescription } from './adp.ts'
 import { normalizeRepRange } from './rep-range.js'
 import { nextRung } from './ladders.js'
 import { gymSplitView } from './gym-split.js'
 import { isPyramid } from './pyramid.js'
 import { backoffAt, backoffPctOf } from './backoff.js'
-import { ownedKindFor, ownedUp, ownedDeload, ownedAround, roundRecommendation } from './dumbbells.ts'
+import { cleanWeights, ownedKindFor, ownedUp, ownedDeload, ownedAround, roundRecommendation } from './dumbbells.ts'
 import { best1RM } from './onerm.ts'
 import { isTmPolicy, wendlerPrescription, accumulationPrescription, wendlerWeekNext } from './training-max.ts'
 import type { WarmupStep } from '../types/history.ts'
 import type { Entry, Routine, SetRow, State } from '../types/model.ts'
 import type { CaptureLoad, DeloadCandidate, ExerciseCfg, LoadChoice, LoadReason, NativeRule, Planned, Prescription, ProgPolicy, Session, SessionRead, Why } from '../types/training.ts'
 
-export const POLICIES: ProgPolicy[] = ['off', 'linear', 'adp', 'greyskull', 'double', 'steady', 'triple', 'undulating', 'density', 'ladder', 'time', 'wendler', 'accumulation']
+export const POLICIES: ProgPolicy[] = ['off', 'linear', 'adp', 'greyskull', 'double', 'steady', 'triple', 'undulating', 'density', 'ladder', 'time', 'time-load', 'wendler', 'accumulation']
 
 // Which policies can sensibly drive which logging mode.
 export const POLICIES_FOR: Record<string, string[]> & { reps: string[]; time: string[]; cardio: string[] } = {
   reps: ['off', 'linear', 'adp', 'greyskull', 'double', 'steady', 'triple', 'undulating', 'density', 'ladder', 'wendler', 'accumulation'],
-  time: ['off', 'time'],
+  time: ['off', 'time', 'time-load'],
   cardio: ['off']
 }
 // The rules a whole routine or the profile can default to: the training-max rules (lib/training-max.ts)
@@ -58,6 +58,7 @@ export const POLICY_NAME: Record<ProgPolicy, string> = {
   density: 'Shorter rests',
   ladder: 'Skill ladder',
   time: 'Add time',
+  'time-load': 'Time + load',
   wendler: '5/3/1',
   accumulation: 'Accumulation / intensification'
 }
@@ -73,6 +74,7 @@ export const POLICY_DESC: Record<ProgPolicy, string> = {
   density: 'Same weight, a bit less rest each time every set is clean. At your shortest rest the weight goes up and the rest starts over.',
   ladder: 'For bodyweight skills. One more rep each clean session up to the top of the range, then the next, harder variation of the ladder, back at the bottom.',
   time: 'Hold every set for the full duration and the target goes up.',
+  'time-load': 'Reach the upper time in every hold, then add weight and restart at the lower time.',
   wendler: 'Four weeks on a training max: 5s, 3s, then 5/3/1 with the last set as many reps as you can, then a light week. Every new cycle the training max goes up a step.',
   accumulation: 'Build reps at a light share of your training max up to the top of the range, then a few heavy sessions of low reps. After those the training max goes up and it starts over.'
 }
@@ -131,6 +133,7 @@ export function policyFor(cfg: ExerciseCfg | null | undefined, routine?: Pick<Ro
   const pick: string = (cfg && cfg.prog) || (routine && routine.prog) || (m === 'reps' ? fallback || 'linear' : 'off')
   // A training-max rule needs a TM of the lift's own: one a routine or the profile names is not followed.
   if (isTmPolicy(pick) && !(cfg && cfg.prog === pick)) return 'off'
+  if (pick === 'time-load' && (cfg?.prog !== pick || !canTimeLoad(cfg))) return 'off'
   if (pick === 'adp' && m === 'reps' && unweighted(resistanceOf(cfg || {}))) return 'linear'
   return allowed.includes(pick) ? pick : 'off'
 }
@@ -338,8 +341,15 @@ export function readSession(entry: Entry | null | undefined, fallback?: Exercise
   if (mode === 'time') {
     const goal = target.sec || 0
     const held = sets.map(s => (s.done ? (s.sec || 0) : 0))
+    // A maximum load is not evidence of a common one. Check the prescribed rows in
+    // place: skipping an undone side must never let a bonus hold stand in for it.
+    const w = sets[0]?.w
+    const common = entry?.planned?.policy === 'time-load' && entry.target?.prog === 'time-load' &&
+      enough && Number.isInteger(target.sets) && target.sets! > 0 && target.sets === entry.planned.sets &&
+      validLoad(w) && sets.every((s, i) => s.done && Number.isFinite(s.sec) && s.sec! > 0 && s.w === w &&
+        !s.sides && (isPerSide(target) ? s.side === (i % 2 ? 'R' : 'L') : s.side == null))
     return {
-      mode, target, goal, held,
+      mode, target, goal, held, ...(common ? { timeLoadWeight: w } : {}),
       weight: loadOf(entry, sets),
       best: Math.max(0, ...held),
       ok: goal > 0 && enough && held.length > 0 && held.every(h => h >= goal)
@@ -373,6 +383,7 @@ export function readSession(entry: Entry | null | undefined, fallback?: Exercise
   // built with back-off sets carries the step; every other session reads exactly as before.
   const step = entry && entry.target ? Number(entry.target.backoffStep) || 0 : 0
   const top = step > 0 && sets.length ? Number(sets[0]!.w) || 0 : 0
+  const frozenBackoffs = step > 0 && Array.isArray(target.rowWeights) ? target.rowWeights : []
   // A training-max session (lib/training-max.ts) planned each row's weight: a row taken lighter than
   // planned is not the row done. Only a session built under such a rule carries both stamps.
   const rowW = entry && entry.target && Number(target.tm) > 0 && Array.isArray(target.rowWeights) && !isAssisted({ id: entry.id })
@@ -386,7 +397,7 @@ export function readSession(entry: Entry | null | undefined, fallback?: Exercise
     ? planW[k]! - 0.05 : (topW * pct) / 100 - weightIncrement(target) / 2)
   const heavyEnough = (s: SetRow, k: number) => (rowW ? (Number(s.w) || 0) >= (rowW[k] ?? 0) - 0.05
     : pct ? k === 0 || !(topW > 0) || (Number(s.w) || 0) >= pctFloor(k)
-      : !(top > 0) || k === 0 || (Number(s.w) || 0) >= backoffAt(top, k, step) - 0.05)
+      : !(top > 0) || k === 0 || (Number(s.w) || 0) >= (Number(frozenBackoffs[k]) || backoffAt(top, k, step)) - 0.05)
   const reps = sets.map((s, k) => (s.done && heavyEnough(s, k) ? (s.r || 0) : 0))
   if (pct) {
     const goal0 = rowGoals ? rowGoals[0] ?? 0 : (target.reps || 0)
@@ -457,6 +468,43 @@ function sessionsIn(S: State, exId: string | undefined, fallback: ExerciseCfg | 
       ...(entry.group ? { group: entry.group } : {}), ...session })
   })
   return out
+}
+
+export function validTimeLoad(cfg: ExerciseCfg): cfg is ExerciseCfg & { sec: number; secMax: number } {
+  const { sec, secMax, inc = DEFAULT_SEC_INCREMENT } = cfg
+  return Number.isSafeInteger(sec) && Number.isSafeInteger(secMax) && sec! > 0 && secMax! > sec! &&
+    Number.isSafeInteger(inc) && inc > 0 && cleanWeights(cfg.timeLoadWeights, true).length > 0
+}
+
+function timeLoadPrescription(S: State, cfg: ExerciseCfg, routine: Routine | null | undefined, loads: ReturnType<typeof loadChoices>): Prescription {
+  const policy = 'time-load'
+  if (!validTimeLoad(cfg)) return { policy, kind: 'off' }
+  const low = cfg.sec, high = cfg.secMax
+  // A missing target must not inherit the new slot's policy as historical evidence.
+  const last = sessionsFor(S, cfg.id, { mode: 'time' }, routine?.id).filter(s => s.mode === 'time').at(-1)
+  // An unstamped hold or a different cycle cannot earn a promotion. A step edit
+  // alone leaves the cycle intact: today's step is applied to the last goal.
+  if (!last || (routine?.id && !lastAcrossRoutines(S) && last.rid !== routine.id) ||
+      last.planned?.policy !== policy || last.target.prog !== policy ||
+      !canTimeLoad({ ...last.target, id: cfg.id }) || isPerSide(last.target) !== isPerSide(cfg) ||
+      planChanged(last.planned, cfg) || last.target.secMax !== high ||
+      !Number.isSafeInteger(last.goal) || last.goal < low || last.goal > high || !loads.valid(last.target.weight)) {
+    return { policy, kind: 'first', sec: low, weight: loads.valid(cfg.weight) ? cfg.weight : 0,
+      why: last ? ['Plan changed, so starting from your new target.'] : ['Nothing logged yet, so this session sets the baseline.'] }
+  }
+  const w = last.timeLoadWeight
+  if (!last.ok || !loads.valid(w)) {
+    return { policy, kind: 'hold', sec: last.goal, weight: last.target.weight, why: ['Targets stay where you set them.'] }
+  }
+  if (last.held?.every(sec => sec >= high)) {
+    const next = loads.step(w, 1)
+    if (loads.valid(next) && next > w) {
+      return { policy, kind: 'up', sec: low, weight: next, why: ['Heavier load. Start again at {0}s.', low] }
+    }
+    return { policy, kind: 'hold', sec: high, weight: w, why: ['No heavier option is available.'] }
+  }
+  const sec = Math.min(high, last.goal + (cfg.inc ?? DEFAULT_SEC_INCREMENT))
+  return { policy, kind: 'up', sec, weight: w, why: ['Held every set for the full time. Target goes up by {0}s.', sec - last.goal] }
 }
 
 // --- triple progression (issue #179) ---------------------------------------------------------
@@ -604,13 +652,11 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
   const mode = modeOf(cfg)
   const policy = policyFor(cfg, routine, mode, profileRule(S))
   if (policy === 'adp') return adpPrescription(S, cfg, first, MAX_BW_SETS, supplied, capture)
+  if (policy === 'time-load') return timeLoadPrescription(S, cfg, routine, supplied ?? loadChoices(S, cfg))
   // An exercise kept per gym (#988, lib/gym-split.js) progresses from this gym's (or brand's)
   // sessions only: 15 kg on one cable stack says nothing about the next weight on another.
   S = gymSplitView(S, cfg?.id)
   const unit = S.unit || 'kg'
-  const inc = mode === 'time'
-    ? (cfg.inc! > 0 ? cfg.inc! : DEFAULT_SEC_INCREMENT)
-    : weightIncrement(cfg, unit)
   if (policy === 'off') return { policy, kind: 'off' }
   // An assistance machine progresses downwards: the stack carries part of your weight, so the
   // reward for a clean session is less help, and a stall means taking more (issue #232). Only
@@ -622,6 +668,7 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
   // Without a list, null, and the increment's grid decides as it always did. A machine with its
   // own stack listed (#688) walks that list the same way.
   const loads = supplied ?? loadChoices(S, cfg)
+  const inc = mode === 'time' ? (cfg.inc! > 0 ? cfg.inc! : DEFAULT_SEC_INCREMENT) : loads.inc
   const owned = mode === 'reps' && !assisted ? loads.list : null
   const note = (rule: NativeRule, selected: number, details: Partial<Extract<LoadReason, { kind: 'native' }>> = {}) => {
     if (last) capture?.({ kind: 'native', rule, policy, selected, d: last.d, w: last.weight, goal: last.goal, low: last.low, ok: last.ok, ...details })
@@ -1170,8 +1217,8 @@ function tmPrescription(S: State, cfg: ExerciseCfg, policy: string, { inc, unit,
  * isAssisted): an assistance machine, whose warm-ups ramp down from more help instead.
  */
 export function applyPrescription(sets: SetRow[], p: Prescription | null | undefined, step: WarmupStep = 2.5, floor: number = 0, assisted: boolean = false, reason?: LoadReason): SetRow[] {
-  // A first session has nothing to prescribe from, except triple progression's start of a cycle.
-  if (!p || p.kind === 'off' || (p.kind === 'first' && !p.rowReps && p.policy !== 'adp')) return sets
+  // An explicit baseline (including zero added weight) outranks the last logged row.
+  if (!p || p.kind === 'off' || (p.kind === 'first' && !p.rowReps && p.policy !== 'adp' && p.policy !== 'time-load')) return sets
   const out = sets.map(s => {
     // Never rewrite a logged set (a ticked warm-up falling through here would be the data-loss
     // the cascade fix removed, two files over). The prescription speaks to the work rows; an

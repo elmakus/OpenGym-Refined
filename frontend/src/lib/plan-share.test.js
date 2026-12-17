@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildPlanBundle, mergePlan, parsePlan } from './plan-share.js'
+import { buildSessionEntries } from './session-start.js'
 
 // There was no test file for plan sharing at all, which is how a whole prescription field
 // went missing without anyone noticing.
@@ -8,6 +9,47 @@ const stateWith = ex => ({
   week: {}, customEx: [],
 })
 const roundTrip = ex => parsePlan(JSON.stringify(buildPlanBundle(stateWith(ex), 'Plan'))).routines[0].ex[0]
+
+describe('Time + load plan files', () => {
+  const hold = { id: '0715', mode: 'time', prog: 'time-load', sets: 2, side: true, sec: 30,
+    secMax: 60, inc: 5, weight: 1.25, timeLoadWeights: [0, 1, 1.25, 2, 2.5] }
+
+  it('keeps the complete paired hold cycle through a JSON plan export and import', () => {
+    const file = JSON.stringify(buildPlanBundle(stateWith(hold), 'Core'))
+    const target = { unit: 'kg', routines: [], workouts: [] }
+    mergePlan(target, parsePlan(file))
+    const routine = target.routines[0]
+    expect(routine.ex[0]).toMatchObject(hold)
+    const [entry] = buildSessionEntries(target, routine)
+    expect(entry.plan.kind).not.toBe('off')
+    expect(entry.sets.map(s => [s.side, s.sec, s.w])).toEqual([
+      ['L', 30, 1.25], ['R', 30, 1.25], ['L', 30, 1.25], ['R', 30, 1.25],
+    ])
+  })
+
+  it('keeps a fractional preset on its exact list when an existing importer converts units', () => {
+    const file = buildPlanBundle(stateWith(hold), 'Core')
+    const target = { unit: 'lb', routines: [], workouts: [] }
+    mergePlan(target, parsePlan(file, 'kg'))
+    const routine = target.routines[0]
+    const cfg = routine.ex[0]
+    expect(cfg).toMatchObject({ sec: 30, secMax: 60, inc: 5, weight: 2.756 })
+    expect(cfg.timeLoadWeights).toEqual([0, 2.205, 2.756, 4.409, 5.512])
+    expect(parsePlan(file, 'lb').routines[0].ex[0]).toEqual(cfg)
+    const [entry] = buildSessionEntries(target, routine)
+    expect(entry.sets.every(s => s.w === cfg.weight)).toBe(true)
+  })
+
+  it('normalizes lists and leaves invalid or old incomplete prescriptions inactive', () => {
+    const imported = ex => parsePlan({ opengym_plan: 1, ...stateWith(ex) }).routines[0].ex[0]
+    expect(imported({ ...hold, timeLoadWeights: [1.25, '1', 1, {}, '', -1, 10000, 0] }).timeLoadWeights).toEqual([0, 1, 1.25])
+    for (const ex of [{ ...hold, secMax: 30 }, { ...hold, timeLoadWeights: undefined },
+      { ...hold, timeLoadWeights: ['', null, -1] }, { ...hold, prog: 'time' }]) {
+      expect(imported(ex)).not.toHaveProperty('secMax')
+      expect(imported(ex)).not.toHaveProperty('timeLoadWeights')
+    }
+  })
+})
 
 describe('plan-share units', () => {
   it('exports a unit and converts every load prescription at the import boundary', () => {

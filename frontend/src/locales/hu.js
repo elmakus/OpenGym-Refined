@@ -1,5 +1,7 @@
 // Hungarian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Két tüske",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Csak egyenlőtlenül is terhelhető, összekapcsolt tüskékhez. Normál tárcsák, 0 kg alapsúly, az összsúly lépésköze {0} kg.",
   "Add a set at the same weight.": "Adj hozzá egy sorozatot ugyanazzal a súllyal.",
   "At minimum assistance, progress with reps or sets.": "Minimális rásegítésnél növeld az ismétlések vagy sorozatok számát.",
   "Based on your best recent strength estimate.": "A közelmúlt legjobb erőbecslése alapján.",
@@ -1226,6 +1228,12 @@ export default {
   'Linear progression': 'Lineáris progresszió',
   'Greyskull LP': 'Greyskull LP',
   'Double progression': 'Dupla progresszió',
+  "Time + load": "Idő + súly",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "Minden kitartásnál érd el a felső időhatárt, majd növeld a súlyt, és kezdd újra az alsó időhatártól.",
+  "Seconds from": "Minimum (mp)",
+  "Seconds up to": "Maximum (mp)",
+  "Check the time range, step and weight list.": "Ellenőrizd az időtartományt, a lépésközt és a súlylistát.",
+  "Heavier load. Start again at {0}s.": "Nagyobb súly. Kezdd újra {0} mp-től.",
   'Add time': 'Idő növelése',
   'Targets stay where you set them.': 'A célértékek ott maradnak, ahova beállítottad őket.',
   'Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.': 'Ha minden sorozatban minden ismétlést teljesítesz, a súly emelkedik. Ismételt kihagyás deloadot indít.',
@@ -3655,6 +3663,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Link ehhez: „{0}”. A barátod rákoppint, és hozzáadja a saját openGymjéhez. Az edzésterv a linkben utazik, nincs köztes szerver.",
   "Include my weights": "A súlyaim is menjenek",
   "Off: just sets, reps and rest. They pick their own weights.": "Ki: csak sorozatok, ismétlések és pihenő. A súlyt ők választják.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Kikapcsolva: a kezdősúlyokat nem küldi el. Az Idő + súly súlylistája továbbra is megosztásra kerül.",
   "So they know who it’s from.": "Hogy tudják, kitől jön.",
   "Share link": "Link megosztása",
   "From {0}": "{0} küldte",
@@ -6287,4 +6296,6 @@ export default {
   "Hold each rep (s)": "Tartás ismétlésenként (mp)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Minden ismétlés: pozícióba, tartsd {0} mp-ig, vissza nyugalomba. Edzés közben egy útmutató számol helyetted.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Rehabilitációhoz és kontrollált munkához: minden ismétlésnél maradj a pozícióban. 0 = ki.",
+  "Unlock editing": "Szerkesztés feloldása",
+  "Done editing": "Szerkesztés befejezése",
 }

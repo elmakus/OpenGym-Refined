@@ -13,7 +13,7 @@ import { exerciseOf as exOf, weightIncrement, defaultIncrement } from './exercis
 import { usesBar, barTypeWeight } from './bar.ts'
 import { isBw, modeOf } from './history/modes.ts'
 import { helps, massAt, resistanceOf, validLoad } from './work-evidence.ts'
-import { bellsIn, dbLoadFor, ownedWeightsFor, ownedFloor, ownedDown, ownedUp, STACK_EQ } from './dumbbells.ts'
+import { bellsIn, cleanWeights, dbLoadFor, ownedWeightsFor, ownedFloor, ownedDown, ownedUp, STACK_EQ } from './dumbbells.ts'
 import type { Millis, State, WeightUnit } from '../types/model.ts'
 import type { DropGrid, ExerciseCfg, LoadBasis, LoadChoice } from '../types/training.ts'
 import type { ExOrId, LoadKind, PlateInventory, PlateStack, RowLoad } from '../types/library.ts'
@@ -129,13 +129,13 @@ export function withoutPlateSize(S: PlateState, w: unknown, now: Millis = Date.n
 export const withStandardPlates = (S: PlateState, now: Millis = Date.now()): PlateLists => ({ ...(S?.plates || {}), [unitOf(S)]: { _ts: now } })
 
 /**
- * An exercise's own loading as S.loadKind stores it: 'pairs' | 'single' | 'none', or null when
+ * An exercise's own loading as S.loadKind stores it: 'pairs' | 'single' | 'balanced' | 'none', or null when
  * the equipment decides. A bare string is how the first builds of plate loading stored it, and
  * still reads as that kind.
  */
 export function loadKindOf(value: unknown): LoadKind | null {
   const k = value && typeof value === 'object' ? (value as { kind?: unknown }).kind : value
-  return k === 'pairs' || k === 'single' || k === 'none' ? k : null
+  return k === 'pairs' || k === 'single' || k === 'balanced' || k === 'none' ? k : null
 }
 
 /** S.loadKind with the exercise's loading set to `kind`, or back on its equipment's for null. */
@@ -223,10 +223,22 @@ export function plateDelta(prev: number[] | null | undefined, next: number[] | n
   return { strip: strip.sort(desc), add: add.sort(desc) }
 }
 
+// Only an explicit choice can say that a machine's two linked posts allow unequal loads.
+export function canBalance(S: PlateState, cfg: ExerciseCfg): boolean {
+  const eq = exOf(cfg.id)?.eq
+  return (eq === 'leverage machine' || eq === 'sled machine' || eq === 'smith machine')
+    && unitOf(S) === 'kg' && modeOf(cfg) === 'reps' && !cfg.side && resistanceOf(cfg) === 'external'
+    && baseWeightFor(S, cfg.id) === 0 && !ownedWeightsFor(S, cfg)
+}
+
+export const POST_STEP = 1.25
+const onPostGrid = (w: unknown): w is number =>
+  validLoad(w) && w < 10000 && Number.isSafeInteger(w * Q) && (w * Q) % (POST_STEP * Q) === 0
+
 /**
  * How an exercise's weight is loaded: 'pairs' (a bar or a two-post machine — plates split per
  * side beyond the bar), 'single' (one stack: dip belt, landmine, plate-loaded machine, sled — all
- * of it beyond the base weight), 'none' (dumbbells, kettlebells, cables, pin machines, bands).
+ * of it beyond the base weight), 'balanced' (two linked posts), 'none' (dumbbells, kettlebells, cables, pin machines, bands).
  * The user's own choice in S.loadKind (loadKindOf) wins; otherwise bar equipment → pairs,
  * body-weight and "weighted" exercises and sleds → single (the added load is what you hang on),
  * the rest → none.
@@ -236,7 +248,7 @@ export function loadKindFor(S: PlateState, cfgOrId: string | ExerciseCfg | null 
   const cfg = typeof cfgOrId === 'string' ? { id: cfgOrId } : (cfgOrId || {})
   const ex = exOf(cfg.id)
   const own = loadKindOf(S?.loadKind?.[cfg.id!])
-  if (own) return own
+  if (own && (own !== 'balanced' || canBalance(S, cfg))) return own
   if (usesBar(ex)) return 'pairs'
   if (ex?.eq === 'band' || ex?.eq === 'resistance band') return 'none'
   if (SINGLE_EQ.has(ex?.eq) || isBw(cfg)) return 'single'
@@ -263,6 +275,16 @@ export function baseWeightFor(S: PlateState, exOrId: ExOrId): number {
  *   → { kind, perSide, plates, missing, barOnly }
  */
 export function rowLoad(kind: string | null | undefined, weight: unknown, base: unknown, inv: PlateInventory | null | undefined): RowLoad | null {
+  if (kind === 'balanced') {
+    if (base !== 0 || !onPostGrid(weight) || !weight) return null
+    // Balance first, giving the spare step to the right. Each post can use as many
+    // standard plates as fit: the 5 kg multiples plus 2.5 and 1.25 make greedy optimal.
+    const perSide = Math.floor(weight / POST_STEP / 2) * POST_STEP
+    const stock = inventoryFor({ unit: 'kg' }).map(({ w }) => ({ w, n: Math.floor((weight - perSide) / w) }))
+    const left = plateStack(perSide, stock), right = plateStack(weight - perSide, stock)
+    if (left.missing || right.missing) return null
+    return { kind, barOnly: false, perSide, plates: left.plates, rightPlates: right.plates, missing: 0 }
+  }
   if (kind !== 'pairs' && kind !== 'single') return null
   const w = num(weight)
   if (!(w > 0)) return null
@@ -278,10 +300,12 @@ export function rowLoad(kind: string | null | undefined, weight: unknown, base: 
   return { kind, barOnly: false, perSide, plates, missing }
 }
 
+const sameStack = (a: number[] = [], b: number[] = []) => a.length === b.length && a.every((w, i) => w === b[i])
+
 /** Two rows load the same when their stacks match, both are (or are not) bar-only, and the same amount is missing. */
 export const sameLoad = (a: RowLoad | null | undefined, b: RowLoad | null | undefined): boolean =>
   !!a && !!b && a.barOnly === b.barOnly && !!a.underBar === !!b.underBar && a.missing === b.missing
-  && a.plates.length === b.plates.length && a.plates.every((w, i) => w === b.plates[i])
+  && sameStack(a.plates, b.plates) && sameStack(a.rightPlates, b.rightPlates)
 
 /**
  * Where a drop-set's next weight may land (lib/workout-model.js nextDropWeight): on the dumbbells
@@ -296,6 +320,7 @@ export function dropGrid(S: PlateState, cfg: ExerciseCfg | null | undefined): Dr
   const owned = ownedWeightsFor(S, cfg)
   if (owned) return w => ownedFloor(owned, w)
   const kind = loadKindFor(S, cfg)
+  if (kind === 'balanced') return POST_STEP
   if (ownsPlates(S) && (kind === 'pairs' || kind === 'single')) {
     const base = baseWeightFor(S, cfg?.id)
     const inv = inventoryFor(S)
@@ -376,18 +401,23 @@ export function loadBasisFor(S: PlateState, cfg: ExerciseCfg): LoadBasis | undef
   if (STACK_EQ.has(eq)) return cfg.side ? 'side' : 'total'
 }
 
+export const canTimeLoad = (cfg: ExerciseCfg) => modeOf(cfg) === 'time' && loadBasisFor(undefined, cfg) === 'added'
+
 /** Amounts as entered. Direction here is numerical: less help means harder. */
 export function loadChoices(S: PlateState, cfg: ExerciseCfg, mass?: number | null) {
   const kind = resistanceOf(cfg), assisted = helps(kind)
   if (kind === 'assisted' && mass === undefined && S) mass = massAt(S)
   const limit = kind === 'assisted' && mass && mass > 0 ? mass : Infinity
   const timed = modeOf(cfg) === 'time'
-  const inc = timed ? defaultIncrement(cfg.id, S?.unit) : weightIncrement(cfg, S?.unit)
-  const inventory = ownedWeightsFor(S, cfg) ?? plateWeights(S, cfg)
+  const timeLoad = cfg.prog === 'time-load' && canTimeLoad(cfg)
+  const balanced = !timeLoad && loadKindFor(S, cfg) === 'balanced'
+  const inc = balanced ? POST_STEP : timed ? defaultIncrement(cfg.id, S?.unit) : weightIncrement(cfg, S?.unit)
+  const inventory = timeLoad ? cleanWeights(cfg.timeLoadWeights, true)
+    : balanced ? null : ownedWeightsFor(S, cfg) ?? plateWeights(S, cfg)
   // A timed hold can be performed without the optional weight.
   const list = inventory && timed && !assisted && inventory[0] !== 0 ? [0, ...inventory]
     : inventory && limit !== Infinity ? inventory.filter(w => w < limit) : inventory
-  const error = (w: unknown) => w == null ? 'missing' : !validLoad(w) ? 'load'
+  const error = (w: unknown) => w == null ? 'missing' : !validLoad(w) || (balanced && !onPostGrid(w)) ? 'load'
     : w >= limit ? 'assistance' : list && !list.includes(w) ? 'load' : undefined
   const valid = (w: unknown): w is number => !error(w)
   const step = (w: number | null | undefined, dir: number, pick?: LoadChoice) => {
@@ -441,12 +471,13 @@ export function loadChoices(S: PlateState, cfg: ExerciseCfg, mass?: number | nul
   }
   const conservative = (w: number, pick?: LoadChoice) => {
     if (valid(w)) return w
+    if (balanced) return null
     if (pick) { pick.target = w; pick.choice = assisted ? 'up' : 'down' }
     return assisted ? ownedUp(list, w) : ownedDown(list, w)
   }
-  const suggested = (w: number, pick?: LoadChoice) => conservative(w, pick) ?? nearest(w, undefined, 0, pick)
+  const suggested = (w: number, pick?: LoadChoice) => conservative(w, pick) ?? (balanced ? null : nearest(w, undefined, 0, pick))
   const ramp = list ? { weights: list, unit: unitOf(S) } : (limit === Infinity ? inc : (x: number) =>
     roundToStep(Math.min(Math.ceil(limit / inc) - 1, Math.max(1, Math.ceil(x / inc - 1e-9))) * inc, inc))
   const floor = assisted ? list ? list[0] : 0 : undefined
-  return { list, inc, ramp, floor, valid, error, step, nearest, conservative, suggested }
+  return { list, balanced, inc, ramp, floor, valid, error, step, nearest, conservative, suggested }
 }

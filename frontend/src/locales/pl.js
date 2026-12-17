@@ -1,5 +1,7 @@
 // Polish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Dwa trzpienie",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Tylko dla połączonych trzpieni, które można obciążać nierówno. Standardowe talerze, masa maszyny 0 kg, łączny ciężar co {0} kg.",
   "Add a set at the same weight.": "Dodaj serię z tym samym ciężarem.",
   "At minimum assistance, progress with reps or sets.": "Przy minimalnym wspomaganiu zwiększaj liczbę powtórzeń lub serii.",
   "Based on your best recent strength estimate.": "Na podstawie najlepszego ostatniego oszacowania siły.",
@@ -1254,6 +1256,12 @@ export default {
   'Linear progression': 'Progresja liniowa',
   'Greyskull LP': 'Greyskull LP',
   'Double progression': 'Podwójna progresja',
+  "Time + load": "Czas + ciężar",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "Gdy w każdej serii wytrzymasz maksymalny czas, zwiększ ciężar i zacznij znów od dolnej granicy.",
+  "Seconds from": "Sekundy od",
+  "Seconds up to": "Sekundy do",
+  "Check the time range, step and weight list.": "Sprawdź zakres czasu, krok i listę ciężarów.",
+  "Heavier load. Start again at {0}s.": "Większy ciężar. Zacznij znów od {0} s.",
   'Add time': 'Dodawaj czas',
   'Targets stay where you set them.': 'Cele zostają takie, jakie ustawisz.',
   'Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.': 'Wykonaj wszystkie powtórzenia we wszystkich seriach, a ciężar rośnie. Powtarzające się niepowodzenia wywołują deload.',
@@ -3652,6 +3660,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Link do „{0}”. Znajomy go stuka i dodaje do swojego openGym. Plan jedzie w linku, bez serwera po drodze.",
   "Include my weights": "Dołącz moje ciężary",
   "Off: just sets, reps and rest. They pick their own weights.": "Wył.: tylko serie, powtórzenia i przerwa. Ciężary dobiorą sami.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Po wyłączeniu ciężary początkowe nie są udostępniane. Lista ciężarów dla reguły „Czas + ciężar” nadal jest udostępniana.",
   "So they know who it’s from.": "Żeby wiedzieli, od kogo to.",
   "Share link": "Udostępnij link",
   "From {0}": "Od {0}",
@@ -6284,4 +6293,6 @@ export default {
   "Hold each rep (s)": "Przytrzymanie w każdym powtórzeniu (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Każde powtórzenie: do pozycji, przytrzymaj {0} s, powrót do spoczynku. Na treningu przewodnik liczy za ciebie.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Do rehabilitacji i kontrolowanej pracy: zatrzymaj się w pozycji w każdym powtórzeniu. 0 to wyłączone.",
+  "Unlock editing": "Odblokuj edycję",
+  "Done editing": "Zakończ edycję",
 }

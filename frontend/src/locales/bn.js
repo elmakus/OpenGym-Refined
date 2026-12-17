@@ -1,5 +1,7 @@
 // Bengali UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "দুটি পিন",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "শুধু সংযুক্ত পিনে অসম ওজন দেওয়া গেলে। সাধারণ প্লেট, ভিত্তি ০ কেজি, মোট ওজনের ধাপ {0} কেজি।",
   "Add a set at the same weight.": "একই ওজনে একটি সেট যোগ করুন।",
   "At minimum assistance, progress with reps or sets.": "ন্যূনতম সহায়তায় রেপ বা সেট বাড়িয়ে এগিয়ে যান।",
   "Based on your best recent strength estimate.": "সাম্প্রতিক সময়ে আপনার শক্তির সেরা অনুমান অনুযায়ী।",
@@ -1339,6 +1341,12 @@ export default {
   'Linear progression': 'লিনিয়ার প্রগ্রেশন',
   'Greyskull LP': 'গ্রেস্কাল LP',
   'Double progression': 'ডাবল প্রগ্রেশন',
+  "Time + load": "সময় + ওজন",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "প্রতিবার সর্বোচ্চ সময় ধরে রাখুন। তারপর ওজন বাড়িয়ে সর্বনিম্ন সময় থেকে আবার শুরু করুন।",
+  "Seconds from": "শুরু (সেকেন্ড)",
+  "Seconds up to": "শেষ (সেকেন্ড)",
+  "Check the time range, step and weight list.": "সময়ের সীমা, বৃদ্ধির ধাপ ও ওজনের তালিকা পরীক্ষা করুন।",
+  "Heavier load. Start again at {0}s.": "বেশি ওজন। আবার {0} সেকেন্ড থেকে শুরু করুন।",
   'Add time': 'সময় যোগ করুন',
   'Targets stay where you set them.': 'লক্ষ্যগুলো যেখানে সেট করেছেন সেখানেই থাকে।',
   'Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.': 'প্রতিটি সেটের প্রতিটি রেপ হলে ওজন বাড়ে। বারবার না হলে ডিলোড হয়।',
@@ -3731,6 +3739,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "“{0}”-এর একটি লিংক। আপনার বন্ধু ট্যাপ করে নিজের openGym-এ যোগ করে নেবেন। রুটিনটি লিংকের ভেতরেই থাকে, মাঝে কোনো সার্ভার নেই।",
   "Include my weights": "আমার ওজনও যোগ করুন",
   "Off: just sets, reps and rest. They pick their own weights.": "বন্ধ: শুধু সেট, রেপ আর বিশ্রাম। ওজন তারা নিজেরাই ঠিক করবে।",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "বন্ধ থাকলে শুরুর ওজন বাদ যায়। সময় + ওজনের ওজনতালিকা তবু শেয়ার হয়।",
   "So they know who it’s from.": "যাতে তারা জানে এটি কে পাঠিয়েছে।",
   "Share link": "লিংক শেয়ার করুন",
   "From {0}": "পাঠিয়েছেন {0}",
@@ -6363,4 +6372,6 @@ export default {
   "Hold each rep (s)": "প্রতি রেপে ধরে রাখা (সেকেন্ড)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "প্রতি রেপ: পজিশনে যান, {0} সেকেন্ড ধরে রাখুন, তারপর বিশ্রামে ফিরুন। ওয়ার্কআউটে গাইড আপনার হয়ে গুনে দেয়।",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "রিহ্যাব ও নিয়ন্ত্রিত ব্যায়ামের জন্য: প্রতি রেপে পজিশনে থামুন। 0 মানে বন্ধ।",
+  "Unlock editing": "সম্পাদনার লক খুলুন",
+  "Done editing": "সম্পাদনা শেষ করুন",
 }

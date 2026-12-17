@@ -30,12 +30,13 @@
 //     top-level copy, which is what an older app edits.
 // With no profile at all nothing here does anything: the top-level fields are the inventory.
 import { t } from './i18n-core.ts'
-import { loadChoices } from './plates.ts'
+import { loadChoices, loadKindFor } from './plates.ts'
 import { refreshAdp } from './adp.ts'
 import { weightLocked } from './live-logging.ts'
 import { isSideSet, isWarmupRow } from './workout-model.ts'
 import { helps, meaningOf } from './work-evidence.ts'
-import { exConverted } from './ex-unit.js'
+import { exConverted, exView, shownWeight, storedTarget, viewTarget } from './ex-unit.js'
+import { backoffAt } from './backoff.js'
 import { modeOf, barFloor } from './history.ts'
 import { keepLiveWeight, rerampWarmups } from './history/warmups.ts'
 import { MARKED, marked, known, foreign, editedAt, bare, sameContent, under, seeded, adopted, gone, barsOf, gymBarsAt, gymBarsSaid } from './gym-marker.ts'
@@ -388,7 +389,7 @@ export const gymHasStack = (S: GymDoc | null | undefined, id: unknown, exId: str
 
 /** Revalidate automatic loads after an inventory change. A typed draft must
  * be confirmed or corrected by the lifter, never rounded behind their back. */
-export function reRoundOpenSets(S: GymDoc | null | undefined): number {
+export function reRoundOpenSets(S: GymDoc | null | undefined, previous?: GymDoc): number {
   const a = S?.active
   if (!a || !Array.isArray(a.entries) || a.editingWorkoutId || a.backfill) return 0
   let moved = 0
@@ -421,7 +422,30 @@ export function reRoundOpenSets(S: GymDoc | null | undefined): number {
     return e
   })
   if (moved) S!.active = { ...a, entries }
+  if (previous) reStepOpenBackoffs(S!, previous)
   return moved
+}
+
+/** Loading mode sets the step for future edits; completed rows keep their own grading loads. */
+export function reStepOpenBackoffs(S: GymDoc, previous: GymDoc): void {
+  const a = S.active
+  if (!Array.isArray(a?.entries) || a.editingWorkoutId || a.backfill) return
+  let changed = false
+  const entries = a.entries.map(entry => {
+    if (!entry || !(Number(entry.target?.backoffStep) > 0) || !Array.isArray(entry.sets) || !entry.sets.some(r => !r.done && !isWarmupRow(r))) return entry
+    const cfg = { ...viewTarget(S, entry.id, entry.target), id: entry.id }
+    const view = exView(S, entry.id)
+    if ((loadKindFor(view, cfg) === 'balanced') === (loadKindFor(exView(previous, entry.id), cfg) === 'balanced')) return entry
+    const work = entry.sets.filter(r => !isWarmupRow(r))
+    const top = shownWeight(S, entry.id, work[0]?.w)
+    const frozen = Array.isArray(cfg.rowWeights) ? cfg.rowWeights : []
+    const rowWeights = work.map((r, i) => frozen[i] || (i > 0 && r.done ? backoffAt(top, i, cfg.backoffStep) : 0))
+    const stamp = storedTarget(S, entry.id, { backoffStep: loadChoices(view, cfg).inc,
+      ...(rowWeights.some(w => w > 0) ? { rowWeights } : {}) }, entry.target)
+    changed = true
+    return { ...entry, target: { ...entry.target, ...stamp } }
+  })
+  if (changed) S.active = { ...a, entries }
 }
 
 /** The gym a saved workout was done at, by name, or null (one from before 1.4.4, or no gyms). */

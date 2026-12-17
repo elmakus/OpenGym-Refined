@@ -7,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { EXDB } from './lib/exercises.ts'
 import { buildSessionEntry } from './lib/session-start.js'
+import { withStack } from './lib/dumbbells.ts'
+import { mergeSlotEdit } from './lib/slot-edit.ts'
+import { _setLangState } from './lib/i18n-core.ts'
 import { freeSwapConfig } from './lib/swap-plan.ts'
 import { useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
@@ -54,6 +57,95 @@ describe('exercise settings: training-max rules', () => {
     document.body.innerHTML = ''
   })
   afterEach(() => { act(() => { mounted.splice(0).forEach(([root, host]) => { root.unmount(); host.remove() }) }) })
+
+  it('does not let the previous time increment become a weight increment', () => {
+    const cfg = { mode: 'time', sec: 30, secMax: 60, inc: 3, sets: 2, prog: 'time-load', timeLoadWeights: [0, 1] }
+    const { host, onSave } = open(cfg, vi.fn(), EXDB.find(e => e.id === '0463'))
+    act(() => button(host, 'Reps').click())
+    save(host)
+    expect(saved(onSave)).toMatchObject({ mode: 'reps' })
+    for (const key of ['inc', 'prog', 'secMax', 'timeLoadWeights']) expect(saved(onSave)).not.toHaveProperty(key)
+  })
+
+  it('does not auto-keep an invalid timed draft when swiping the sheet away', () => {
+    const onSave = vi.fn()
+    const cfg = { mode: 'time', sec: 30, secMax: 60, inc: 5, sets: 2, prog: 'time-load', timeLoadWeights: [0, 1] }
+    exConfigSheet(EXDB.find(e => e.id === '0463'), cfg, onSave, null, null, null, null, undefined, { keepOnClose: true })
+    const host = render(useUI.getState().sheets.at(-1))
+    type(field(host, 'Seconds up to'), '30')
+    expect(button(host, 'Done').disabled).toBe(true)
+    const [root] = mounted.pop()
+    act(() => root.unmount())
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('configures a timed cycle, accepting decimal commas and preserving unrelated fields on opt-out', () => {
+    const plank = EXDB.find(e => e.id === '0463')
+    const { host, onSave } = open({ mode: 'time', sec: 45, sets: 2 }, vi.fn(), plank)
+    pick(host, 'Rule', 'Time + load')
+    expect(['Seconds from', 'Seconds up to', 'Step (seconds)'].map(label => field(host, label).value)).toEqual(['30', '60', '5'])
+    type(field(host, 'Seconds from'), '25')
+    type(field(host, 'Seconds up to'), '55')
+    type(field(host, 'Step (seconds)'), '3')
+    act(() => button(host, 'Add several at once').click())
+    type(host.querySelector('textarea[aria-label="Weights (kg)"]'), '2,5 1,25 2 1,25 0 1')
+    _setLangState('pl')
+    try { act(() => button(host, 'Add all').click()) } finally { _setLangState('en') }
+    type(field(host, 'Added (kg)'), '1')
+    const plus = field(host, 'Added (kg)').closest('.stp-w').querySelectorAll('button')
+    act(() => [...plus].at(-1).click())
+    expect(field(host, 'Added (kg)').value).toBe('1.25')
+    save(host)
+    const slot = { ...saved(onSave), future: true }
+    expect(slot).toMatchObject({ prog: 'time-load', inc: 3, sec: 25, secMax: 55, weight: 1.25, timeLoadWeights: [0, 1, 1.25, 2, 2.5] })
+    const reopened = open(slot, vi.fn(), plank)
+    expect(field(reopened.host, 'Seconds up to').value).toBe('55')
+    pick(reopened.host, 'Rule', 'No automatic progression')
+    save(reopened.host)
+    const edited = mergeSlotEdit(slot, saved(reopened.onSave))
+    expect(edited).toMatchObject({ prog: 'off', future: true, sec: 25 })
+    expect(edited).not.toHaveProperty('secMax')
+    expect(edited).not.toHaveProperty('timeLoadWeights')
+  })
+
+  it.each([['time', { sec: 30 }, '0'], ['distance', { m: 20 }, '5']])(
+    'steps over the configured stack in a %s plan and saves the selected load', (mode, target, lower) => {
+      const cable = EXDB.find(e => e.id === '2330')
+      useStore.setState(({ S }) => ({ S: { ...S, stackWeights: withStack(S, cable.id, [5, 10, 15, 20]) } }))
+      const { host, onSave } = open({ mode, sets: 2, prog: 'off', weight: 5, ...target }, vi.fn(), cable)
+      const selector = dir => host.querySelector(`[aria-label="Weight (kg): ${dir}"]`)
+      act(() => selector('Decrease').click())
+      expect(field(host, 'Weight (kg)').value).toBe(lower)
+      if (mode === 'time') act(() => selector('Increase').click())
+      act(() => selector('Increase').click())
+      expect(field(host, 'Weight (kg)').value).toBe('10')
+      save(host)
+      expect(saved(onSave)).toMatchObject({ mode, weight: 10 })
+    },
+  )
+
+  it('keeps the default arithmetic step for an ordinary hold with no load list', () => {
+    const { host, onSave } = open({ mode: 'time', sec: 30, sets: 2, prog: 'off', weight: 5 })
+    act(() => host.querySelector('[aria-label="Weight (kg): Increase"]').click())
+    expect(field(host, 'Weight (kg)').value).toBe('7.5')
+    save(host)
+    expect(saved(onSave).weight).toBe(7.5)
+  })
+
+  it('blocks invalid bounds, steps and unavailable presets without changing the original slot', () => {
+    const original = { mode: 'time', sec: 30, secMax: 60, inc: 5, sets: 2, prog: 'time-load', timeLoadWeights: [0, 1], weight: 1 }
+    const { host, onSave } = open(original, vi.fn(), EXDB.find(e => e.id === '0715'))
+    for (const [label, invalid, valid] of [['Seconds from', '0', '30'], ['Seconds up to', '30', '60'], ['Step (seconds)', '0', '3'], ['Added (kg)', '1.5', '1']]) {
+      type(field(host, label), invalid)
+      expect(button(host, 'Save').disabled).toBe(true)
+      type(field(host, label), valid)
+      expect(button(host, 'Save').disabled).toBe(false)
+    }
+    act(() => host.querySelector('[aria-label="Remove 1 kg"]').click())
+    save(host)
+    expect(onSave).not.toHaveBeenCalled()
+    expect(original.timeLoadWeights).toEqual([0, 1])
+  })
 
   it.each([
     [{ ...base, side: true, repsMin: 16, reps: 24 }, ['Sets', 'Reps from', 'Reps up to'], { repsMin: 18, reps: 24 }],

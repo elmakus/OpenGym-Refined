@@ -12,6 +12,8 @@ import { useUI } from './store/useUI.js'
 import { exConfigSheet } from './sheets.jsx'
 import { applyProfileSteps } from './lib/weight-step.js'
 import { withExUnit } from './lib/ex-unit.js'
+import { buildSessionEntries } from './lib/session-start.js'
+import { changeSet } from './lib/live-logging.ts'
 
 const BENCH = '0289'    // dumbbell bench press
 const FLY = '0596'      // lever seated fly
@@ -34,18 +36,18 @@ function open(id, cfg = {}, patch = {}) {
   const root = createRoot(host)
   mounted.push([root, host])
   act(() => root.render(sheet.render(() => useUI.getState().closeSheet(sheet.id))))
-  return { host, onSave }
+  return { host, onSave, root, sheet }
 }
 // A stepper by the name its buttons carry: "Weight (kg)", or "Set 2: Weight (kg)" in a pyramid.
 const tap = (host, name, dir) => act(() => host.querySelector(`button[aria-label="${name}: ${dir > 0 ? 'Increase' : 'Decrease'}"]`).click())
 const field = (host, name) => host.querySelector(`input[aria-label="${name}"]`)
 const shown = (host, name) => field(host, name).value
-function type(el, value) {
+function type(el, value, blur = true) {
   act(() => {
     Object.getOwnPropertyDescriptor(el.constructor.prototype, 'value').set.call(el, value)
     el.dispatchEvent(new Event('input', { bubbles: true }))
   })
-  act(() => { el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })) })
+  if (blur) act(() => { el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })) })
 }
 const seg = (host, text) => [...host.querySelectorAll('.seg button')].find(b => b.textContent.trim() === text)
 const toggle = (host, title) => [...host.querySelectorAll('.lrow')].find(r => r.querySelector('.lrow-t')?.textContent === title).querySelector('[role="switch"], input, button')
@@ -72,6 +74,50 @@ describe('exercise settings: the Weight stepper over what you own', () => {
     expect(EXIDX[DIP].n).toMatch(/assisted/)
   })
 
+  it('steps two posts by total weight and refuses an impossible plan weight', () => {
+    const { host, onSave } = open('7384', { weight: 20, inc: 5 }, { loadKind: { '7384': 'balanced' } })
+    const label = 'Weight (kg)'
+    tap(host, label, 1)
+    expect(shown(host, label)).toBe('21.25')
+    type(field(host, label), '2', false)
+    expect(field(host, label).hasAttribute('aria-invalid')).toBe(false)
+    type(field(host, label), '21')
+    save(host)
+    expect(onSave).not.toHaveBeenCalled()
+    expect(field(host, label).getAttribute('aria-invalid')).toBe('true')
+    expect(shown(host, label)).toBe('21')
+    type(field(host, label), '22.5')
+    save(host)
+    expect(onSave.mock.calls[0][0].weight).toBe(22.5)
+  })
+
+  it.each([5, 0])('shows the effective two posts step while preserving the stored %s kg step', inc => {
+    const { host, onSave } = open('7384', { weight: 20, inc, prog: 'linear', backoff: true }, { loadKind: { '7384': 'balanced' } })
+    expect(shown(host, 'Step (kg)')).toBe('1.25')
+    expect(field(host, 'Step (kg)').disabled).toBe(true)
+    expect(host.textContent).toContain('Sets open at 20 → 18.75 → 17.5 kg.')
+    expect(host.textContent).not.toContain('No list yet, so this exercise steps by its increment as usual.')
+    tap(host, 'Weight (kg)', 1)
+    expect(shown(host, 'Weight (kg)')).toBe('21.25')
+    save(host)
+    expect(onSave.mock.calls[0][0]).toMatchObject({ weight: 21.25, inc })
+    act(() => seg(host, 'Per side').click())
+    expect(shown(host, 'Step (kg)')).toBe(String(inc))
+    expect(field(host, 'Step (kg)').disabled).toBe(false)
+    expect(host.textContent).toContain('No list yet, so this exercise steps by its increment as usual.')
+  })
+
+  it('blocks an unavailable concrete pyramid weight but accepts exact loads and the zero fallback', () => {
+    const { host, onSave } = open('7384', { pyramid: [12, 10], pyramidWeight: [21, 20] }, { loadKind: { '7384': 'balanced' } })
+    expect(field(host, 'Set 1: Weight (kg)').getAttribute('aria-invalid')).toBe('true')
+    save(host)
+    expect(onSave).not.toHaveBeenCalled()
+    type(field(host, 'Set 1: Weight (kg)'), '21.25')
+    type(field(host, 'Set 2: Weight (kg)'), '0')
+    save(host)
+    expect(onSave.mock.calls[0][0].pyramidWeight).toEqual([21.25, 0])
+  })
+
   it('walks the dumbbells you own, bell to bell, and stops at either end of the rack', () => {
     const { host, onSave } = open(BENCH, { weight: 12 }, rack)
     tap(host, 'Weight (kg)', 1)
@@ -91,7 +137,7 @@ describe('exercise settings: the Weight stepper over what you own', () => {
 
   it('an exercise pinned to lb walks the lb rack, in the unit on screen', () => {
     // 20.4117 kg is the 45 lb bell as it is stored in a kg profile (lib/ex-unit.js).
-    const { host } = open(BENCH, { weight: 20.4117 }, {
+    const { host, onSave } = open(BENCH, { weight: 20.4117 }, {
       exUnit: withExUnit({}, BENCH, 'lb', 1),
       dumbbells: { kg: { weights: RACK, _ts: 1 }, lb: { weights: [35, 40, 45, 55], _ts: 1 } },
     })
@@ -101,6 +147,12 @@ describe('exercise settings: the Weight stepper over what you own', () => {
     tap(host, 'Weight (lb)', -1)
     tap(host, 'Weight (lb)', -1)
     expect(shown(host, 'Weight (lb)')).toBe('40')
+    type(field(host, 'Weight (lb)'), '41')
+    save(host)
+    expect(onSave).not.toHaveBeenCalled()
+    type(field(host, 'Weight (lb)'), '40')
+    save(host)
+    expect(onSave.mock.calls[0][0].weight).toBe(18.1437)
   })
 
   it('moves in pairs once the sheet says the weight is both bells together, and back to one bell per side', () => {
@@ -121,13 +173,16 @@ describe('exercise settings: the Weight stepper over what you own', () => {
     expect(shown(host, 'Weight (kg)')).toBe('16')
   })
 
-  it('leaves a typed weight that is not on the rack as typed, and steps from it to the nearest bell', () => {
-    // Typing never snapped; this half only guards that it still does not.
+  it('keeps an unavailable bell visible but cannot save it, and steps to the nearest bell', () => {
     const { host, onSave } = open(BENCH, { weight: 12 }, rack)
     type(field(host, 'Weight (kg)'), '13')
     expect(shown(host, 'Weight (kg)')).toBe('13')
     save(host)
-    expect(onSave.mock.calls[0][0].weight).toBe(13)
+    expect(onSave).not.toHaveBeenCalled()
+    expect(field(host, 'Weight (kg)').getAttribute('aria-invalid')).toBe('true')
+    tap(host, 'Weight (kg)', 1)
+    save(host)
+    expect(onSave.mock.calls[0][0].weight).toBe(14)
 
     const again = open(BENCH, { weight: 13 }, rack)
     tap(again.host, 'Weight (kg)', 1)
@@ -294,12 +349,148 @@ describe('exercise settings: the Weight stepper with nothing listed', () => {
     expect(shown(fine.host, 'Added (kg)')).toBe('11')
   })
 
-  it('a hold and a carry keep the plain 2.5 their rows have in a workout, rack or not', () => {
-    const hold = open(BENCH, { mode: 'time', sec: 30, weight: 12 }, rack)
-    tap(hold.host, 'Weight (kg)', 1)
-    expect(shown(hold.host, 'Weight (kg)')).toBe('14.5')
-    const carry = open(BENCH, { mode: 'distance', m: 20, weight: 12 }, rack)
-    tap(carry.host, 'Weight (kg)', 1)
-    expect(shown(carry.host, 'Weight (kg)')).toBe('14.5')
+  describe.each([
+    ['time', { sec: 30 }],
+    ['distance', { m: 20 }],
+  ])('ordinary %s load', (mode, target) => {
+    const cfg = { mode, ...target, weight: 12, prog: 'off' }
+    const label = 'Weight (kg)'
+
+    it('steps and saves an available dumbbell, rejecting the same off-rack load as live logging', () => {
+      const { host, onSave } = open(BENCH, cfg, rack)
+      type(field(host, label), '14.5')
+      save(host)
+      expect(onSave).not.toHaveBeenCalled()
+      expect(field(host, label).getAttribute('aria-invalid')).toBe('true')
+      type(field(host, label), '12')
+      tap(host, label, 1)
+      expect(shown(host, label)).toBe('14')
+      save(host)
+      expect(onSave.mock.calls[0][0].weight).toBe(14)
+
+      const live = { ...useStore.getState().S, active: { id: 'live', entries: [] } }
+      const routine = { id: 'r', ex: [{ id: BENCH, sets: 3, ...cfg }] }
+      live.active.entries = buildSessionEntries(live, routine)
+      const [entry] = live.active.entries
+      expect(entry.sets[0].w).toBe(12)
+      expect(changeSet(live, entry, 0, 'w', 14.5)).toBe(false)
+      expect(entry.sets[0].w).toBe(12)
+      expect(changeSet(live, entry, 0, 'w', 14)).toBe(true)
+      expect(entry.sets[0].w).toBe(14)
+    })
+
+    it.each([undefined, { kg: { weights: [] } }])('keeps the plain 2.5 step with an unset or empty rack (%j)', dumbbells => {
+      const { host, onSave } = open(BENCH, cfg, { dumbbells })
+      tap(host, label, 1)
+      expect(shown(host, label)).toBe('14.5')
+      save(host)
+      expect(onSave.mock.calls[0][0].weight).toBe(14.5)
+    })
+  })
+})
+
+describe('exercise settings: save only available loads (#42)', () => {
+  const stack = { stackWeights: { [FLY]: { unit: 'kg', weights: Array.from({ length: 20 }, (_, i) => 5 * (i + 1)) } } }
+
+  it('accepts typing through an off-stack prefix, checks blur and save, and clears the error to edit', () => {
+    const { host, onSave } = open(FLY, {}, stack)
+    const load = field(host, 'Weight (kg)')
+    type(load, '3', false)
+    expect(load.value).toBe('3')
+    expect(load.hasAttribute('aria-invalid')).toBe(false)
+    type(load, '33', false)
+    save(host)
+    expect(onSave).not.toHaveBeenCalled()
+    expect(load.value).toBe('33')
+    expect(load.getAttribute('aria-invalid')).toBe('true')
+    type(load, '3', false)
+    expect(load.hasAttribute('aria-invalid')).toBe(false)
+    type(load, '33')
+    expect(load.getAttribute('aria-invalid')).toBe('true')
+    type(load, '3', false)
+    type(load, '35')
+    save(host)
+    expect(onSave.mock.calls[0][0].weight).toBe(35)
+  })
+
+  it('marks only an unavailable pyramid row and preserves blank and zero history fallback', () => {
+    const { host, onSave } = open(FLY, { pyramid: [12, 10, 8], pyramidWeight: [25, 30, 0] }, stack)
+    const first = field(host, 'Set 1: Weight (kg)')
+    const second = field(host, 'Set 2: Weight (kg)')
+    const third = field(host, 'Set 3: Weight (kg)')
+    type(first, '')
+    type(second, '33')
+    save(host)
+    expect(onSave).not.toHaveBeenCalled()
+    expect(first.hasAttribute('aria-invalid')).toBe(false)
+    expect(second.value).toBe('33')
+    expect(second.getAttribute('aria-invalid')).toBe('true')
+    expect(third.hasAttribute('aria-invalid')).toBe(false)
+    type(second, '35')
+    save(host)
+    expect(onSave.mock.calls[0][0].pyramidWeight).toEqual([0, 35, 0])
+  })
+
+  it('does not hide a rejected fixed draft when switching to pyramid sets', () => {
+    const { host, onSave } = open(FLY, { weight: 30 }, stack)
+    type(field(host, 'Weight (kg)'), '33')
+    act(() => toggle(host, 'Pyramid sets').click())
+    expect(field(host, 'Weight (kg)')).toBeNull()
+    save(host)
+    expect(onSave).not.toHaveBeenCalled()
+    const load = field(host, 'Weight (kg)')
+    expect(load.value).toBe('33')
+    expect(load.getAttribute('aria-invalid')).toBe('true')
+    type(load, '5', false)
+    type(load, '50')
+    save(host)
+    expect(onSave.mock.calls[0][0]).toMatchObject({ weight: 50, pyramid: [10, 10, 10] })
+  })
+
+  it('does not round an exact listed load to an unavailable number on a pyramid', () => {
+    const { host, onSave } = open(BENCH, { pyramid: [12, 10, 8], pyramidWeight: [12, 0, 0] },
+      { dumbbells: { kg: { weights: [12, 12.345] } } })
+    tap(host, 'Set 1: Weight (kg)', 1)
+    expect(shown(host, 'Set 1: Weight (kg)')).toBe('12.35')
+    save(host)
+    expect(onSave.mock.calls[0][0].pyramidWeight).toEqual([12.345, 0, 0])
+  })
+
+  it('checks physical assistance pins and leaves future session body mass to the workout', () => {
+    const { host, onSave } = open(DIP, {}, { stackWeights: { [DIP]: { unit: 'kg', weights: [5, 10, 90] } },
+      active: { mass: 80 } })
+    const load = field(host, 'Weight (kg)')
+    type(load, '85')
+    save(host)
+    expect(onSave).not.toHaveBeenCalled()
+    type(load, '90')
+    save(host)
+    expect(onSave.mock.calls[0][0].weight).toBe(90)
+  })
+
+  it('checks the configured plate inventory, but not the display-only default plates', () => {
+    const { host, onSave } = open(PRESS, { weight: 0 }, { plates: { kg: { 5: 1 } }, barWeights: { [PRESS]: 0 } })
+    const load = field(host, 'Weight (kg)')
+    type(load, '5')
+    save(host)
+    expect(onSave).not.toHaveBeenCalled()
+    expect(load.value).toBe('5')
+    type(load, '10')
+    save(host)
+    expect(onSave.mock.calls[0][0].weight).toBe(10)
+    const noInventory = open(PRESS, { weight: 8.25 }, { plates: {} })
+    save(noInventory.host)
+    expect(noInventory.onSave.mock.calls[0][0].weight).toBe(8.25)
+  })
+
+  it('keeps a plan without a fixed weight editable and never saves a dismissed plan draft', () => {
+    const blank = open(FLY, {}, stack)
+    type(field(blank.host, 'Weight (kg)'), '')
+    save(blank.host)
+    expect(blank.onSave.mock.calls[0][0].weight).toBe(0)
+    const dismissed = open(FLY, {}, stack)
+    type(field(dismissed.host, 'Weight (kg)'), '33', false)
+    act(() => { useUI.getState().closeSheet(dismissed.sheet.id); dismissed.root.unmount() })
+    expect(dismissed.onSave).not.toHaveBeenCalled()
   })
 })

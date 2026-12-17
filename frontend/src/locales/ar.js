@@ -1,5 +1,7 @@
 // Arabic UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "وتدان",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "للوتدين المتصلين اللذين يسمحان بأحمال غير متساوية فقط. أقراص قياسية، وزن أساسي 0 كغ، وزيادة إجمالية {0} كغ.",
   "Add a set at the same weight.": "أضف مجموعة بالوزن نفسه.",
   "At minimum assistance, progress with reps or sets.": "عند أدنى مساعدة، تقدم بزيادة التكرارات أو المجموعات.",
   "Based on your best recent strength estimate.": "بناءً على أفضل تقدير حديث لقوتك.",
@@ -1104,6 +1106,12 @@ export default {
   'Linear progression': 'التدرّج الخطي',
   'Greyskull LP': 'Greyskull LP',
   'Double progression': 'التدرّج المزدوج',
+  "Time + load": "الوقت + الوزن",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "بلغ الحد الأقصى للوقت في كل ثبات، ثم زد الوزن وابدأ من جديد بالحد الأدنى للوقت.",
+  "Seconds from": "من (ثانية)",
+  "Seconds up to": "إلى (ثانية)",
+  "Check the time range, step and weight list.": "تحقق من نطاق الوقت ومقدار الزيادة وقائمة الأوزان.",
+  "Heavier load. Start again at {0}s.": "وزن أثقل. ابدأ من جديد عند {0} ث.",
   'Add time': 'إضافة وقت',
   'Targets stay where you set them.': 'تبقى الأهداف كما حددتها.',
   'Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.': 'أكمل كل تكرار في كل مجموعة ويرتفع الوزن. وعدم إكمال التكرارات عدة مرات يؤدي إلى تخفيف الحمل.',
@@ -3706,6 +3714,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "رابط إلى «{0}». يضغط صديقك عليه ويضيفه إلى openGym الخاص به. الروتين داخل الرابط، بلا خادم في المنتصف.",
   "Include my weights": "أرفق أوزاني",
   "Off: just sets, reps and rest. They pick their own weights.": "متوقف: المجموعات والتكرارات والراحة فقط. يختار أوزانه بنفسه.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "عند الإيقاف: لا تُشارك الأوزان الابتدائية، لكن تظل قائمة أوزان «الوقت + الوزن» مُشاركة.",
   "So they know who it’s from.": "ليعرف ممن هو.",
   "Share link": "مشاركة الرابط",
   "From {0}": "من {0}",
@@ -6339,4 +6348,6 @@ export default {
   "Hold each rep (s)": "الثبات في كل تكرار (ث)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "كل تكرار: اتخذ الوضعية، اثبت {0} ث، ثم عُد للراحة. أثناء التمرين يعدّ الدليل عنك.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "لإعادة التأهيل والتمارين المضبوطة: توقف في الوضعية في كل تكرار. 0 يعني إيقاف.",
+  "Unlock editing": "فتح قفل التعديل",
+  "Done editing": "إنهاء التعديل",
 }

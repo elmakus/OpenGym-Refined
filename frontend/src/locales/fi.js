@@ -1,5 +1,7 @@
 // Finnish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Kaksi tappia",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Vain yhdistetyille tapeille, joita saa kuormittaa epätasaisesti. Vakiolevyt, peruspaino 0 kg, kokonaispainon askel {0} kg.",
   "Add a set at the same weight.": "Lisää sarja samalla painolla.",
   "At minimum assistance, progress with reps or sets.": "Kun avustus on pienin mahdollinen, lisää toistoja tai sarjoja.",
   "Based on your best recent strength estimate.": "Perustuu viime aikojen parhaaseen voima-arvioosi.",
@@ -1324,6 +1326,12 @@ export default {
   "Linear progression": "Lineaarinen progressio",
   "Greyskull LP": "Greyskull LP",
   "Double progression": "Kaksoisprogressio",
+  "Time + load": "Aika + paino",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "Saavuta jokaisessa pidossa enimmäisaika, lisää sitten painoa ja aloita uudelleen vähimmäisajasta.",
+  "Seconds from": "Vähintään (s)",
+  "Seconds up to": "Enintään (s)",
+  "Check the time range, step and weight list.": "Tarkista aikaväli, lisäys ja painoluettelo.",
+  "Heavier load. Start again at {0}s.": "Lisää painoa. Aloita uudelleen ajasta {0} s.",
   "Add time": "Lisää aikaa",
   "Targets stay where you set them.": "Tavoitteet pysyvät siinä, mihin ne asetit.",
   "Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.": "Tee jokaisen sarjan kaikki toistot, niin paino nousee. Jos sarjat jäävät toistuvasti vajaiksi, seuraa kevennys.",
@@ -3613,6 +3621,7 @@ export default {
   "A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.": "Linkki ohjelmaan ”{0}”. Kaverisi napauttaa sitä ja lisää ohjelman omaan openGymiinsä. Ohjelma kulkee suoraan linkin mukana ilman palvelinta välissä.",
   "Include my weights": "Sisällytä painoni",
   "Off: just sets, reps and rest. They pick their own weights.": "Pois: vain sarjat, toistot ja tauot. Hän valitsee omat painonsa.",
+  "Off: starting weights are omitted. The Time + load weight list is still shared.": "Pois: Aloituspainoja ei jaeta. Aika + paino -painolista jaetaan silti.",
   "So they know who it’s from.": "Jotta hän tietää, keneltä se on.",
   "Share link": "Jaa linkki",
   "From {0}": "Lähettäjä: {0}",
@@ -6191,4 +6200,6 @@ export default {
   "Hold each rep (s)": "Pito joka toistossa (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Joka toisto: asentoon, pidä {0} s, takaisin lepoon. Treenissä opas laskee puolestasi.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Kuntoutukseen ja hallittuun liikkeeseen: pysähdy asentoon joka toistossa. 0 on pois.",
+  "Unlock editing": "Avaa muokkauslukitus",
+  "Done editing": "Lopeta muokkaus",
 }

@@ -1,5 +1,7 @@
 // Persian UI strings. Keys are the English source strings.
 export default {
+  "Two posts": "دو میله",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "فقط برای میله‌های متصل که بار نامساوی را می‌پذیرند. صفحه‌های استاندارد، وزن پایه ۰ کیلوگرم، گام وزن کل {0} کیلوگرم.",
   "Add a set at the same weight.": "با همان وزنه یک ست اضافه کنید.",
   "At minimum assistance, progress with reps or sets.": "در کمترین سطح کمک، تکرارها یا ست‌ها را افزایش دهید.",
   "Based on your best recent strength estimate.": "بر اساس بهترین برآورد اخیر قدرت شما.",
@@ -1085,6 +1087,12 @@ export default {
   "Linear progression": "پیشرفت خطی",
   "Greyskull LP": "Greyskull LP",
   "Double progression": "پیشرفت دوگانه",
+  "Time + load": "زمان + وزنه",
+  "Reach the upper time in every hold, then add weight and restart at the lower time.": "در هر بار نگه‌داشتن به حداکثر زمان برسید، سپس وزنه را افزایش دهید و از حداقل زمان دوباره شروع کنید.",
+  "Seconds from": "از (ثانیه)",
+  "Seconds up to": "تا (ثانیه)",
+  "Check the time range, step and weight list.": "بازهٔ زمانی، گام افزایش و فهرست وزنه‌ها را بررسی کنید.",
+  "Heavier load. Start again at {0}s.": "وزنهٔ سنگین‌تر. دوباره از {0} ثانیه شروع کنید.",
   "Add time": "اضافه کردن زمان",
   "Targets stay where you set them.": "اهداف در جایی که شما تعیین کرده اید باقی می‌مانند.",
   "Hit every rep in every set and the weight goes up. Repeated misses trigger a deload.": "اگر همه تکرارهای همه ست‌ها را کامل کنید، وزنه افزایش می‌یابد. چند بار نرسیدن به هدف باعث کاهش بار تمرین می‌شود.",
@@ -3627,6 +3635,7 @@ export default {
   'A link to “{0}”. Your friend taps it and adds it to their own openGym. The routine rides inside the link, no server in between.': 'لینکی به «{0}». دوستتان رویش می‌زند و آن را به openGym خودش اضافه می‌کند. روتین داخل خود لینک است، هیچ سروری وسط نیست.',
   'Include my weights': 'وزنه‌های من هم باشد',
   'Off: just sets, reps and rest. They pick their own weights.': 'خاموش: فقط ست، تکرار و استراحت. وزنه‌ها را خودشان انتخاب می‌کنند.',
+  'Off: starting weights are omitted. The Time + load weight list is still shared.': 'در حالت خاموش، وزنه‌های شروع فرستاده نمی‌شوند، اما فهرست وزنه‌های «زمان + وزنه» همچنان فرستاده می‌شود.',
   'So they know who it’s from.': 'تا بدانند از طرف کیست.',
   'Share link': 'اشتراک‌گذاری لینک',
   'From {0}': 'از طرف {0}',
@@ -6250,4 +6259,6 @@ export default {
   "Hold each rep (s)": "نگه‌داشتن هر تکرار (ث)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "هر تکرار: به وضعیت برو، {0} ث نگه دار، به حالت استراحت برگرد. در تمرین، راهنما برایت می‌شمارد.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "برای توانبخشی و حرکت کنترل‌شده: در هر تکرار در وضعیت بمان. 0 یعنی خاموش.",
+  "Unlock editing": "باز کردن قفل ویرایش",
+  "Done editing": "پایان ویرایش",
 }
