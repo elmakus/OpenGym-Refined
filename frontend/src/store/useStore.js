@@ -18,7 +18,7 @@ import { markPutBack } from '../lib/gym-marker.ts'
 import { mergeStates, localExtras, stampChange, highestStamp, stampRestore, stampReplace, inUnitOf, keepReset, resetIdsOf, mergeResetIds, entryKey } from '../lib/sync-merge.ts'
 import { convertStateUnit } from '../lib/units.js'
 import { pendingRefCount, settleMedia, loadPending } from '../lib/media-owed.js'
-import { keptHashes } from '../lib/media-refs.js'
+import { keptHashes, hasExerciseGallery } from '../lib/media-refs.js'
 import { mediaStore, mediaStoreInUse } from '../lib/media-store.js'
 import { countChanges, syncFingerprint } from '../lib/sync-changes.js'
 import { recoverableActive, saveWorkoutEdit, deleteEditedWorkout } from '../lib/session-edit.js'
@@ -945,6 +945,14 @@ export const useStore = create((set, get) => {
     // A mirror can owe a refused plan merge without a revision. Only an empty server can take it as is.
     else if (!force && owed) body.baseRev = 0
     try {
+      // A local gallery can also arrive by pairing or restoring a backup. An older
+      // API would expose the extra refs to tokens and sweep the files. Keep this
+      // copy owed rather than silently stripping the gallery or publishing it.
+      if (get().config?.media?.exerciseGallery !== true && hasExerciseGallery(S)) {
+        const cfg = await get().refreshConfig()
+        if (!isCurrent(tok)) return
+        if (cfg?.media?.exerciseGallery !== true) throw new Error(t('Your server does not store photos and videos yet.'))
+      }
       // Gzipped only to a server that said it takes it (#1489). One that refuses the gzipped body
       // anyway (a proxy that mangles it, a config read from a server this phone has since left)
       // gets the same push plain right away, and plain for the rest of the run.
@@ -1653,6 +1661,15 @@ export const useStore = create((set, get) => {
     // queues) waits for this before it lets go of it.
     saveNow() {
       return MOBILE ? nativePersist(true) : Promise.resolve()
+    },
+    // Per exercise for this workout only, including a restart. Persist locally
+    // without stamping or scheduling a push; outboundState drops the cursors.
+    selectExerciseMedia(workoutId, id, file) {
+      if (!workoutId || syncFromSaved() === false || !get().ownerSession()) return
+      const { S } = get()
+      const a = S.active
+      if (a?.id !== workoutId || !a.entries.some(e => e.id === id)) return
+      persist({ ...S, active: { ...a, mediaViews: { ...a.mediaViews, [id]: file } } }, false, false)
     },
     update(mut, push = true, validate, finishId) {
       let prev = get().S

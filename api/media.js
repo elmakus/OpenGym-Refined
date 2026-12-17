@@ -99,7 +99,7 @@ export function mediaLimits(env = process.env) {
 // `avatar: true`: it keeps the profile picture (state.avatar.m, v1.4.5). Served like every other
 // file, from the caller's own folder only, so nobody else (an admin included) can fetch it. An
 // older server would sweep it, so there the picture stays on the device that set it.
-export const mediaConfig = l => ({ imageMB: l.imageMB, gifMB: l.gifMB, videoMB: l.videoMB, videoSec: l.videoSec, audioMB: l.audioMB, quotaMB: l.quotaMB, workouts: true, days: true, sets: true, sounds: true, avatar: true, builtin: true });
+export const mediaConfig = l => ({ imageMB: l.imageMB, gifMB: l.gifMB, videoMB: l.videoMB, videoSec: l.videoSec, audioMB: l.audioMB, quotaMB: l.quotaMB, workouts: true, days: true, sets: true, sounds: true, avatar: true, builtin: true, exerciseGallery: true });
 
 /* ---------------------------------------------------------------- errors */
 
@@ -313,9 +313,12 @@ export function referencedHashes(state) {
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
   const add = r => { if (r && typeof r === 'object' && typeof r.hash === 'string' && HASH_RE.test(r.hash)) out.add(r.hash); };
   const ref = m => { add(m); add(m.poster); };
-  for (const c of Array.isArray(state.customEx) ? state.customEx : []) {
-    if (isObj(c) && isObj(c.media)) ref(c.media);
-  }
+  const exercise = m => {
+    if (!isObj(m)) return;
+    ref(m);
+    if (Array.isArray(m.more)) for (const r of m.more) if (isObj(r)) ref(r);
+  };
+  for (const c of Array.isArray(state.customEx) ? state.customEx : []) if (isObj(c)) exercise(c.media);
   for (const w of Array.isArray(state.workouts) ? state.workouts : []) {
     if (!isObj(w) || !Array.isArray(w.media)) continue;
     for (const m of w.media) if (isObj(m)) ref(m);
@@ -335,7 +338,7 @@ export function referencedHashes(state) {
   for (const e of Array.isArray(state.sounds) ? state.sounds : []) if (isObj(e) && isObj(e.m)) ref(e.m);
   // Your own photo or video on a built-in exercise (frontend lib/ex-media.js, v1.4.5):
   // exMedia[<exercise id>] = { m, show, _ts }, a removed one only { _ts }.
-  if (isObj(state.exMedia)) for (const e of Object.values(state.exMedia)) if (isObj(e) && isObj(e.m)) ref(e.m);
+  if (isObj(state.exMedia)) for (const e of Object.values(state.exMedia)) if (isObj(e)) exercise(e.m);
   // The profile picture (frontend lib/avatar.js): avatar = { m }, a 256 px square.
   if (isObj(state.avatar) && isObj(state.avatar.m)) ref(state.avatar.m);
   return out;

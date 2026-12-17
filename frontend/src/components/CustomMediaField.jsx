@@ -16,7 +16,8 @@ import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
 import { nameIn } from '../lib/a11y-name.js'
-import { mediaOf, fmtClip } from '../lib/media-refs.js'
+import { EXERCISE_MEDIA_MAX, exerciseMediaOf, packExerciseMedia, fmtClip } from '../lib/media-refs.js'
+import { serverTakesGallery } from '../lib/ex-media.js'
 import { mediaStore } from '../lib/media-store.js'
 import { MOBILE } from '../lib/mobile.js'
 import { limitsFrom, fmtMB, MB } from '../lib/media-limits.js'
@@ -93,7 +94,7 @@ export function useMediaPicker() {
   // says nothing about it).
   const serverLacks = (!!user || !MOBILE) && !!config && !config.media
 
-  const pick = async picked => {
+  const pick = async (picked, current = () => true) => {
     let file = picked
     if (!file) return null
     setBusy(true)
@@ -116,7 +117,10 @@ export function useMediaPicker() {
       }
       let out
       try { out = await ingestMediaFile(file, limits) } catch (e) { if (shrunk && e) e.shrunk = true; throw e }
-      for (const b of out.blobs) await mediaStore.put(b.hash, b.blob, { mime: b.mime, pending: true })
+      for (const b of out.blobs) {
+        if (!current()) return null
+        await mediaStore.put(b.hash, b.blob, { mime: b.mime, pending: true })
+      }
       // A guest's or a local phone's copy is the only one: ask the browser not to evict it under
       // storage pressure. Best effort, and absent on plain http.
       if (!user) { try { globalThis.navigator?.storage?.persist?.()?.catch?.(() => {}) } catch { /* not offered */ } }
@@ -139,49 +143,89 @@ export function useMediaPicker() {
   return { pick, busy, busyLabel, shrinking, warning, setWarning, note, storable, showAdd: !serverLacks, canAdd: !busy && storable && !serverLacks }
 }
 
-export default function CustomMediaField({ media, url, onChange }) {
+// Both editors use the same ordered draft. A catalogue edit commits immediately;
+// a custom exercise commits with the rest of its form.
+export function ExerciseMediaField({ media, onChange, onBusy, builtin = false }) {
   const { pick, busy, busyLabel, warning, setWarning, note, showAdd, canAdd } = useMediaPicker()
+  const gallery = useStore(s => serverTakesGallery(s.user, s.config))
+  const [owner] = useState(useStore.getState().ownerSession)
   const fileRef = useRef(null)
-  const m = mediaOf({ media })
-  // The draft's files stay out of the local clean-up for as long as this form is open: its
-  // one-hour grace would otherwise take a file picked in a form left open longer, and the saved
-  // exercise would point at nothing.
-  const mainHash = m?.hash, posterHash = m?.poster?.hash
-  useEffect(() => {
-    if (!mainHash) return undefined
-    return mediaStore.hold([mainHash, posterHash])
-  }, [mainHash, posterHash])
+  const target = useRef(null)
+  const files = exerciseMediaOf(media)
+  const cap = gallery ? EXERCISE_MEDIA_MAX : 1
+  const locked = files.length > cap || busy
+  const title = builtin ? t('Your photo or video') : t('Photo, GIF or video')
 
-  const onFile = async ev => {
-    const file = ev.target.files && ev.target.files[0]
-    ev.target.value = ''   // picking the same file again still fires onChange
-    const got = await pick(file)
-    if (got) onChange({ media: got })
+  // Hold all drafts until save/cancel, even in a form open past the GC grace period.
+  useEffect(() => mediaStore.hold(exerciseMediaOf(media).flatMap(m => [m.hash, m.poster?.hash])), [media])
+  useEffect(() => () => { target.current = null }, [])
+  const commit = list => {
+    const st = useStore.getState()
+    if (!owner || owner !== st.ownerSession()) return
+    if ((list.length > 1 || files.length > 1) && !serverTakesGallery(st.user, st.config)) return
+    onChange(packExerciseMedia(list))
   }
-
-  // "0:07 · 2.4 MB": the length of a clip or an animation, and the size of the file itself (the
-  // unit through the packs' own "{0} MB", so it reads Mo, МБ, م.ب where it should, and the
-  // number with the language's own decimal mark).
-  const sizeLine = m ? [m.dur != null && m.kind !== 'image' ? fmtClip(m.dur) : null, t('{0} MB', fmtMB(Math.max(0.1, m.size / MB), { fixed: true }))].filter(Boolean).join(' · ') : null
-  const subtitle = m
-    ? <span className="cmf-sub"><Icon name={KIND_ICON[m.kind]} />{sizeLine}</span>
+  const choose = i => {
+    target.current = { i, media }
+    fileRef.current?.click()
+  }
+  const onFile = async ev => {
+    const file = ev.target.files?.[0]
+    ev.target.value = ''
+    const req = target.current
+    if (!req || req.reading || req.media !== media || !canAdd || locked || !file || req.i >= cap) return
+    req.reading = true
+    onBusy?.(true)
+    const got = await pick(file, () => target.current === req && owner && owner === useStore.getState().ownerSession())
+    if (target.current !== req) return
+    target.current = null
+    onBusy?.(false)
+    if (!got) return
+    if (files.some((m, i) => i !== req.i && m.hash === got.hash)) return toast(t('already added'))
+    const next = files.slice()
+    next[req.i] = got
+    commit(next)
+  }
+  const moveUp = i => {
+    const next = files.slice()
+    next.splice(i - 1, 2, files[i], files[i - 1])
+    commit(next)
+  }
+  const hint = builtin ? (files.length && !note ? t('Only you see it. It travels with your account.') : t('Show how you do it, on your own machine. Only you see it.'))
     : t('Optional. A picture makes it easier to spot in a list.')
-
-  return <div className="cmf">
-    <Row icon="image" iconTint="var(--blue)" title={t('Photo, GIF or video')} subtitle={subtitle}>
-      <div className="cmf-act">
-        {m && <span className="cmf-thumb"><CustomThumb ex={{ custom: true, media: m }} /></span>}
-        {/* Hidden on a server that will never take a file; shown but off where this browser
-            cannot keep one, with the note below saying why. */}
-        {showAdd && <Button variant="tinted" size="sm" icon={busy ? undefined : 'image'} disabled={!canAdd} aria-label={busy ? undefined : nameIn(t('Photo, GIF or video'), m ? t('Change') : t('Add'))} onClick={() => fileRef.current?.click()}>
-          {busy ? busyLabel : m ? t('Change') : t('Add')}
-        </Button>}
-        {m && <Button variant="ghost" size="sm" icon="xmark" aria-label={nameIn(t('Photo, GIF or video'), t('Remove'))} title={t('Remove')} disabled={busy} onClick={() => { setWarning(null); onChange({ media: null }) }} />}
-      </div>
+  return <>
+    <Row icon={builtin ? 'camera' : 'image'} iconTint="var(--blue)" title={title}
+      subtitle={gallery ? hint + ' · ' + files.length + '/' + cap : hint}>
+      {showAdd && files.length < cap && <Button variant="tinted" size="sm" icon="image" disabled={!canAdd}
+        aria-label={nameIn(title, t('Add'))} onClick={() => choose(files.length)}>{t('Add')}</Button>}
     </Row>
+    {files.map((m, i) => {
+      const label = title + ' ' + (i + 1)
+      const size = [m.dur != null && m.kind !== 'image' ? fmtClip(m.dur) : null, t('{0} MB', fmtMB(Math.max(0.1, m.size / MB), { fixed: true }))].filter(Boolean).join(' · ')
+      return <Row key={m.hash} title={<span className="cmf-sub">
+        <span className="cmf-thumb"><CustomThumb ex={{ custom: true, media: m }} /></span>
+        {i + 1}{!i && files.length > 1 && ' · ' + t('Show first')}
+      </span>} subtitle={<span className="cmf-sub"><Icon name={KIND_ICON[m.kind]} />{size}</span>}>
+        <div className="cmf-act">
+          {i > 0 && <Button variant="ghost" size="sm" icon="arrowUp" disabled={locked} title={t('Move up')}
+            aria-label={nameIn(label, t('Move up'))} onClick={() => moveUp(i)} />}
+          {showAdd && <Button variant="tinted" size="sm" disabled={locked || !canAdd}
+            aria-label={nameIn(label, t('Change'))} onClick={() => choose(i)}>{t('Change')}</Button>}
+          <Button variant="ghost" size="sm" icon="xmark" title={t('Remove')} disabled={locked}
+            aria-label={nameIn(label, t('Remove'))} onClick={() => { setWarning(null); commit(files.filter((_, j) => j !== i)) }} />
+        </div>
+      </Row>
+    })}
     <input ref={fileRef} type="file" accept="image/*,video/*" hidden onChange={onFile} />
+    {busy && <div role="status" className="small dim cmf-note">{busyLabel}</div>}
     {warning && <div className="small dim cmf-note">{warning}</div>}
     {note && <div className="small dim cmf-note">{note}</div>}
+  </>
+}
+
+export default function CustomMediaField({ media, url, onChange, onBusy }) {
+  return <div className="cmf">
+    <ExerciseMediaField media={media} onChange={m => onChange({ media: m })} onBusy={onBusy} />
     <input className="input cmf-link" type="url" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false}
       dir={url ? 'ltr' : undefined} placeholder={t('Video or guide link (optional)')}
       value={url || ''} onChange={e => onChange({ url: e.target.value })} />

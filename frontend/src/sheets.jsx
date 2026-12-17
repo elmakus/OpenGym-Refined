@@ -36,7 +36,8 @@ import CustomMediaField from './components/CustomMediaField.jsx'
 import WorkoutMediaSection, { workoutMediaCount } from './components/WorkoutMedia.jsx'
 import { FormVideosSection } from './components/SetVideo.jsx'
 import { workoutSetVideos } from './lib/set-videos.js'
-import { mediaOf, normalizeMediaRef, cleanUrl, workoutMediaOf } from './lib/media-refs.js'
+import { serverTakesGallery } from './lib/ex-media.js'
+import { exerciseMediaOf, packExerciseMedia, cleanUrl, workoutMediaOf } from './lib/media-refs.js'
 import { syncMedia } from './lib/media-sync.js'
 import LineChart from './components/LineChart.jsx'
 import Stepper from './components/Stepper.jsx'
@@ -1617,7 +1618,7 @@ function FavButton({ id }) {
   </button>
 }
 
-function ExerciseDetail({ ex, close }) {
+function ExerciseDetail({ ex, close, workoutId }) {
   useLang() // the description and steps arrive in their own chunk the first time a sheet asks
   // The best and last time in the exercise's own weight unit (#657).
   const st = exView(useStore(s => s.S), ex.id)
@@ -1633,7 +1634,7 @@ function ExerciseDetail({ ex, close }) {
       <h3 className={'exdetail-name ' + exerciseNameClass(ex)}>{exerciseNameFor(ex)}</h3>
       <FavButton id={ex.id} />
     </div>
-    <Media ex={ex} />
+    <Media ex={ex} workoutId={workoutId} />
     <div className="row" style={{ gap: 6, flexWrap: 'wrap', margin: '10px 0' }}>
       {detailTags(ex).map(tg => {
         if (tg.other) {
@@ -1716,7 +1717,7 @@ function ExerciseDetail({ ex, close }) {
     </div>}
   </>
 }
-export const exerciseDetailSheet = ex => ui().openSheet(close => <ExerciseDetail ex={ex} close={close} />)
+export const exerciseDetailSheet = (ex, workoutId) => ui().openSheet(close => <ExerciseDetail ex={ex} close={close} workoutId={workoutId} />)
 
 /** A copy of `ex` among your own exercises (lib/exercise-copy.ts), then its edit form to name it. */
 export function duplicateExercise(ex) {
@@ -1928,7 +1929,8 @@ function CustomExForm({ existing, prefill, onDone, close, copy = false }) {
   const knownKitList = knownKit(useStore.getState().S)
   const storedEq = existing && typeof existing.eq === 'string' && existing.eq && !ALL_EQUIPMENT.includes(existing.eq) ? existing.eq : null
   const [desc, setDesc] = useState(existing ? (existing.desc || '') : '')
-  const [media, setMedia] = useState(() => mediaOf(existing))
+  const [media, setMedia] = useState(existing?.media || null)
+  const [mediaBusy, setMediaBusy] = useState(false)
   // Whether this form changed the media at all. An edit that did not touch it writes back what the
   // exercise had, byte for byte: a ref from a newer version of the app (a codec or type this one
   // does not know) reads as nothing here, and re-normalizing it on a rename would delete it on
@@ -1981,7 +1983,9 @@ function CustomExForm({ existing, prefill, onDone, close, copy = false }) {
     const link = url.trim() ? cleanUrl(url) : null
     if (url.trim() && !link) { toast(t('That link is not a web address')); return }
     const keepMedia = !!existing && !mediaTouched
-    const ref = keepMedia ? null : normalizeMediaRef(media)
+    const ref = keepMedia ? null : packExerciseMedia(exerciseMediaOf(media))
+    const st = useStore.getState()
+    if (mediaBusy || (!keepMedia && (ref?.more || existing?.media?.more) && !serverTakesGallery(st.user, st.config))) return
     // Stored in the map's order, not the order the chips were tapped in — the tags on the exercise
     // used to shuffle with every edit.
     const prim = bp === 'cardio' ? ['cardiovascular system'] : inMuscleOrder(primaries)
@@ -2004,7 +2008,7 @@ function CustomExForm({ existing, prefill, onDone, close, copy = false }) {
     if (existing) {
       const accepted = editPlan(s => {
         const c = (s.customEx || []).find(x => x.id === id)
-        if (!c) return false
+        if (!c || (!keepMedia && JSON.stringify(c.media) !== JSON.stringify(existing.media))) return false
         // A new display name must not reclassify the movement or its earlier loads.
         if (renamed && c.eq === eq) {
           c.assisted = isAssisted(c)
@@ -2061,9 +2065,9 @@ function CustomExForm({ existing, prefill, onDone, close, copy = false }) {
     {bp === 'cardio' && <div className="small dim row" style={{ marginBottom: 10, gap: 5 }}><Icon name="figureRun" style={{ fontSize: 'var(--fs-footnote)' }} />{t('Cardio exercises log time + speed instead of weight × reps.')}</div>}
     <textarea className="input" rows={4} maxLength={1000} placeholder={t('Description (optional): setup, cues, anything you want to remember')}
       style={{ margin: '4px 0 14px' }} value={desc} onChange={e => setDesc(e.target.value)} />
-    <div data-tour="cx-media"><CustomMediaField media={media} url={url} onChange={onMedia} /></div>
+    <div data-tour="cx-media"><CustomMediaField media={media} url={url} onChange={onMedia} onBusy={setMediaBusy} /></div>
     <div style={{ height: 14 }} />
-    <Button variant="primary" data-tour="cx-save" onClick={save}>{existing ? t('Save') : t('Create exercise')}</Button>
+    <Button variant="primary" data-tour="cx-save" disabled={mediaBusy} onClick={save}>{existing ? t('Save') : t('Create exercise')}</Button>
     {existing && <><div style={{ height: 8 }} /><Button variant="danger" icon="trash" onClick={() => { close(); deleteCustomEx(existing) }}>{t('Delete exercise')}</Button></>}
   </>
 }

@@ -85,8 +85,31 @@ export function normalizeMediaRef(ref) {
   return out
 }
 
-/** The media of a custom exercise as it may be shown, or null. */
-export const mediaOf = ex => (ex && ex.media ? normalizeMediaRef(ex.media) : null)
+// Exercise media only: a legacy MediaRef stays the primary file. The next two ride
+// in its optional "more" list so a merge always picks a complete ordered gallery.
+export const EXERCISE_MEDIA_MAX = 3
+
+export function exerciseMediaOf(primary) {
+  const files = []
+  const more = Array.isArray(primary?.more) ? primary.more : []
+  for (const r of [primary, ...more.slice(0, EXERCISE_MEDIA_MAX - 1)]) {
+    const m = normalizeMediaRef(r)
+    if (m && m.kind !== 'audio' && !files.some(f => f.hash === m.hash)) files.push(m)
+  }
+  return files
+}
+
+export function hasExerciseGallery(state) {
+  return !!(Array.isArray(state.customEx) && state.customEx.some(c => c?.media?.more)) ||
+    Object.values(state.exMedia || {}).some(e => e?.m?.more)
+}
+
+export function packExerciseMedia([primary, ...more]) {
+  return more.length ? { ...primary, more } : primary || null
+}
+
+/** Primary file only for thumbnails, print and single-file consumers. */
+export const mediaOf = ex => exerciseMediaOf(ex?.media)[0] || null
 
 /**
  * How many photos and videos one logged workout keeps. Every ref travels in the whole-document
@@ -126,13 +149,16 @@ export function workoutMediaOf(w, max = WORKOUT_MEDIA_MAX) {
  * session in progress is not walked: it never syncs (the server drops `active`), so its set
  * videos are uploaded once the workout is saved; until then keptHashes keeps their files here.
  */
-export function stateMediaRefs(state) {
+export function stateMediaRefs(state, { exerciseGallery = true } = {}) {
   const out = []
   if (!state || typeof state !== 'object') return out
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v)
-  for (const c of Array.isArray(state.customEx) ? state.customEx : []) {
-    if (isObj(c) && isObj(c.media)) out.push(c.media)
+  const exercise = m => {
+    if (!isObj(m)) return
+    out.push(m)
+    if (exerciseGallery && Array.isArray(m.more)) for (const r of m.more) if (isObj(r)) out.push(r)
   }
+  for (const c of Array.isArray(state.customEx) ? state.customEx : []) if (isObj(c)) exercise(c.media)
   for (const w of Array.isArray(state.workouts) ? state.workouts : []) {
     if (!isObj(w) || !Array.isArray(w.media)) continue
     for (const m of w.media) if (isObj(m)) out.push(m)
@@ -143,7 +169,7 @@ export function stateMediaRefs(state) {
   // Sounds of one's own (lib/user-sounds.js): sounds[] = { id, name, m, _ts }.
   for (const e of Array.isArray(state.sounds) ? state.sounds : []) if (isObj(e) && isObj(e.m)) out.push(e.m)
   // Your own photo or video on a built-in exercise (lib/ex-media.js): exMedia[<id>] = { m, show, _ts }.
-  if (isObj(state.exMedia)) for (const e of Object.values(state.exMedia)) if (isObj(e) && isObj(e.m)) out.push(e.m)
+  if (isObj(state.exMedia)) for (const e of Object.values(state.exMedia)) if (isObj(e)) exercise(e.m)
   // The profile picture (lib/avatar.js): avatar = { m } (a preset has no file).
   if (isObj(state.avatar) && isObj(state.avatar.m)) out.push(state.avatar.m)
   return out
@@ -221,7 +247,7 @@ export function referencedFiles(state, { refs = stateMediaRefs(state) } = {}) {
  * server does not say it keeps them (`sets` false: GET /api/config without media.sets, whose GC
  * would sweep them). A file another ref names without those reasons still goes.
  */
-export function uploadableFiles(state, { sets = true, sounds = true, avatar = true } = {}) {
+export function uploadableFiles(state, { sets = true, sounds = true, avatar = true, exerciseGallery = true } = {}) {
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v)
   const setRefs = new Set(state && typeof state === 'object' && Array.isArray(state.workouts) ? state.workouts.flatMap(setRefsOf) : [])
   // A sound of one's own goes only to a server that says it keeps them (media.sounds, v1.4.5):
@@ -229,7 +255,7 @@ export function uploadableFiles(state, { sets = true, sounds = true, avatar = tr
   // The profile picture likewise (media.avatar, v1.4.5): an older server's GC would sweep it, so
   // there it stays on the device that has it.
   const avatarRef = state && typeof state === 'object' && isObj(state.avatar) ? state.avatar.m : null
-  const refs = stateMediaRefs(state).filter(m => isObj(m) && m.local !== true && (sets || !setRefs.has(m)) && (sounds || m.kind !== 'audio') && (avatar || m !== avatarRef))
+  const refs = stateMediaRefs(state, { exerciseGallery }).filter(m => isObj(m) && m.local !== true && (sets || !setRefs.has(m)) && (sounds || m.kind !== 'audio') && (avatar || m !== avatarRef))
   return referencedFiles(state, { refs })
 }
 

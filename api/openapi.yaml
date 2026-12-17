@@ -6629,7 +6629,9 @@ components:
         What the state knows of an uploaded file. The bytes are behind
         `GET /api/media/{hash}`; the server keeps a file as long as some `customEx[].media.hash`,
         `workouts[].media[].hash` or `.poster.hash` of either in the profile's state names it, and
-        for `MEDIA_GC_GRACE_DAYS` after.
+        for `MEDIA_GC_GRACE_DAYS` after. For custom and built-in exercises only,
+        `customEx[].media` and `exMedia[id].m` may carry `more`: up to two extra
+        MediaRefs in display order. Their files and posters are kept the same way.
       required: [kind, hash, mime, size, width, height, at]
       properties:
         kind: { type: string, enum: [image, gif, video, audio], description: '`gif` means animated; a one-frame GIF is an `image`. `audio` is a sound of the user''s own (`sounds`); its width and height are 1.' }
@@ -6663,6 +6665,10 @@ components:
         videoSec: { type: number }
         audioMB: { type: number, description: 'A sound of the user''s own (a WAV of at most 30 s).' }
         quotaMB: { type: number, description: Per profile; 0 = no cap. }
+        exerciseGallery:
+          type: boolean
+          const: true
+          description: The server keeps additional exercise files and their posters. Update the API before the app.
         sounds:
           type: boolean
           const: true

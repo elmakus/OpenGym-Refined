@@ -40,6 +40,19 @@ beforeEach(() => {
 })
 
 describe('syncMedia', () => {
+  it('only sends additional exercise files and posters to a server that keeps them', async () => {
+    const m = refOf(hex('a'), null, { more: [refOf(hex('b'), hex('c'))] })
+    const store = appStore({ S: { exMedia: { '0025': { m } } } })
+    await put(hex('a')); await put(hex('b')); await put(hex('c'))
+    await make(store).syncMedia()
+    expect(JSON.parse(api.mock.calls[0][1].body).hashes).toEqual([hex('a')])
+    expect([...media.pendingNow()].sort()).toEqual([hex('b'), hex('c')])
+    store.setState({ config: { media: { exerciseGallery: true } } })
+    await make(store).syncMedia()
+    expect(JSON.parse(api.mock.calls.at(-1)[1].body).hashes).toEqual([hex('c'), hex('a'), hex('b')])
+    expect([...media.pendingNow()]).toEqual([])
+  })
+
   it('asks /missing about every referenced file, posters first, and sends only what this device holds', async () => {
     const S = { customEx: [{ id: 'a', media: refOf(hex('a'), hex('b')) }, { id: 'c', media: refOf(hex('c'), hex('d')) }] }
     await put(hex('a')); await put(hex('b')); await put(hex('d'))
