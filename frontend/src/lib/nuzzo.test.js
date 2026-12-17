@@ -78,7 +78,10 @@ it('uses only known comparable effective resistance and unweighted actual reps',
 it.each([
   ['0017', 'Podciąganie ze wspomaganiem', 35, 11, 30, 7],
   ['1755', 'Weighted tricep dips', 10, 9, 5, null],
-])('forecasts a personal copy of %s from its own history and the original loading convention', (id, name, before, reps, w, expected) => {
+  ['0760', 'Wyciskanie nogami', 75, 12, 60, 23],
+  ['0760', 'Wyciskanie nogami', 75, 12, 97.5, null],
+  ['0770', 'Przysiad', 75, 12, 60, 19],
+])('forecasts a personal copy of $0 from its own history and the original model at $4 kg', (id, name, before, reps, w, expected) => {
   const copy = exerciseCopy({}, EXIDX[id], name)
   const e = { id: copy.id, sets: [{ w, r: 10 }] }
   const prior = id => ({ ...workout([row(reps, before)], { id }), mass: 80 })
@@ -90,6 +93,12 @@ it.each([
     S.workouts = [prior(copy.id)]
     expect(forecast(S, e, 0, w)).toBe(expected)
     expect(repStepValue(S, e, 0, 1)).toEqual([expected ?? 10, 'revealed'])
+    if (id === '0760') {
+      registerCustom([{ ...copy, tg: 'quadriceps' }])
+      expect(forecast(S, e, 0, w)).toBe(expected)
+      registerCustom([{ ...copy, eq: 'cable' }])
+      expect(forecast(S, e, 0, w)).toBe(w === 60 ? 19 : 2)
+    }
     if (id === '0017') {
       expect(forecast({ ...S, active: { start, mass: null } }, e, 0, w)).toBeNull()
       registerCustom([{ ...copy, eq: 'cable' }])
