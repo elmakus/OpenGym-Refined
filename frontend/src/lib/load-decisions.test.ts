@@ -538,6 +538,31 @@ it.each([
   check(JSON.parse(stateJson(S)).active.entries[0], corrected)
 })
 
+it('does not cite a previous positive warm-up target when the current Smith load is zero', () => {
+  const { S, e } = open({ ...cfg, id: '0764', weight: 40, warmupSets: 2 }, [], {
+    barWeights: { '0764': 0 }, plates: { kg: { 1.25: 2, 2.5: 1, 5: 1, 10: 1, 15: 1, 20: 2, 25: 1 } }
+  })
+  const why = (entry: Entry, i: number) => loadExplanation(entry, entry.sets[i]!, false).join(' ')
+  log(S, e, 0, 5)
+  const logged = why(e, 0), openRamp = why(e, 1)
+  expect(openRamp).toContain('40 kg')
+  expect(changeSet(S, e, 2, 'w', null)).toBe(true)
+  expect(e.sets[2]!.w).toBeNull()
+  expect(why(e, 1)).toBe(openRamp)
+  expect(changeSet(S, e, 2, 'w', 0)).toBe(true)
+  for (const entry of [e, JSON.parse(stateJson(S)).active.entries[0] as Entry]) {
+    expect(entry.sets.slice(0, 3).map(s => s.w)).toEqual([20, 30, 0])
+    expect(why(entry, 0)).toBe(logged)
+    expect(why(entry, 1)).toBe('The reason for this weight is unavailable.')
+  }
+  expect(changeSet(S, e, 2, 'w', 50)).toBe(true)
+  expect(why(e, 1)).toContain('50 kg')
+  expect(changeSet(S, e, 1, 'w', 25)).toBe(true)
+  const manual = why(e, 1)
+  expect(changeSet(S, e, 2, 'w', 0)).toBe(true)
+  expect(why(e, 1)).toBe(manual)
+})
+
 it('explains a count warm-up capped at work after logging 25 kg and lowering work to 20', () => {
   const { S, e } = open({ ...cfg, weight: 50, warmupSets: 2 })
   log(S, e, 0, 5)
