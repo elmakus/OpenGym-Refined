@@ -1350,6 +1350,7 @@ export default {
   '{0}/side': '{0}/sida',
   '{0} reps in every set! Add a set and go back to {1}.': '{0} reps i varje set! Lägg till ett set och gå tillbaka till {1}.',
   '{0} sets of {1}. Time to add weight or try a harder variation.': '{0} set om {1}. Dags att öka vikten eller prova en svårare variant.',
+  '{0} sets of {1} per side. Time to add weight or try a harder variation.': '{0} set om {1} per sida. Dags att öka vikten eller prova en svårare variant.',
   '{0} per side': '{0} per sida',
   'Per side': 'Per sida',
   'You still log the total: {0} is {1} per side.': 'Du loggar fortfarande totalen: {0} är {1} per sida.',

@@ -1369,6 +1369,7 @@ export default {
   "{0}/side": "{0}/pusė",
   "{0} reps in every set! Add a set and go back to {1}.": "{0} pakartojimų kiekvienoje serijoje! Pridėkite seriją ir grįžkite į {1}.",
   "{0} sets of {1}. Time to add weight or try a harder variation.": "{0} serijos po {1}. Laikas didinti svorį arba bandyti sunkesnį variantą.",
+  "{0} sets of {1} per side. Time to add weight or try a harder variation.": "{0} serijos po {1} kiekvienoje pusėje. Laikas didinti svorį arba bandyti sunkesnį variantą.",
   "{0} per side": "{0} kiekvienoje pusėje",
   "Per side": "Kiekvienoje pusėje",
   "You still log the total: {0} is {1} per side.": "Vis tiek užfiksuokite bendrą kiekį: {0} yra {1} kiekvienoje pusėje.",

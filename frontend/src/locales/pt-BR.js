@@ -2207,6 +2207,7 @@ export const PT_BR_OVERRIDES = {
   'Most working sets belong close to failure, not at it. Half at the floor and half at the top still average out to a healthy-looking middle.': 'A maioria das séries de trabalho deve ficar perto da falha, não nela. Metade no fundo e metade no topo ainda dão uma média com cara de saudável.',
   'A fuller dot means less left in the tank. The same weight at a lower {0} is progress the line alone doesn’t show.': 'Um ponto mais cheio significa menos sobrando no tanque. O mesmo peso com um {0} mais baixo é um progresso que a linha sozinha não mostra.',
   '{0} sets of {1}. Time to add weight or try a harder variation.': '{0} séries de {1}. Hora de colocar mais peso ou partir para uma variação mais difícil.',
+  '{0} sets of {1} per side. Time to add weight or try a harder variation.': '{0} séries de {1} por lado. Hora de colocar mais peso ou partir para uma variação mais difícil.',
   'Test sent! Should pop up any second': 'Teste enviado! Deve aparecer a qualquer momento',
   'That code type is not supported. Use a QR code or a barcode': 'Esse tipo de código não é compatível. Use um código QR ou um código de barras',
   '{1} animated exercises + 1 of your own': '{1} exercícios animados + 1 seu',

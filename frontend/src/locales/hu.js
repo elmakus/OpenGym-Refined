@@ -1302,6 +1302,7 @@ export default {
   '{0}/side': '{0}/oldal',
   '{0} reps in every set! Add a set and go back to {1}.': '{0} ismétlés minden sorozatban! Adj hozzá egy sorozatot, és vissza {1}-re.',
   '{0} sets of {1}. Time to add weight or try a harder variation.': '{0} sorozat {1} ismétléssel. Ideje súlyt hozzáadni vagy nehezebb variációt kipróbálni.',
+  '{0} sets of {1} per side. Time to add weight or try a harder variation.': '{0} sorozat oldalanként {1} ismétléssel. Ideje súlyt hozzáadni vagy nehezebb variációt kipróbálni.',
   '{0} per side': '{0} oldalanként',
   'Per side': 'Oldalanként',
   'You still log the total: {0} is {1} per side.': 'Továbbra is az összeset rögzíted: {0} az {1} oldalanként.',

@@ -1368,6 +1368,7 @@ export default {
   '{0}/side': '{0}/bên',
   '{0} reps in every set! Add a set and go back to {1}.': '{0} reps trong mọi hiệp! Hãy thêm một hiệp và quay lại {1}.',
   '{0} sets of {1}. Time to add weight or try a harder variation.': '{0} hiệp {1}. Đã đến lúc tăng mức tạ hoặc thử biến thể khó hơn.',
+  '{0} sets of {1} per side. Time to add weight or try a harder variation.': '{0} hiệp × {1} mỗi bên. Đã đến lúc tăng mức tạ hoặc thử biến thể khó hơn.',
   '{0} per side': '{0} mỗi bên',
   'Per side': 'Mỗi bên',
   'You still log the total: {0} is {1} per side.': 'Bạn vẫn ghi lại tổng số: {0} tương đương {1} mỗi bên.',

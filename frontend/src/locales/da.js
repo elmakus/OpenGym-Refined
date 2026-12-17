@@ -1403,6 +1403,7 @@ export default {
   "{0}/side": "{0}/side",
   "{0} reps in every set! Add a set and go back to {1}.": "{0} reps i hvert sæt! Tilføj et sæt, og gå tilbage til {1}.",
   "{0} sets of {1}. Time to add weight or try a harder variation.": "{0} sæt á {1}. Tid til at lægge vægt på eller prøve en sværere variant.",
+  "{0} sets of {1} per side. Time to add weight or try a harder variation.": "{0} sæt á {1} pr. side. Tid til at lægge vægt på eller prøve en sværere variant.",
   "{0} per side": "{0} pr. side",
   "Per side": "Pr. side",
   "You still log the total: {0} is {1} per side.": "Du logger stadig det samlede: {0} er {1} pr. side.",

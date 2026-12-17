@@ -3,6 +3,7 @@ import type { LoadBasis, LoadChoice, LoadReason, Observation, ProgPolicy } from 
 import { t, tn, tnf } from './i18n-core.ts'
 import { fmtDate, fmtPlate } from './format.ts'
 import { isoRun } from './bidi.js'
+import { floorCapHint } from './adp.ts'
 import { POLICY_NAME } from './progression.ts'
 import { ownExerciseRest } from './supersetFlow.js'
 import { WEIGHT_ORIGIN_MANUAL } from './workout-model.ts'
@@ -202,7 +203,7 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
           check.met ? t('Every set met its goal.') : t('Keep this load until every set meets its goal.')))
         if (!r.harderVariation) lines.push(join(t('At minimum assistance, progress with reps or sets.'),
           !hidden && tn('{0} set', '{0} sets', r.floorSets) + ' × ' + reps(r.floorGoal)))
-        else if (!hidden) lines.push(t('{0} sets of {1}. Time to add weight or try a harder variation.', r.floorSets, r.floorGoal))
+        else if (!hidden) lines.push(t(...floorCapHint(r.floorSets, r.floorGoal, entry.target)))
       }
       break
     }

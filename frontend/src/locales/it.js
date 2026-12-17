@@ -1335,6 +1335,7 @@ export default {
   '{0}/side': '{0}/lato',
   '{0} reps in every set! Add a set and go back to {1}.': '{0} ripetizioni in ogni serie! Aggiungi una serie e torna a {1}.',
   '{0} sets of {1}. Time to add weight or try a harder variation.': '{0} serie da {1}. È ora di aggiungere peso o provare una variante più difficile.',
+  '{0} sets of {1} per side. Time to add weight or try a harder variation.': '{0} serie da {1} per lato. È ora di aggiungere peso o provare una variante più difficile.',
   '{0} per side': '{0} per lato',
   'Per side': 'Per lato',
   'You still log the total: {0} is {1} per side.': 'Registri sempre il totale: {0} sono {1} per lato.',

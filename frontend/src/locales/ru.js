@@ -1313,6 +1313,7 @@ export default {
   '{0}/side': '{0}/стор.',
   '{0} reps in every set! Add a set and go back to {1}.': '{0} повт. во всех подходах! Добавьте подход и вернитесь к {1}.',
   '{0} sets of {1}. Time to add weight or try a harder variation.': '{0} × {1}. Пора добавить вес или взять вариант посложнее.',
+  '{0} sets of {1} per side. Time to add weight or try a harder variation.': '{0} × {1} на каждую сторону. Пора добавить вес или взять вариант посложнее.',
   '{0} per side': '{0} на сторону',
   'Per side': 'На сторону',
   'You still log the total: {0} is {1} per side.': 'Вы по-прежнему записываете общий вес: {0} это {1} на сторону.',

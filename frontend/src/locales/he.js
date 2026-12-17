@@ -1157,6 +1157,7 @@ export default {
   "{0}/side": "{0}/צד",
   "{0} reps in every set! Add a set and go back to {1}.": "{0} חזרות בכל סט! מוסיפים סט וחוזרים ל-{1}.",
   "{0} sets of {1}. Time to add weight or try a harder variation.": "{0} סטים של {1}. הגיע הזמן להוסיף משקל או לנסות וריאציה קשה יותר.",
+  "{0} sets of {1} per side. Time to add weight or try a harder variation.": "{0} סטים של {1} לכל צד. הגיע הזמן להוסיף משקל או לנסות וריאציה קשה יותר.",
   "{0} per side": "{0} לכל צד",
   "You still log the total: {0} is {1} per side.": "עדיין רושמים את הסך הכול: {0} זה {1} לכל צד.",
   "{0} sets · {1} work": "{0} סטים · {1} עבודה",

@@ -1414,6 +1414,7 @@ export default {
   '{0}/side': '{0}/পাশ',
   '{0} reps in every set! Add a set and go back to {1}.': 'প্রতিটি সেটে {0} রেপ! একটি সেট যোগ করে {1}-এ ফিরে যান।',
   '{0} sets of {1}. Time to add weight or try a harder variation.': '{1} রেপের {0} সেট। এবার ওজন বাড়ানোর বা কঠিন ভ্যারিয়েশন চেষ্টা করার সময়।',
+  '{0} sets of {1} per side. Time to add weight or try a harder variation.': 'প্রতি পাশে {1} রেপ করে {0} সেট। এবার ওজন বাড়ানোর বা কঠিন ভ্যারিয়েশন চেষ্টা করার সময়।',
   '{0} per side': 'প্রতি পাশে {0}',
   'Per side': 'প্রতি পাশে',
   'You still log the total: {0} is {1} per side.': 'আপনি তবুও মোট লগ করেন: {0} মানে প্রতি পাশে {1}।',

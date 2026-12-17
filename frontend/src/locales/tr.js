@@ -1331,6 +1331,7 @@ export default {
   '{0}/side': '{0}/taraf',
   '{0} reps in every set! Add a set and go back to {1}.': 'Her sette {0} tekrar! Bir set ekle ve {1} tekrara dön.',
   '{0} sets of {1}. Time to add weight or try a harder variation.': '{1} tekrarlık {0} set. Ağırlık eklemenin ya da daha zor bir varyasyon denemenin zamanı.',
+  '{0} sets of {1} per side. Time to add weight or try a harder variation.': 'Her taraf için {1} tekrarlık {0} set. Ağırlık eklemenin ya da daha zor bir varyasyon denemenin zamanı.',
   '{0} per side': 'Taraf başına {0}',
   'Per side': 'Taraf başına',
   'You still log the total: {0} is {1} per side.': 'Toplamı kaydetmeye devam ediyorsun: {0}, taraf başına {1} demek.',

@@ -1349,6 +1349,7 @@ export default {
   '{0}/side': '{0}/Seite',
   '{0} reps in every set! Add a set and go back to {1}.': '{0} Wiederholungen in jedem Satz! Nimm einen Satz dazu und geh zurück auf {1}.',
   '{0} sets of {1}. Time to add weight or try a harder variation.': '{0} Sätze mit {1}. Zeit für Zusatzgewicht oder eine schwerere Variante.',
+  '{0} sets of {1} per side. Time to add weight or try a harder variation.': '{0} Sätze mit je {1} Wiederholungen pro Seite. Zeit für Zusatzgewicht oder eine schwerere Variante.',
   '{0} per side': '{0} pro Seite',
   'Per side': 'Pro Seite',
   'You still log the total: {0} is {1} per side.': 'Du trägst weiterhin die Gesamtzahl ein: {0} sind {1} pro Seite.',

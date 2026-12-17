@@ -1167,6 +1167,7 @@ export default {
   '{0}/side': '{0}/جانب',
   '{0} reps in every set! Add a set and go back to {1}.': '{0} تكرارات في كل مجموعة! أضف مجموعة وعد إلى {1}.',
   '{0} sets of {1}. Time to add weight or try a harder variation.': '{0} مجموعات من {1}. حان وقت إضافة الوزن أو تجربة تنويع أصعب.',
+  '{0} sets of {1} per side. Time to add weight or try a harder variation.': '{0} مجموعات من {1} لكل جانب. حان وقت إضافة الوزن أو تجربة تنويع أصعب.',
   '{0} per side': '{0} لكل جانب',
   'You still log the total: {0} is {1} per side.': 'ما زلت تسجل الإجمالي: {0} تعني {1} لكل جانب.',
   '{0} sets · {1} work': '{0} مجموعات · {1} عمل',

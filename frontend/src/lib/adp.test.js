@@ -1,4 +1,7 @@
 import { expect, it } from 'vitest'
+import { t } from './i18n-core.ts'
+import { progressionGuidance } from './progression-copy.js'
+import { loadExplanation } from './load-reason.ts'
 import { adpResults, refreshAdp } from './adp.ts'
 import { changeSet, hiddenReps, toggleLogged } from './live-logging.ts'
 import { eligible } from './work-evidence.ts'
@@ -269,6 +272,27 @@ it('walks the minimum assistance goal on all prescribed rows only, then grows se
     }
   }
   expect(open(S, { ...help, sets: 8 }).sets).toHaveLength(8)
+})
+
+it.each([true, false])('describes six capped ADP sets in displayed reps without changing the log (side %s)', side => {
+  const S = state([], pins)
+  const c = { ...help, sets: 6, side, repsMin: side ? 18 : 9, reps: side ? 20 : 10 }
+  const rows = () => atFloor(6, c.reps).map(s => side ? { ...s, sides: { L: row(5, 10), R: row(5, 10) } } : s)
+  train(S, rows(), c)
+  const e = train(S, rows(), c)
+  const before = JSON.stringify(S.workouts)
+  expect(e.plan).toMatchObject({ harderVariation: true, sets: 6, reps: c.reps })
+  expect(e.sets).toHaveLength(6)
+  for (const set of e.sets) {
+    expect(set.r).toBe(c.reps)
+    if (side) expect(set.sides).toMatchObject({ L: { r: 10 }, R: { r: 10 } })
+  }
+  const label = side ? '6 sets of 10 per side.' : '6 sets of 10.'
+  expect(t(...progressionGuidance(e.plan).why)).toContain(label)
+  expect(loadExplanation(e, e.sets[0], false).join(' ')).toContain(label)
+  expect(t(...progressionGuidance(e.plan, true).why)).not.toMatch(/10|20/)
+  expect(JSON.stringify(S.workouts)).toBe(before)
+  expect(S.workouts.at(-1).entries[0].sets).toMatchObject(rows())
 })
 
 it('shows floor cap advice only for a capped plan, until the next set increase resets the goal', () => {

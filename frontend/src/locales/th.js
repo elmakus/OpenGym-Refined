@@ -1302,6 +1302,7 @@ export default {
   '{0}/side': '{0}/ข้าง',
   '{0} reps in every set! Add a set and go back to {1}.': '{0} ครั้งในทุกเซ็ต! เพิ่มอีกหนึ่งเซ็ตแล้วกลับไปที่ {1}',
   '{0} sets of {1}. Time to add weight or try a harder variation.': '{0} เซ็ต เซ็ตละ {1} ถึงเวลาเพิ่มน้ำหนักหรือลองท่าที่ยากขึ้นแล้ว',
+  '{0} sets of {1} per side. Time to add weight or try a harder variation.': '{0} เซ็ต เซ็ตละ {1} ครั้งต่อข้าง ถึงเวลาเพิ่มน้ำหนักหรือลองท่าที่ยากขึ้นแล้ว',
   '{0} per side': '{0} ต่อข้าง',
   'Per side': 'ต่อข้าง',
   'You still log the total: {0} is {1} per side.': 'บันทึกจำนวนรวมตามปกติ: {0} คือ {1} ต่อข้าง',

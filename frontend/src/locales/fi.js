@@ -1396,6 +1396,7 @@ export default {
   "{0}/side": "{0}/puoli",
   "{0} reps in every set! Add a set and go back to {1}.": "{0} toistoa jokaisessa sarjassa! Lisää yksi sarja ja palaa lukuun {1}.",
   "{0} sets of {1}. Time to add weight or try a harder variation.": "{0} sarjaa × {1}. Aika lisätä painoa tai kokeilla vaativampaa variaatiota.",
+  "{0} sets of {1} per side. Time to add weight or try a harder variation.": "{0} sarjaa × {1} / puoli. Aika lisätä painoa tai kokeilla vaativampaa variaatiota.",
   "{0} per side": "{0} / puoli",
   "Per side": "Puolta kohti",
   "You still log the total: {0} is {1} per side.": "Kirjaat silti kokonaismäärän: {0} on {1} / puoli.",

@@ -1148,6 +1148,7 @@ export default {
   "{0}/side": "{0}/هر طرف",
   "{0} reps in every set! Add a set and go back to {1}.": "{0} تکرار در هر ست! یک ست اضافه کنید و به {1} برگردید.",
   "{0} sets of {1}. Time to add weight or try a harder variation.": "{0} ست با {1} تکرار. وقت افزایش وزنه یا انتخاب نوع سخت‌تر حرکت است.",
+  "{0} sets of {1} per side. Time to add weight or try a harder variation.": "{0} ست با {1} تکرار در هر طرف. وقت افزایش وزنه یا انتخاب نوع سخت‌تر حرکت است.",
   "{0} per side": "{0} در هر طرف",
   "You still log the total: {0} is {1} per side.": "شما هنوز کل را ثبت می‌کنید: {0} در هر طرف {1} است.",
   "{0} sets · {1} work": "{0} ست · {1} ست اصلی",

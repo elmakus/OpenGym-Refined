@@ -1368,6 +1368,7 @@ export default {
   '{0}/side': '{0}/strana',
   '{0} reps in every set! Add a set and go back to {1}.': '{0} opakování v každé sérii! Přidej sérii a vrať se na {1}.',
   '{0} sets of {1}. Time to add weight or try a harder variation.': '{0} × {1}. Čas přidat váhu nebo zkusit těžší variantu.',
+  '{0} sets of {1} per side. Time to add weight or try a harder variation.': '{0} × {1} na každou stranu. Čas přidat váhu nebo zkusit těžší variantu.',
   '{0} per side': '{0} na stranu',
   'Per side': 'Na stranu',
   'You still log the total: {0} is {1} per side.': 'Zapisuješ pořád celkový počet: {0} znamená {1} na stranu.',

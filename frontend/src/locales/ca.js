@@ -993,6 +993,7 @@ export default {
   '{0}/side': '{0}/costat',
   '{0} reps in every set! Add a set and go back to {1}.': '{0} repeticions a cada sèrie! Afegeix una sèrie i torna a {1}.',
   '{0} sets of {1}. Time to add weight or try a harder variation.': '{0} sèries de {1}. És hora d\'afegir pes o provar una variant més exigent.',
+  '{0} sets of {1} per side. Time to add weight or try a harder variation.': '{0} sèries de {1} per costat. És hora d\'afegir pes o provar una variant més exigent.',
   '{0} per side': '{0} per costat',
   'Per side': 'Per costat',
   'You still log the total: {0} is {1} per side.': 'Continua registrant el total: {0} equival a {1} per costat.',
