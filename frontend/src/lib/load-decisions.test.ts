@@ -336,6 +336,37 @@ it.each([0, 45])('retains a work rest override of %i while applying the late mas
   expect(loadExplanation(restored, restored.sets[3]!, false).join(' ')).not.toContain('Body weight unavailable')
 })
 
+it.each([50, 70])('keeps only genuine assisted alternatives after a late %i kg weigh-in', mass => {
+  const prior = saved([done(55, 18)], assisted)
+  const history = structuredClone(prior)
+  const { S, e, active } = open(assisted, [prior], {}, null)
+  expect(e.sets[0]).toMatchObject({ w: 50, loadReason: { target: 47.5, tie: 45 } })
+  active.mass = mass
+  refreshAfterMass(S, e)
+  const row = e.sets[0]!
+  const text = loadExplanation(e, row, false).join(' ')
+  if (mass === 50) {
+    expect(row.w).toBe(45)
+    expect(text).toMatch(/50 kg of assistance.*45 kg of assistance/)
+    expect(text).not.toMatch(/47\.5|equally close|30%/)
+  } else {
+    expect(row.w).toBe(50)
+    expect(text).toMatch(/47\.5 kg.*50 kg.*45 kg.*equally close/)
+  }
+  expect(loadExplanation(e, row, true).join(' ')).not.toMatch(/%|6–10|47\.5|equally close/)
+  expect(prior).toEqual(history)
+})
+
+it('drops a now-ineligible tie even when the selected pin does not change', () => {
+  const { S, e, active } = open(assisted, [saved([done(40, 1)], assisted, 1, 77.5)], {}, null)
+  const row = e.sets[0]!
+  expect(row).toMatchObject({ w: 45, loadReason: { target: 47.5, tie: 50 } })
+  active.mass = 50
+  refreshAfterMass(S, e)
+  expect(row.w).toBe(45)
+  expect(loadExplanation(e, row, false).join(' ')).not.toContain('equally close')
+})
+
 it('replaces a provisional 75 kg after the late mass answer removes the last non-harder option', () => {
   const p = saved([done(75, 12)], { ...cfg, id: '0017' }, 56)
   const { e, S, active } = open(assisted, [p], {}, null)
