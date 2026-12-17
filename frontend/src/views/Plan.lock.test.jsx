@@ -228,3 +228,15 @@ it.each([['a', ['0025']], ['b', ['0017', '0652', '2330']]])('shows all planned e
   expect(button('Unlock editing')).toBeTruthy()
   expect(state()).toBe(before)
 })
+
+it('shows the Time + load range in the locked routine without allowing edits', () => {
+  act(() => useStore.getState().update(s => {
+    s.routines[0].ex = [{ id: '0463', mode: 'time', prog: 'time-load', sets: 2,
+      sec: 30, secMax: 60, inc: 5, timeLoadWeights: [0, 1, 1.25] }]
+  }))
+  open()
+  click(find('[data-row-open]'))
+  expect(find('.sheet').textContent).toContain('Time + load · 0:30–1:00')
+  expect(button('Save')).toBeUndefined()
+  expect(button('Unlock editing')).toBeTruthy()
+})

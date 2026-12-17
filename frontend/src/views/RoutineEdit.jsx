@@ -11,7 +11,7 @@ import { activeProfile, exAvailable } from '../lib/equipment.js'
 import { uid, exerciseNameText } from '../lib/format.ts'
 import { t, exerciseNameFor, exerciseNameClass } from '../lib/i18n.js'
 import { nameIn, said } from '../lib/a11y-name.js'
-import { supersetUnits, moveRoutineEntry, cleanupSg, exLine, pickedExerciseConfig } from '../lib/history.ts'
+import { supersetUnits, moveRoutineEntry, cleanupSg, exLine, pickedExerciseConfig, fmtSec } from '../lib/history.ts'
 import { Thumb } from '../components/Media.jsx'
 import { glyphPicker, exercisePicker, exConfigSheet, ExerciseRestFields, confirmSheet, supersetSheet, printPlanSheet } from '../sheets.jsx'
 import { supersetMeta, setSupersetMeta } from '../lib/superset-meta.js'
@@ -643,6 +643,7 @@ export default function RoutineEdit() {
     <div className="list" style={{ marginBottom: 12 }}>
       {(current.group ? groupMembers(slot, slotBounds(S, r, slot)) : [current]).map((m, i) => {
         const ex = exOr(m.id)
+        const policy = policyFor(m, r, null, profileRule(S))
         // Bodyweight stages encode the shared range as reps/repsMax; exLine reads repsMin/reps.
         const target = current.group && m.repsMax > m.reps ? { ...m, repsMin: m.reps, reps: m.repsMax } : m
         return <div key={m.id} className="item">
@@ -650,7 +651,8 @@ export default function RoutineEdit() {
           <div className="grow">
             <div className="tt">{current.group && (i + 1) + '. '}{exerciseNameText(ex)}</div>
             <div className="ss">{lineOf(target)}</div>
-            <div className="ss">{t(POLICY_NAME[policyFor(m, r, null, profileRule(S))])}</div>
+            <div className="ss">{t(POLICY_NAME[policy])}{policy === 'time-load' && Number(m.secMax) > Number(m.sec)
+              && <> · {fmtSec(m.sec)}–{fmtSec(m.secMax)}</>}</div>
             {m.note && <div className="small dim">{m.note}</div>}
           </div>
         </div>
