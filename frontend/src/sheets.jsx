@@ -2930,8 +2930,8 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMem
   const planLoads = useMemo(() => plan
     ? planLoadChoices(st, { id: ex.id, mode, bodyweight: c.bodyweight, side: c.side, dbLoad: c.dbLoad, assisted: c.assisted, prog: c.prog, timeLoadWeights: c.timeLoadWeights })
     : null, [plan, st, ex.id, mode, c.bodyweight, c.side, c.dbLoad, c.assisted, c.prog, c.timeLoadWeights])
-  const owned = timeLoad ? (planLoads ?? loadChoices(st, loadCfg)).list
-    : mode === 'reps' ? (planLoads ? planLoads.list : ownedWeightsFor(st, loadCfg)) : null
+  const owned = planLoads ? planLoads.list : timeLoad ? loadChoices(st, loadCfg).list
+    : mode === 'reps' ? ownedWeightsFor(st, loadCfg) : null
   // The field holds two places (components/ui.jsx Stepper) and shows a hair off a half as the half
   // (lib/format.js cleanNum), so a listed 12.345 comes back as 12.35. A tap goes on from the listed
   // weights that read as the number on screen, or minus would land on 12.345 again and never reach

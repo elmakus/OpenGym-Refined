@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { EXDB } from './lib/exercises.ts'
 import { buildSessionEntry } from './lib/session-start.js'
+import { withStack } from './lib/dumbbells.ts'
 import { mergeSlotEdit } from './lib/slot-edit.ts'
 import { _setLangState } from './lib/i18n-core.ts'
 import { freeSwapConfig } from './lib/swap-plan.ts'
@@ -105,6 +106,30 @@ describe('exercise settings: training-max rules', () => {
     expect(edited).toMatchObject({ prog: 'off', future: true, sec: 25 })
     expect(edited).not.toHaveProperty('secMax')
     expect(edited).not.toHaveProperty('timeLoadWeights')
+  })
+
+  it.each([['time', { sec: 30 }, '0'], ['distance', { m: 20 }, '5']])(
+    'steps over the configured stack in a %s plan and saves the selected load', (mode, target, lower) => {
+      const cable = EXDB.find(e => e.id === '2330')
+      useStore.setState(({ S }) => ({ S: { ...S, stackWeights: withStack(S, cable.id, [5, 10, 15, 20]) } }))
+      const { host, onSave } = open({ mode, sets: 2, prog: 'off', weight: 5, ...target }, vi.fn(), cable)
+      const selector = dir => host.querySelector(`[aria-label="Weight (kg): ${dir}"]`)
+      act(() => selector('Decrease').click())
+      expect(field(host, 'Weight (kg)').value).toBe(lower)
+      if (mode === 'time') act(() => selector('Increase').click())
+      act(() => selector('Increase').click())
+      expect(field(host, 'Weight (kg)').value).toBe('10')
+      save(host)
+      expect(saved(onSave)).toMatchObject({ mode, weight: 10 })
+    },
+  )
+
+  it('keeps the default arithmetic step for an ordinary hold with no load list', () => {
+    const { host, onSave } = open({ mode: 'time', sec: 30, sets: 2, prog: 'off', weight: 5 })
+    act(() => host.querySelector('[aria-label="Weight (kg): Increase"]').click())
+    expect(field(host, 'Weight (kg)').value).toBe('7.5')
+    save(host)
+    expect(saved(onSave).weight).toBe(7.5)
   })
 
   it('blocks invalid bounds, steps and unavailable presets without changing the original slot', () => {
