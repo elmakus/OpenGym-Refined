@@ -12,6 +12,8 @@ import { useUI } from './store/useUI.js'
 import { exConfigSheet } from './sheets.jsx'
 import { applyProfileSteps } from './lib/weight-step.js'
 import { withExUnit } from './lib/ex-unit.js'
+import { buildSessionEntries } from './lib/session-start.js'
+import { changeSet } from './lib/live-logging.ts'
 
 const BENCH = '0289'    // dumbbell bench press
 const FLY = '0596'      // lever seated fly
@@ -347,13 +349,43 @@ describe('exercise settings: the Weight stepper with nothing listed', () => {
     expect(shown(fine.host, 'Added (kg)')).toBe('11')
   })
 
-  it('a hold and a carry keep the plain 2.5 their rows have in a workout, rack or not', () => {
-    const hold = open(BENCH, { mode: 'time', sec: 30, weight: 12 }, rack)
-    tap(hold.host, 'Weight (kg)', 1)
-    expect(shown(hold.host, 'Weight (kg)')).toBe('14.5')
-    const carry = open(BENCH, { mode: 'distance', m: 20, weight: 12 }, rack)
-    tap(carry.host, 'Weight (kg)', 1)
-    expect(shown(carry.host, 'Weight (kg)')).toBe('14.5')
+  describe.each([
+    ['time', { sec: 30 }],
+    ['distance', { m: 20 }],
+  ])('ordinary %s load', (mode, target) => {
+    const cfg = { mode, ...target, weight: 12, prog: 'off' }
+    const label = 'Weight (kg)'
+
+    it('steps and saves an available dumbbell, rejecting the same off-rack load as live logging', () => {
+      const { host, onSave } = open(BENCH, cfg, rack)
+      type(field(host, label), '14.5')
+      save(host)
+      expect(onSave).not.toHaveBeenCalled()
+      expect(field(host, label).getAttribute('aria-invalid')).toBe('true')
+      type(field(host, label), '12')
+      tap(host, label, 1)
+      expect(shown(host, label)).toBe('14')
+      save(host)
+      expect(onSave.mock.calls[0][0].weight).toBe(14)
+
+      const live = { ...useStore.getState().S, active: { id: 'live', entries: [] } }
+      const routine = { id: 'r', ex: [{ id: BENCH, sets: 3, ...cfg }] }
+      live.active.entries = buildSessionEntries(live, routine)
+      const [entry] = live.active.entries
+      expect(entry.sets[0].w).toBe(12)
+      expect(changeSet(live, entry, 0, 'w', 14.5)).toBe(false)
+      expect(entry.sets[0].w).toBe(12)
+      expect(changeSet(live, entry, 0, 'w', 14)).toBe(true)
+      expect(entry.sets[0].w).toBe(14)
+    })
+
+    it.each([undefined, { kg: { weights: [] } }])('keeps the plain 2.5 step with an unset or empty rack (%j)', dumbbells => {
+      const { host, onSave } = open(BENCH, cfg, { dumbbells })
+      tap(host, label, 1)
+      expect(shown(host, label)).toBe('14.5')
+      save(host)
+      expect(onSave.mock.calls[0][0].weight).toBe(14.5)
+    })
   })
 })
 
