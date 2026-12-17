@@ -5,7 +5,7 @@ import { localTZ } from '../lib/format.ts'
 import { t } from '../lib/i18n.js'
 import { planIssue, conflictMessage } from '../lib/exercise-groups.ts'
 import { registerCustom, healCustomEx } from '../lib/exercises.ts'
-import { INV_KEYS, reRoundOpenSets, syncGymInventory } from '../lib/gym-inventory.ts'
+import { INV_KEYS, reRoundOpenSets, reStepOpenBackoffs, syncGymInventory } from '../lib/gym-inventory.ts'
 import { DEMO, DEMO_SEEDED } from '../lib/demo.js'
 import { rememberDefaultLang } from '../lib/default-lang.js'
 import { guestAllowed } from '../lib/guest.js'
@@ -908,7 +908,12 @@ export const useStore = create((set, get) => {
   const carryActive = (from, to) => {
     const a = recoverableActive(from?.active, to.workouts) || null
     const fu = from?.unit || 'kg', tu = to?.unit || 'kg'
-    return !a || fu === tu ? a : inUnitOf({ unit: fu, active: a }, to).active
+    if (!a) return null
+    if (fu !== tu) return inUnitOf({ unit: fu, active: a }, to).active
+    if (from.activeEquipId !== to.activeEquipId) return a
+    const carried = { ...to, active: a }
+    reStepOpenBackoffs(carried, from)
+    return carried.active
   }
   // Take the server's copy as this device's own, timestamp and all (see persist).
   const adopt = (next, rev) => {

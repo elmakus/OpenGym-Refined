@@ -112,6 +112,11 @@ export function toggleLogged(S: State, e: Entry, i: number, side?: Side) {
   const active = S.active!
   if (active.editingWorkoutId) return true
   const logged = e.sets[i]!, kind = meaningOf(e)
+  if (!active.backfill && !side && !logged.done && !isWarmupRow(logged) && Number(e.target?.backoffStep) > 0 && Array.isArray(e.target?.rowWeights)) {
+    const k = e.sets.slice(0, i).filter(r => !isWarmupRow(r)).length
+    const weights = e.target.rowWeights
+    if (weights[k] > 0) e.target.rowWeights = weights.map((w, j) => j === k ? 0 : w)
+  }
   if (isWarmupRow(logged)) confirmRampSource(logged, e.sets[i + 1])
   if (ordinary(logged) && helps(kind)) {
     if (hasCompletedWork(logged)) logged.floor ??= loadChoices(S, shapeOf(e)).floor

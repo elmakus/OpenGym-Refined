@@ -13,7 +13,9 @@ import { EXIDX } from './lib/exercises.ts'
 import { loadKindFor, baseWeightFor } from './lib/plates.ts'
 import { barWeightFor } from './lib/bar.ts'
 import { buildSessionEntries } from './lib/session-start.js'
-import { changeSet } from './lib/live-logging.ts'
+import { changeSet, toggleLogged } from './lib/live-logging.ts'
+import { readSession } from './lib/progression.ts'
+import { buildCompletedWorkout } from './lib/finish-workout.ts'
 
 const SQUAT = '0043'      // barbell
 const COCOONS = '0260'    // body weight
@@ -89,6 +91,52 @@ describe('plate loading editor', () => {
     expect(S().active.entries[0].sets.map(r => r.w)).toEqual(weights)
     expect(S().active.entries[0].sets[2]).toEqual(saved)
     expect(S().active.entries[0].target.inc).toBe(5)
+  })
+
+  it.each([
+    ['pairs', 'Two posts', 15, 10, 0],
+    ['balanced', 'Per side', 18.75, 10, 10],
+    ['balanced', 'Per side', 17.5, 0, 10],
+  ])('keeps the prior grade when changing from %s to %s at %s kg', (from, label, second, priorReps, freshReps) => {
+    const id = '7384', start = Date.UTC(2026, 11, 10)
+    const cfg = { id, sets: 3, reps: 10, weight: 20, inc: 5, backoff: true, prog: 'off' }
+    const st = { ...S(), unit: 'kg', loadKind: { [id]: from }, active: { id: 'live', start } }
+    const [entry] = buildSessionEntries(st, { id: 'r', ex: [cfg] })
+    Object.assign(entry.sets[0], { w: 20, r: 10, done: true })
+    Object.assign(entry.sets[1], { w: second, r: 10, done: true })
+    st.active.entries = [entry]
+    useStore.setState({ S: st })
+    expect(readSession(entry).reps).toEqual([10, priorReps, 0])
+    act(() => barWeightSheet(id, entry.target))
+    const host = mountTopSheet()
+    act(() => segButton(host, label).click())
+    const live = S().active.entries[0]
+    expect(live.sets.slice(0, 2)).toEqual(entry.sets.slice(0, 2))
+    const finished = { ...live, sets: [...live.sets.slice(0, 2), { w: 13.75, r: 10, done: true }] }
+    const saved = buildCompletedWorkout({ ...S().active, entries: [finished] }, { end: start + 60_000 })
+    // 13.75 is below the new 17.5 target when entering, but above the new 10 target on leaving.
+    expect(readSession(JSON.parse(JSON.stringify(saved)).entries[0]).reps).toEqual([10, priorReps, freshReps])
+  })
+
+  it.each([
+    ['pairs', 'Two posts', 16.25, 0],
+    ['balanced', 'Per side', 15, 12],
+  ])('grades a rechecked back-off on the new step after undo (%s to %s)', (from, label, performed, expected) => {
+    const id = '7384', start = Date.UTC(2026, 11, 10)
+    const st = { ...S(), unit: 'kg', loadKind: { [id]: from }, active: { id: 'live', start } }
+    const [entry] = buildSessionEntries(st, { id: 'r', ex: [{ id, sets: 4, reps: 12, weight: 20, inc: 5, backoff: true, prog: 'off' }] })
+    st.active.entries = [entry]
+    for (const i of [0, 1, 2]) expect(toggleLogged(st, entry, i)).toBe(true)
+    useStore.setState({ S: st })
+    act(() => barWeightSheet(id, entry.target))
+    const host = mountTopSheet()
+    act(() => segButton(host, label).click())
+    const current = S().active.entries[0]
+    expect(toggleLogged(S(), current, 1)).toBe(true)
+    expect(changeSet(S(), current, 1, 'w', performed)).toBe(true)
+    expect(toggleLogged(S(), current, 1)).toBe(true)
+    expect(readSession(current).reps).toEqual([12, expected, 12, 0])
+    expect(current.sets[2]).toEqual(entry.sets[2])
   })
 
   it('the editor derives its default from the same config the workout rows use', () => {

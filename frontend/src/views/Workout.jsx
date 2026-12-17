@@ -2083,8 +2083,10 @@ function ActiveWorkout() {
               (mode === 'time' && !(Number.isInteger(cfg.sec) && cfg.sec > 0))) return false
           // Zero is also the picker's default when no load has been entered.
           if (target.weight != null && target.weight !== 0) {
-            const error = loadChoices(exView(sessionGymView(now), ex.id), target).error(target.weight)
-            if (error) { warn(error); return false }
+            const st = exView(sessionGymView(now), ex.id)
+            const error = loadChoices(st, target).error(target.weight)
+            // The live-add form has no weight field; the two-post builder clears an unavailable seed.
+            if (error && loadKindFor(st, target) !== 'balanced') { warn(error); return false }
           }
         }
         const slot = current.entries[from.cur]

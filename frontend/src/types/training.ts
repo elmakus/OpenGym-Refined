@@ -91,7 +91,7 @@ export interface ExerciseCfg {
   /** Stamped by a session: the 5/3/1 week (0 to 3) and the accumulation phase ('acc' or 'int'). */
   wk?: unknown
   ph?: unknown
-  /** Stamped by a session: each work row's planned weight. */
+  /** Stamped by a session: work rows' planned weights, including frozen back-offs after a loading-mode change. */
   rowWeights?: unknown
   /** Top set then % back-off (lib/backoff.js): the back-off sets' share of the top set, and their reps. */
   backoffPct?: unknown

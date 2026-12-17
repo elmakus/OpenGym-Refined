@@ -13,6 +13,8 @@ vi.mock('./useUI.js', () => ({ useUI: { getState: () => ({ toast }) } }))
 import { api } from '../lib/api.js'
 import { DEF, useStore } from './useStore.js'
 import { editCompletedSession } from '../lib/session-edit.js'
+import { buildSessionEntries } from '../lib/session-start.js'
+import { changeSet } from '../lib/live-logging.ts'
 
 const clone = value => JSON.parse(JSON.stringify(value))
 const routine = id => ({ id, name: id, ex: [] })
@@ -48,6 +50,29 @@ describe('pull against a revisioned server', () => {
     expect(useStore.getState().S._ts).toBe(200)
     expect(useStore.getState().S.active).toEqual({ id: 'running' })
     expect(sync()).toEqual({ rev: 2, ts: 200 })
+  })
+
+  it.each([
+    ['pairs', 'balanced', 21.25, [21.25, 20, 18.75]],
+    ['balanced', 'pairs', 25, [25, 23, 21]],
+  ])('keeps the local session and uses the new back-off step after a same-gym pull (%s to %s)', async (from, to, weight, expected) => {
+    const id = '7384', start = Date.UTC(2026, 11, 10)
+    const local = { ...clone(DEF), unit: 'kg', _ts: 100, workouts: [workout('w1')],
+      loadKind: { [id]: { kind: from, _ts: 100 } }, active: { id: 'running', start } }
+    local.active.entries = buildSessionEntries(local, { id: 'r', ex: [{ id, sets: 3, reps: 10, weight: 20, inc: 2, backoff: true, prog: 'off' }] })
+    signedIn(local)
+    localStorage.setItem('gym_sync', JSON.stringify({ rev: 1, ts: 100 }))
+    api.mockResolvedValueOnce({ state: { ...clone(DEF), unit: 'kg', _ts: 200, workouts: [workout('w1')],
+      loadKind: { [id]: { kind: to, _ts: 200 } }, _rev: 2 }, rev: 2 })
+    await useStore.getState().pullState()
+    const synced = useStore.getState().S
+    expect(synced.active.id).toBe('running')
+    expect(synced.workouts).toEqual(local.workouts)
+    expect(synced.loadKind[id].kind).toBe(to)
+    expect(puts()).toHaveLength(0)
+    const [active] = synced.active.entries
+    expect(changeSet(synced, active, 0, 'w', weight)).toBe(true)
+    expect(active.sets.map(s => s.w)).toEqual(expected)
   })
 
   it('does nothing when neither side moved', async () => {

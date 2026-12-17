@@ -2959,8 +2959,10 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMem
   // stepper would edit a number nothing reads (QA 1.4.7). Without a TM the first session is a
   // baseline at the plan's weight, and it stays. The saved weight is left as it was either way.
   const tmLoads = mode === 'reps' && isTmPolicy(activePolicy) && (Number(c.tm) > 0 || best1RM(st, ex.id)?.est > 0)
-  const invalidWeight = !!posts && !pyramid && !tmLoads && c.weight != null && !posts.valid(c.weight)
-  const invalid = progressionStepInvalid || invalidWeight
+  const invalidWeight = !liveAdd && !!posts && !pyramid && !tmLoads && c.weight != null && !posts.valid(c.weight)
+  const invalidPyramid = i => !!posts && c.pyramidWeight?.[i] > 0 && !posts.valid(c.pyramidWeight[i])
+  const invalidLoad = invalidWeight || (!liveAdd && pyramid && c.pyramid.some((_, i) => invalidPyramid(i)))
+  const invalid = progressionStepInvalid || invalidLoad
   // Keep whatever the other mode already had (sets, weight) and fill only what is missing.
   const setMode = m => setC(x => {
     // Intervals and sets count different things: crossing into or out of cardio starts from the
@@ -3205,7 +3207,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMem
         {!bw && !pyramid && !tmLoads && <Stepper label={t('Weight ({0})', st.unit)} invalid={invalidWeight} value={c.weight} {...loadStepper} onChange={v => setC(x => ({ ...x, weight: v }))} />}
       </>}
     </div>
-    {invalidWeight && <div className="small" role="alert">{t('Enter an available weight.')}</div>}
+    {invalidLoad && <div className="small" role="alert">{t('Enter an available weight.')}</div>}
     {cycleSets && <div className="small dim" style={{ marginTop: -10, marginBottom: 18 }} data-cycle-sets>{t('Sets and reps come from the week of the cycle.')}</div>}
     {/* Pyramid sets: a row per set, each with its own reps or Max, rest and weight. A set left
         at 0 weight starts from that same set last time (buildSets). */}
@@ -3230,7 +3232,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMem
         </div>
         {/* Bodyweight work has its one "Added" load below instead. */}
         {!bw && <div className="row cfgrow" style={{ marginBottom: 4 }}>
-          <Stepper label={t('Weight ({0})', st.unit)} of={t('Set {0}', i + 1)} value={(c.pyramidWeight || [])[i] || 0} {...loadStepper}
+          <Stepper label={t('Weight ({0})', st.unit)} of={t('Set {0}', i + 1)} invalid={invalidPyramid(i)} value={(c.pyramidWeight || [])[i] || 0} {...loadStepper}
             onChange={v => setC(x => {
               const weight = Array.from({ length: x.pyramid.length }, (_, j) => (x.pyramidWeight || [])[j] || 0)
               weight[i] = v

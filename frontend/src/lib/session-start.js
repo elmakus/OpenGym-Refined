@@ -418,9 +418,13 @@ function freestyleEntry(st, id, cfg) {
   const step = modeOf(full) === 'reps' ? (ownedWeightsFor(st, full) || weightIncrement(full, st.unit)) : defaultIncrement(id, st.unit)
   const block = ['auto', 'own'].includes(warmupSource(st, full).kind)
   const owned = modeOf(full) === 'reps' ? ownedWeightsFor(st, full) : null
-  const rows = applyIntensifierPlan(rowsOnOwned(buildSets(historyAs(past, id, dbLoadFor(st, full)), block ? { ...full, warmupSets: 0 } : full, { step, preferLast: true }), owned), full, dropGrid(st, full))
+  const built = buildSets(historyAs(past, id, dbLoadFor(st, full)), block ? { ...full, warmupSets: 0 } : full, { step, preferLast: true })
+  const posts = loadKindFor(st, full) === 'balanced' ? loadChoices(st, full) : null
+  const unavailable = w => posts && w != null && !posts.valid(w)
+  const seeds = posts ? built.map(row => unavailable(row.w) ? { ...row, w: null } : row) : rowsOnOwned(built, owned)
+  const rows = applyIntensifierPlan(seeds, full, dropGrid(st, full))
   const sets = block ? withWarmupBlock(st, full, rows, { grid: dropGrid(st, full), floor: barFloor(st, id), unit: st.unit }) : rows
-  return { target: withMeaning(st, cfg, id), plan: null, sets }
+  return { target: withMeaning(st, unavailable(cfg.weight) ? { ...cfg, weight: null } : cfg, id), plan: null, sets }
 }
 
 // Returns a bare array of session entries. "Excluded from progression" is per-entry now

@@ -101,6 +101,17 @@ describe('exercise settings: the Weight stepper over what you own', () => {
     expect(host.textContent).toContain('No list yet, so this exercise steps by its increment as usual.')
   })
 
+  it('blocks an unavailable concrete pyramid weight but accepts exact loads and the zero fallback', () => {
+    const { host, onSave } = open('7384', { pyramid: [12, 10], pyramidWeight: [21, 20] }, { loadKind: { '7384': 'balanced' } })
+    expect(field(host, 'Set 1: Weight (kg)').getAttribute('aria-invalid')).toBe('true')
+    save(host)
+    expect(onSave).not.toHaveBeenCalled()
+    type(field(host, 'Set 1: Weight (kg)'), '21.25')
+    type(field(host, 'Set 2: Weight (kg)'), '0')
+    save(host)
+    expect(onSave.mock.calls[0][0].pyramidWeight).toEqual([21.25, 0])
+  })
+
   it('walks the dumbbells you own, bell to bell, and stops at either end of the rack', () => {
     const { host, onSave } = open(BENCH, { weight: 12 }, rack)
     tap(host, 'Weight (kg)', 1)

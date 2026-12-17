@@ -373,6 +373,7 @@ export function readSession(entry: Entry | null | undefined, fallback?: Exercise
   // built with back-off sets carries the step; every other session reads exactly as before.
   const step = entry && entry.target ? Number(entry.target.backoffStep) || 0 : 0
   const top = step > 0 && sets.length ? Number(sets[0]!.w) || 0 : 0
+  const frozenBackoffs = step > 0 && Array.isArray(target.rowWeights) ? target.rowWeights : []
   // A training-max session (lib/training-max.ts) planned each row's weight: a row taken lighter than
   // planned is not the row done. Only a session built under such a rule carries both stamps.
   const rowW = entry && entry.target && Number(target.tm) > 0 && Array.isArray(target.rowWeights) && !isAssisted({ id: entry.id })
@@ -386,7 +387,7 @@ export function readSession(entry: Entry | null | undefined, fallback?: Exercise
     ? planW[k]! - 0.05 : (topW * pct) / 100 - weightIncrement(target) / 2)
   const heavyEnough = (s: SetRow, k: number) => (rowW ? (Number(s.w) || 0) >= (rowW[k] ?? 0) - 0.05
     : pct ? k === 0 || !(topW > 0) || (Number(s.w) || 0) >= pctFloor(k)
-      : !(top > 0) || k === 0 || (Number(s.w) || 0) >= backoffAt(top, k, step) - 0.05)
+      : !(top > 0) || k === 0 || (Number(s.w) || 0) >= (Number(frozenBackoffs[k]) || backoffAt(top, k, step)) - 0.05)
   const reps = sets.map((s, k) => (s.done && heavyEnough(s, k) ? (s.r || 0) : 0))
   if (pct) {
     const goal0 = rowGoals ? rowGoals[0] ?? 0 : (target.reps || 0)

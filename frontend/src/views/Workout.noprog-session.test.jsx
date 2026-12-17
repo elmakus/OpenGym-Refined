@@ -12,6 +12,7 @@ import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { editCompletedSession } from '../lib/session-edit.js'
 import { lastEntryFor } from '../lib/history.ts'
+import { readSession } from '../lib/progression.ts'
 import { EXDB, EXIDX } from '../lib/exercises.ts'
 import { buildCombinedEntries } from '../lib/session-merge.js'
 import { buildCompletedWorkout } from '../lib/finish-workout.ts'
@@ -162,6 +163,44 @@ describe('session-only choices on Cards', () => {
     expect(active().entries[3]).toMatchObject({ id: '10565', target: { sets: 1, sec: 30 } })
     for (const e of active().entries.slice(1)) expect(e).toMatchObject({ rid: 'main', sessionOnly: true, addedInSession: true })
     expect(useStore.getState().S.routines[0].ex).toEqual([bench])
+  })
+
+  it.each([true, false])('adds a two posts exercise on Cards without carrying an unavailable hidden seed (quick=%s)', async quick => {
+    const id = '7384', start = Date.now()
+    const last = { id: 'old', d: '2026-09-24', start: start - 86400000,
+      entries: [{ id, target: { sets: 2, repsMin: 8, reps: 12, weight: 21 },
+        sets: [{ w: 21, r: 10, done: true }, { w: 20, r: 10, done: true }] }] }
+    const S = { ...clone(DEF), unit: 'kg', workouts: [last], loadKind: { [id]: 'balanced' }, workoutView: 'cards',
+      active: { id: 'session', start, cur: 0, workoutView: 'cards', entries: [entry(BENCH, null, 20)] } }
+    await act(async () => { mount(S) })
+    const choose = add()
+    act(() => choose(EXIDX[id], quick))
+    if (!quick) {
+      const form = renderTopSheet()
+      act(() => [...form.querySelectorAll('button')].find(b => b.textContent === 'Add to this workout').click())
+    }
+    expect(active().entries[1]).toMatchObject({ id, target: { weight: null } })
+    expect(active().entries[1].sets.map(r => r.w)).toEqual([null, 20])
+    expect(useStore.getState().S.workouts[0]).toEqual(last)
+  })
+
+  it('does not copy frozen back-off grades into a newly added exercise on Cards', async () => {
+    const id = '7384', start = Date.now()
+    const last = { id: 'old', d: '2026-09-24', start: start - 86400000,
+      entries: [{ id, target: { sets: 3, repsMin: 8, reps: 12, weight: 20, backoff: true, inc: 5,
+        backoffStep: 1.25, rowWeights: [0, 15, 0] }, sets: [20, 15, 17.5].map(w => ({ w, r: 12, done: true })) }] }
+    const S = { ...clone(DEF), unit: 'kg', workouts: [last], loadKind: { [id]: 'balanced' }, workoutView: 'cards',
+      active: { id: 'session', start, cur: 0, workoutView: 'cards', entries: [entry(BENCH, null, 20)] } }
+    await act(async () => { mount(S) })
+    const choose = add()
+    act(() => choose(EXIDX[id], true))
+    const st = useStore.getState().S
+    const added = st.active.entries[1]
+    expect(added.sets.map(r => r.w)).toEqual([20, 15, 17.5])
+    for (let i = 0; i < 3; i++) expect(toggleLogged(st, added, i)).toBe(true)
+    expect(readSession(added).reps).toEqual([12, 0, 12])
+    expect(readSession(last.entries[0]).reps).toEqual([12, 12, 12])
+    expect(st.workouts[0]).toEqual(last)
   })
 
   it('protects the unstarted group, inactive members and canonical aliases while allowing a standalone addition', async () => {
