@@ -27,7 +27,7 @@ import { nextRung } from './ladders.js'
 import { gymSplitView } from './gym-split.js'
 import { isPyramid } from './pyramid.js'
 import { backoffAt, backoffPctOf } from './backoff.js'
-import { ownedKindFor, ownedUp, ownedDeload, ownedAround } from './dumbbells.ts'
+import { ownedKindFor, ownedUp, ownedDeload, ownedAround, roundRecommendation } from './dumbbells.ts'
 import { best1RM } from './onerm.ts'
 import { isTmPolicy, wendlerPrescription, accumulationPrescription, wendlerWeekNext } from './training-max.ts'
 import type { WarmupStep } from '../types/history.ts'
@@ -1097,7 +1097,8 @@ function undulatingPrescription(S: State, cfg: ExerciseCfg, { policy, inc, unit,
     if (all.length && !(lastW > 0)) return null
     return { policy, kind: 'first', dup: day, reps, why: ['Nothing logged yet, so this session sets the baseline.'] }
   }
-  const ideal = max! / (1 + ((perSide ? reps / 2 : reps) + DUP_RIR) / 30)
+  const raw = max! / (1 + ((perSide ? reps / 2 : reps) + DUP_RIR) / 30)
+  const ideal = owned ? roundRecommendation(raw, S.unit) : raw
   const pick: LoadChoice = owned ? { target: ideal, choice: 'nearest' } : { target: ideal, choice: 'grid', inc }
   let weight
   if (owned) {

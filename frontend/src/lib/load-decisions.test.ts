@@ -584,6 +584,22 @@ it('distinguishes row-specific history, confirmed, session and weekly overrides'
   expect(deload.sets[0]!.loadReason).toMatchObject({ kind: 'weekly', d: p.d, w: 50, selected: 50 })
 })
 
+it.each([[12, 30.55, 30], [13, 31.25, 30], [14, 32.02, 32.5]])(
+  'rounds the Undulating light-day target before choosing a pin after 40 kg × %i', (reps, target, selected) => {
+    const ex = { ...cfg, prog: 'undulating', reps: 15, sets: 1 }
+    const prior = saved([done(40, reps)], ex)
+    prior.entries[0]!.target!.dup = 1
+    const history = structuredClone(prior)
+    // 40 × 13 gives a max of 57.3; for 23 reps + 2 in reserve, 31.2545… ties at 31.25.
+    const { S, e } = open(ex, [prior])
+    expect(e.sets[0]).toMatchObject({ w: selected, loadReason: { rule: 'undulating', target, selected } })
+    expect(e.sets[0]!.loadReason!.tie).toBe(reps === 13 ? 32.5 : undefined)
+    expect(changeSet(S, e, 0, 'w', 35)).toBe(true)
+    expect(changeSet(S, e, 0, 'w', 31.25)).toBe(false)
+    expect(e.sets[0]!.w).toBe(35)
+    expect(prior).toEqual(history)
+  })
+
 it('records the native criterion that kept or moved the load without changing the prescription', () => {
   for (const [prog, reps, rule, w] of [
     ['linear', [12, 12], 'all', 52.5], ['linear', [12, 10], 'pending', 50], ['greyskull', [12, 24], 'double', 55],
