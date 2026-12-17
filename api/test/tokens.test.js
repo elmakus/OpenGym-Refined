@@ -255,3 +255,16 @@ test('earned stages, reset keys and frozen workout evidence stay private on scop
     assert.throws(() => mergeScoped(S, sent, write), e => e.status === 403 && e.code === 'scope');
   }
 });
+
+test('private exercise files stay hidden and intact across scoped writes', () => {
+  const scopes = { plans: 'apply' };
+  const c = { id: 'c1', n: 'Curl', media: { hash: 'main', more: [{ hash: 'second' }] } };
+  const S = { customEx: [c], exMedia: { x: { m: c.media } } };
+  const view = scopedState(S, scopes);
+  assert.deepEqual(view, { customEx: [{ ...c, media: { hash: 'main' } }] });
+  view.customEx[0].n = 'New';
+  assert.deepEqual(mergeScoped(S, view, scopes).next.customEx, [{ ...c, n: 'New' }]);
+  for (const customEx of [[], [c], [{ id: c.id, media: { hash: 'other' } }]]) {
+    assert.throws(() => mergeScoped(S, { customEx }, scopes), e => e.code === 'scope');
+  }
+});

@@ -10,6 +10,29 @@ const refFor = async (bytes, mime, kind = 'image') => ({ kind, hash: await sha25
 const stateWith = customEx => ({ unit: 'kg', workouts: [], routines: [], bodyweight: [], customEx })
 
 describe('export with photos & videos', () => {
+  it('round-trips ordered galleries and posters but not the view of a running workout', async () => {
+    const media = createMediaStore(memoryBackend())
+    const refs = []
+    for (const n of [1, 2, 3, 4]) {
+      const bytes = jpeg(n, n)
+      const m = await refFor(bytes, 'image/jpeg')
+      await media.put(m.hash, new Blob([bytes]), { mime: m.mime })
+      refs.push(m)
+    }
+    const [a, b, c, poster] = refs
+    c.poster = { hash: poster.hash, size: poster.size, width: 4, height: 3, mime: poster.mime }
+    const S = stateWith([{ id: 'a', n: 'A', media: { ...a, more: [c, b] } }])
+    S.exMedia = { '0025': { m: { ...b, more: [a, c] }, _ts: 10 }, '0652': { _ts: 12 } }
+    S.active = { id: 'run', entries: [], mediaViews: { '0025': c.hash } }
+    const out = await exportBackupZip(S, { media })
+    expect(out).toMatchObject({ included: 4, missing: 0 })
+    const read = await readBackupFile(new File([out.blob], 'backup.zip'))
+    expect(read.state.customEx).toEqual(S.customEx)
+    expect(read.state.exMedia).toEqual(S.exMedia)
+    expect(read.state.active?.mediaViews).toBeUndefined()
+    expect(read.files).toHaveLength(4)
+  })
+
   it('writes the same JSON, every file the state refers to under its hash, and a README; counts what it could not get', async () => {
     const media = createMediaStore(memoryBackend())
     const photo = jpeg(), poster = png(), clip = mp4().file

@@ -411,7 +411,7 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
   const ex = exOr(entry.id)
   // The compact layout gets the small still too (Discord 11-02), unless animations are off: a
   // glance at which machine it is, with How to do it a tap away.
-  const thumb = (dense ? S.gifSize !== 'off' : S.gifSize === 'mini') && hasWorkoutMedia(ex)
+  const thumb = (dense ? S.gifSize !== 'off' : S.gifSize === 'mini') && hasWorkoutMedia(ex, S.exMedia?.[ex.id])
   const mode = modeOf({ ...(entry.target || {}), id: entry.id })
   const cardio = mode === 'cardio'
   const timed = mode === 'time'
@@ -741,7 +741,7 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
         { title: t('Exercise'), items: [
           onProgressionSettings && { icon: 'slider', label: t('Exercise settings'), sub: guidance ? t(guidance.policyLabel) : t('Sets, reps, rest, progression'), onClick: onProgressionSettings },
           plateLoading && { icon: 'plate', label: t('Plate loading'), sub: loadSummary, onClick: () => barWeightSheet(entry.id, cfg) },
-          { icon: 'info', label: t('How to do it'), onClick: () => exerciseDetailSheet(ex) },
+          { icon: 'info', label: t('How to do it'), onClick: () => exerciseDetailSheet(ex, S.active?.id) },
           youtubeSearchUrl(ex) && { icon: 'play', label: t('Watch on YouTube'), sub: t('Opens a search for good form'), onClick: () => openExternal(youtubeSearchUrl(ex)) },
         ] },
         { title: t('Order and supersets'), items: [
@@ -1072,10 +1072,10 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
   return <>
     {/* Animations set to Small: a thumbnail beside the name instead of a strip above it, so the
         first set is on screen without scrolling; a tap brings the full animation back. */}
-    {!dense && !thumb && <Media ex={ex} notes={entry.target?.notes} key={entry.id} compact={compact} minimizable sayAs={exSay} />}
+    {!dense && !thumb && <Media ex={ex} workoutId={S.active?.id} notes={entry.target?.notes} key={entry.id} compact={compact} minimizable sayAs={exSay} />}
     {androidCards && <Technique key={[S.active.id, S.active.cur, entryIdx, entry.id].join('|')} ex={ex} inEx={inEx} />}
     <div className="row between exhd" style={{ marginBottom: 8 }}>
-      {thumb && <WorkoutThumb ex={ex} dense={dense} sayAs={exSay} onExpand={dense ? () => exerciseDetailSheet(ex) : () => update(s => { s.gifSize = 'full' })} />}
+      {thumb && <WorkoutThumb ex={ex} workoutId={S.active?.id} dense={dense} sayAs={exSay} onExpand={dense ? () => exerciseDetailSheet(ex, S.active?.id) : () => update(s => { s.gifSize = 'full' })} />}
       <div style={{ flex: 1, minWidth: 0, fontSize: (compact || dense) ? 'var(--fs-body)' : 'var(--fs-title3)', fontWeight: 600, letterSpacing: '-.02em', lineHeight: 1.2 }} className={exerciseNameClass(ex)}>{exerciseNameFor(ex)}</div>
       <div className="row" style={{ gap: 2, flex: 'none' }}>
         {entry.note && <button className="iconbtn" aria-label={inEx(t('Note'))} title={t('Note')} style={{ color: 'var(--acc-ink)' }}

@@ -20,7 +20,7 @@
 import { dropBrokenRows } from './backup-sane.js'
 import { outboundState } from './state-json.js'
 import { zipStore, readZip, looksLikeZip } from './zip.js'
-import { referencedFiles, normalizeMediaRef, workoutMediaOf, cleanUrl, MEDIA_MIMES } from './media-refs.js'
+import { referencedFiles, packExerciseMedia, exerciseMediaOf, workoutMediaOf, cleanUrl, MEDIA_MIMES } from './media-refs.js'
 import { sniffKind } from './media-sniff.js'
 import { sha256Hex } from './sha256.js'
 import { mediaStore } from './media-store.js'
@@ -53,9 +53,14 @@ Do not unpack and re-zip it: the app reads zips that are stored, not compressed.
  *  else (a workout's list also deduplicated, but not capped: workoutMediaOf caps what shows);
  *  the rest of the state is left as it is. Mutates and returns it. */
 export function sanitizeCustomMedia(state) {
+  for (const e of Object.values(state?.exMedia || {})) {
+    if (!e || typeof e !== 'object' || !('m' in e)) continue
+    const m = packExerciseMedia(exerciseMediaOf(e.m))
+    if (m) e.m = m; else delete e.m
+  }
   for (const c of Array.isArray(state?.customEx) ? state.customEx : []) {
     if (!c || typeof c !== 'object') continue
-    if ('media' in c) { const m = normalizeMediaRef(c.media); if (m) c.media = m; else delete c.media }
+    if ('media' in c) { const m = packExerciseMedia(exerciseMediaOf(c.media)); if (m) c.media = m; else delete c.media }
     if ('url' in c) { const u = cleanUrl(c.url); if (u) c.url = u; else delete c.url }
   }
   for (const w of Array.isArray(state?.workouts) ? state.workouts : []) {

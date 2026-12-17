@@ -68,6 +68,25 @@ afterEach(async () => {
 describe('a phone with no server', { timeout: 30000 }, () => {
   beforeEach(() => { h.files.clear() })
 
+  it('keeps a chosen exercise file on resuming the same workout only, without stamping a profile edit', async () => {
+    await localPhone()
+    const first = await freshStore()
+    await first.getState().boot()
+    const before = first.getState().S._ts
+    first.getState().selectExerciseMedia('run', '0025', 'stock')
+    await tick()
+    expect(readFile('opengym-state.json').active.mediaViews).toEqual({ '0025': 'stock' })
+    expect(first.getState().S._ts).toBe(before)
+    localStorage.removeItem('gym_state_v1')
+    const second = await freshStore()
+    await second.getState().boot()
+    expect(second.getState().S.active.mediaViews).toEqual({ '0025': 'stock' })
+    second.getState().update(s => { s.active = null })
+    second.getState().selectExerciseMedia('run', '0025', 'stock')
+    await tick()
+    expect(readFile('opengym-state.json').active).toBeNull()
+  })
+
   it('a ticked set is in the file at once, not after the usual wait', async () => {
     await localPhone()
     const useStore = await freshStore()

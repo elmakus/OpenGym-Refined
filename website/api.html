@@ -8548,7 +8548,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="ep-sum">What the state knows of an uploaded file.</span>
   </summary>
   <div class="ep-body">
-<p>The bytes are behind <code>GET /api/media/{hash}</code>; the server keeps a file as long as some <code>customEx[].media.hash</code>, <code>workouts[].media[].hash</code> or <code>.poster.hash</code> of either in the profile's state names it, and for <code>MEDIA_GC_GRACE_DAYS</code> after.</p>
+<p>The bytes are behind <code>GET /api/media/{hash}</code>; the server keeps a file as long as some <code>customEx[].media.hash</code>, <code>workouts[].media[].hash</code> or <code>.poster.hash</code> of either in the profile's state names it, and for <code>MEDIA_GC_GRACE_DAYS</code> after. For custom and built-in exercises only, <code>customEx[].media</code> and <code>exMedia[id].m</code> may carry <code>more</code>: up to two extra MediaRefs in display order. Their files and posters are kept the same way.</p>
 <div class="ptab">
   <div class="prow">
     <span class="p-name">kind<em class="p-req" title="required">required</em></span>
@@ -8667,6 +8667,11 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-name">quotaMB</span>
     <span class="p-type">number</span>
     <span class="p-desc">Per profile; 0 = no cap.</span>
+  </div>
+  <div class="prow">
+    <span class="p-name">exerciseGallery</span>
+    <span class="p-type">always true</span>
+    <span class="p-desc">The server keeps additional exercise files and their posters. Update the API before the app.</span>
   </div>
   <div class="prow">
     <span class="p-name">sounds</span>

@@ -11,13 +11,14 @@ import { createRoot } from 'react-dom/client'
 const h = vi.hoisted(() => ({ ingest: null }))
 vi.mock('./lib/media-ingest.js', () => ({ ingestMediaFile: (...a) => h.ingest(...a) }))
 
-import { registerCustom } from './lib/exercises.ts'
+import { registerCustom, builtinById } from './lib/exercises.ts'
 import { DEF, useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 import { _setLangState } from './lib/i18n-core.ts'
 import { bindUI } from './components/ui.jsx'
 import { createMediaStore, memoryBackend, _setMediaStore } from './lib/media-store.js'
-import { customExSheet } from './sheets.jsx'
+import Media, { Thumb } from './components/Media.jsx'
+import { customExSheet, exerciseDetailSheet } from './sheets.jsx'
 
 bindUI(useUI)
 
@@ -48,7 +49,9 @@ const click = (host, sel, text) => {
 const settle = async () => { for (let i = 0; i < 6; i++) await act(async () => { await new Promise(r => setTimeout(r, 0)) }) }
 // The picked file goes through a dynamic import of the ingest; a busy run needs more than a
 // fixed number of ticks, so this waits for the form to stop being busy.
-async function pick(form, file = new File(['x'], 'IMG_0042.HEIC', { type: 'image/heic' })) {
+async function pick(form, action = 'Add') {
+  const file = new File(['x'], 'IMG_0042.HEIC', { type: 'image/heic' })
+  click(form, '.cmf button, .own-media button', action)
   const input = form.querySelector('input[type="file"]')
   Object.defineProperty(input, 'files', { value: [file], configurable: true })
   act(() => { input.dispatchEvent(new Event('change', { bubbles: true })) })
@@ -219,5 +222,117 @@ describe('custom exercise photo, GIF or video, and link', () => {
     expect(form.textContent).toContain('This browser cannot store photos or videos here.')
     const add = [...form.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add')
     expect(add.disabled).toBe(true)
+  })
+})
+
+describe('exercise gallery', () => {
+  const second = { ...REF, hash: 'c'.repeat(64) }
+  const third = { ...REF, hash: 'd'.repeat(64) }
+  const gallery = { ...REF, more: [second, third] }
+  const files = media => [media, ...(media.more || [])].map(m => m.hash)
+
+  it('adds once per file, caps at three, reorders, promotes and holds the custom draft until Save', async () => {
+    seed(custom({ media: { ...second, more: [third] } }))
+    customExSheet(S().customEx[0])
+    const form = renderTop()
+    await pick(form)
+    expect(form.querySelectorAll('.cmf-thumb')).toHaveLength(3)
+    expect(form.querySelector('.cmf button[aria-label$=": Add"]')).toBeNull()
+    expect([second.hash, third.hash, HASH, POSTER].every(hash => media.isHeld(hash))).toBe(true)
+    act(() => form.querySelector('button[title="Move up"]').click())
+    act(() => form.querySelector('button[title="Remove"]').click())
+    expect(media.isHeld(third.hash)).toBe(false)
+    await pick(form) // same file is already present
+    expect(form.querySelectorAll('.cmf-thumb')).toHaveLength(2)
+    expect(files(S().customEx[0].media)).toEqual([second.hash, third.hash])
+    click(form, 'button', 'Save')
+    expect(files(S().customEx[0].media)).toEqual([second.hash, HASH])
+  })
+
+  it('replaces only the selected catalogue file; keeps the rest on promotion, tombstones on last removal', async () => {
+    useStore.setState({ S: { ...S(), exMedia: { '0025': { m: { ...second, more: [third] }, show: 'stock', _ts: 1 } } } })
+    exerciseDetailSheet(builtinById('0025'))
+    const form = renderTop()
+    await pick(form, 'Change')
+    expect(files(S().exMedia['0025'].m)).toEqual([HASH, third.hash])
+    const remove = () => act(() => form.querySelector('.own-media button[title="Remove"]').click())
+    remove()
+    expect(S().exMedia['0025'].m).toEqual(third)
+    remove()
+    expect(S().exMedia['0025']).toEqual({ _ts: expect.any(Number) })
+  })
+
+  it('does not finish a pick in a different account', async () => {
+    const ingest = h.ingest.getMockImplementation()
+    h.ingest.mockImplementationOnce(() => {
+      useStore.setState({ user: { id: 'someone-else' }, config: { media: { builtin: true, exerciseGallery: true } } })
+      return ingest()
+    })
+    exerciseDetailSheet(builtinById('0025'))
+    await pick(renderTop())
+    expect([...media.pendingNow()]).toEqual([])
+    expect(S().exMedia?.['0025']).toBeUndefined()
+  })
+
+  it('keeps a gallery on rename and prevents editing it on an older API', async () => {
+    useStore.setState({ user: { id: 'u1' }, config: { media: { builtin: true } } })
+    seed(custom({ media: gallery }))
+    customExSheet(S().customEx[0])
+    const form = renderTop()
+    await settle()
+    expect(form.querySelector('.cmf button[title="Remove"]').disabled).toBe(true)
+    act(() => type(form.querySelector('input.input'), 'Heavy carry'))
+    click(form, 'button', 'Save')
+    expect(S().customEx[0]).toMatchObject({ n: 'Heavy carry', media: gallery })
+  })
+
+  it('cycles per workout exercise, keeps picture taps for zoom and resets on a new workout', async () => {
+    const ex = builtinById('0025')
+    const copy = custom({ media: gallery, mediaFrom: '0025', url: 'https://example.org/guide' })
+    const active = { id: 'one', entries: [ex, copy].map(e => ({ id: e.id, sets: [] })) }
+    const entry = { m: gallery, show: 'stock', _ts: 42 }
+    useStore.setState({ S: { ...S(), _ts: 70, gifSize: 'full', active, exMedia: { '0025': entry } } })
+    for (const hash of [HASH, POSTER, second.hash, third.hash]) await media.put(hash, new Blob(['a']), { mime: REF.mime })
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    mounted.push(root)
+    const render = async (e, workoutId = 'one') => {
+      act(() => root.render(<><Media minimizable ex={e} workoutId={workoutId} /><Thumb ex={e} workoutId={workoutId} /></>))
+      await settle()
+    }
+    const flip = () => host.querySelector('.own-flip')
+    const next = async () => { act(() => flip().click()); await settle() }
+    await render(ex)
+    expect(flip().getAttribute('aria-label')).toBe('Show the animation')
+    act(() => host.querySelector('.exmedia').click())
+    expect(useUI.getState().sheets.at(-1).kind).toBe('viewer')
+    expect(S().active.mediaViews).toBeUndefined()
+    await next()
+    expect(host.querySelector('.thumb').getAttribute('src')).not.toContain('blob:')
+    expect(flip().getAttribute('aria-label')).toBe('Show yours 2')
+    await next()
+    expect(S().active.mediaViews[ex.id]).toBe(second.hash)
+    await render(copy)
+    expect(host.querySelectorAll('.exlink-card')).toHaveLength(1)
+    await next()
+    expect(host.querySelectorAll('.exlink-card')).toHaveLength(1)
+    await render(ex)
+    expect(flip().getAttribute('aria-label')).toBe('Show yours 3')
+    await next()
+    await next()
+    expect(S().active.mediaViews).toEqual({ [ex.id]: HASH, [copy.id]: 'stock' })
+    expect(S().exMedia[ex.id]).toEqual(entry)
+    expect(S()._ts).toBe(70)
+    act(() => useStore.setState({ S: { ...S(), active: { ...active, id: 'two' } } }))
+    await render(copy, 'two')
+    expect(flip().getAttribute('aria-label')).toBe('Show the animation')
+    await render(custom({ media: { ...second, more: [third] } }), 'two')
+    expect(flip().getAttribute('aria-label')).toBe('Show yours 2')
+    await render(custom({ media: REF }), 'two')
+    expect(flip()).toBeNull()
+    act(() => useStore.setState({ S: { ...S(), gifSize: 'off' } }))
+    await render(ex, 'two')
+    expect(flip()).toBeNull()
   })
 })

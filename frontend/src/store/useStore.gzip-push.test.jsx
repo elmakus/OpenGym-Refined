@@ -23,7 +23,7 @@ const refusal = (status, error) => Object.assign(new Error(error), { status, dat
 
 function running() {
   const active = { id: 'run', entries: [{ id: '2330', sets: [{ w: 20, r: 9, done: true, plannedRest: 60 }] }] }
-  const local = clone(active)
+  const local = { ...clone(active), mediaViews: { 2330: 'stock' } }
   const openingReason = { kind: 'plan', selected: 20 }
   Object.assign(local.entries[0], { loadBasis: 'total', openingReason, swappedThroughRound: 1 })
   Object.assign(local.entries[0].sets[0], { loadReason: openingReason, restRound: 1, closesRound: true, prescribedReps: 10 })
@@ -59,6 +59,20 @@ describe('sync push gzip', () => {
       expect(puts()[0].gzip).toBeFalsy()
       check()
     }
+  })
+
+  it('keeps a restored gallery local and owed until the API can keep extras private', async () => {
+    signedIn({ media: { builtin: true } })
+    const c = { id: 'c1', custom: true, media: { hash: 'one', more: [{ hash: 'two' }] } }
+    useStore.setState({ S: { ...useStore.getState().S, customEx: [c] } })
+    api.mockResolvedValueOnce({ media: { builtin: true } })
+    await useStore.getState().pushState()
+    expect(puts()).toHaveLength(0)
+    expect(useStore.getState().S.customEx).toEqual([c])
+    expect(useStore.getState().sync.pending).toBe(true)
+    api.mockResolvedValueOnce({ media: { exerciseGallery: true } }).mockResolvedValueOnce({ ok: true, rev: 4 })
+    await useStore.getState().pushState()
+    expect(JSON.parse(puts()[0].body).state.customEx).toEqual([c])
   })
 
   it('a refusal that is not about the encoding is not retried plain', async () => {

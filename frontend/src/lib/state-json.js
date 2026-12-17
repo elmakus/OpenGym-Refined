@@ -37,5 +37,6 @@ export function outboundState(S) {
     if (Array.isArray(e.sets)) entry.sets = e.sets.map(publicRow)
     return entry
   })
-  return { ...S, active: { ...S.active, entries } }
+  const { mediaViews, ...active } = S.active
+  return { ...S, active: { ...active, entries } }
 }

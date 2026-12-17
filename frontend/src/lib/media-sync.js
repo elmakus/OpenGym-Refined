@@ -18,7 +18,7 @@
  * It also keeps the local store tidy (localMediaGc) and makes the plan's custom media local ahead
  * of time (startCustomMediaPrefetch), so a workout opened without a network still shows them.
  */
-import { keptHashes, referencedFiles, uploadableFiles, MEDIA_MIMES } from './media-refs.js'
+import { keptHashes, hasExerciseGallery, referencedFiles, uploadableFiles, MEDIA_MIMES } from './media-refs.js'
 import { sniffKind } from './media-sniff.js'
 import { sha256Hex } from './sha256.js'
 import { mediaStore as sharedStore } from './media-store.js'
@@ -135,7 +135,7 @@ export function createMediaSync(deps = {}) {
     if (!cfg?.media) { await publishPending({ usage: null }); return }
     // A set's form video kept on its phone, or any set video on a server that does not keep
     // them (media.sets), is neither asked about nor sent (media-refs.js uploadableFiles).
-    const files = uploadableFiles(st.S, { sets: !!cfg.media.sets, sounds: !!cfg.media.sounds, avatar: !!cfg.media.avatar })
+    const files = uploadableFiles(st.S, { sets: !!cfg.media.sets, sounds: !!cfg.media.sounds, avatar: !!cfg.media.avatar, exerciseGallery: cfg.media.exerciseGallery === true })
     const refs = files.map(f => f.hash)
     // Nothing referenced (a reset, everything deleted) forgets the last run: the same files coming
     // back from a backup within ten minutes are new to the server again, not a repeat of that run.
@@ -366,6 +366,8 @@ export function createMediaSync(deps = {}) {
         if (!live.has(r.hash) && !held(r) && (r.putAt || 0) < cutoff) await d.media.remove(r.hash)
       }
       if (!st.user || !mine()) return
+      // No eviction of a gallery's synced files until we know the server keeps them.
+      if (st.config?.media?.exerciseGallery !== true && hasExerciseGallery(st.S)) return
       const left = (await d.media.list()).filter(r => live.has(r.hash) || held(r) || (r.putAt || 0) >= cutoff)
       let bytes = left.reduce((n, r) => n + (r.size || 0), 0)
       if (bytes <= LOCAL_CACHE_MAX_MB * MB) return
@@ -463,7 +465,7 @@ export function createMediaSync(deps = {}) {
     const unsub = store.subscribe(s => {
       const refs = s.S === prev.S ? prevRefs : refsKey(s.S)
       const moved = refs !== prevRefs
-      if (moved || s.sync?.lastSynced !== prev.sync?.lastSynced || s.user?.id !== prev.user?.id) schedule(2000)
+      if (moved || (s.config?.media?.exerciseGallery && !prev.config?.media?.exerciseGallery) || s.sync?.lastSynced !== prev.sync?.lastSynced || s.user?.id !== prev.user?.id) schedule(2000)
       if (moved) scheduleGc(10000)
       // Boot has restored the state: a clean-up that was asked for before now sees the real copy.
       if (s.ready && !prev.ready && gcWaiting) scheduleGc(2000)

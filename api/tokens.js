@@ -212,6 +212,12 @@ export const categoriesOf = k => (Array.isArray(keyClass(k)) ? keyClass(k) : [])
 // Reset keys encode whole exercise groups. The frozen mass and group on a log
 // also carry private facts beyond the exercise and sets that were performed.
 function projected(k, v) {
+  // A custom exercise already exposes its primary MediaRef, not the rest of the gallery.
+  if (k === 'customEx' && Array.isArray(v)) return v.map(c => {
+    if (!c?.media || !Object.hasOwn(c.media, 'more')) return c;
+    const { more, ...media } = c.media;
+    return { ...c, media };
+  });
   if (k === 'resetIds' && v && Object.hasOwn(v, 'groupStages')) {
     const { groupStages, ...rest } = v;
     return rest;
@@ -257,8 +263,20 @@ export function mergeScoped(cur, sent, scopes) {
   for (const [k, v] of Object.entries(sent)) {
     if (BOOK.has(k)) continue;
     if (readable(k, scopes) && same(projected(k, base[k]), v)) continue;
-    if (writable(k, scopes) && (k !== 'workouts' || same(projected(k, v), v))) {
+    if (writable(k, scopes) && (!['workouts', 'customEx'].includes(k) || same(projected(k, v), v))) {
       if (v === undefined) delete next[k]; else next[k] = JSON.parse(JSON.stringify(v));
+      // An edit to names, plans, etc. cannot silently drop private files. A token
+      // never sees the whole gallery, so only the owner can replace or delete it.
+      if (k === 'customEx' && Array.isArray(base.customEx)) {
+        const byId = new Map((Array.isArray(next.customEx) ? next.customEx : []).map(c => [c?.id, c]));
+        for (const c of base.customEx) {
+          if (!c?.media?.more) continue;
+          const edited = byId.get(c.id);
+          const { more, ...primary } = c.media;
+          if (!same(edited?.media, primary)) throw new ScopeError(403, 'scope', 'this token may not change a private gallery');
+          edited.media.more = structuredClone(more);
+        }
+      }
       // Match the same workouts and entries as stampPut, before it counts a hidden field as an edit.
       if (k === 'workouts' && Array.isArray(v)) keepUnknown({ workouts: base.workouts }, next);
       for (const c of KEY_CATEGORY[k]) if (allows(scopes, c, 'apply')) touched.add(c);
