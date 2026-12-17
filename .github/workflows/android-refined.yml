@@ -1,6 +1,9 @@
 name: OpenGym Refined Android APK
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [frontend/android/app/build.gradle]
 permissions:
   contents: read
 concurrency:
@@ -89,3 +92,39 @@ jobs:
           name: OpenGym-Refined-Android-${{ github.sha }}
           path: artifact/
           if-no-files-found: error
+  publish:
+    needs: sign
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: OpenGym-Refined-Android-${{ github.sha }}
+          path: signed
+      - name: Publish the verified full APK
+        shell: bash
+        working-directory: signed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(cat source-commit.txt)" = "$GITHUB_SHA"
+          sha256sum -c OpenGym-Refined.apk.sha256
+          code=$(sed -n "s/^package: name='ch[.]duartesantos[.]opengym[.]refined' versionCode='\([0-9]\+\)'.*/\1/p" package.txt)
+          [[ "$code" =~ ^[1-9][0-9]{4,8}$ ]] && ((code >= 20060))
+          # 20059 was refined-1. A rebuild of an existing version must never replace it.
+          number=$((code - 20058))
+          latest=$(gh release list -R "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '[.[].tagName | select(test("^refined-[0-9]+$")) | ltrimstr("refined-") | tonumber] | max // 0')
+          if ((number <= latest)); then
+            echo "Refined release $number already exists or has been superseded."
+            exit 0
+          fi
+          cp OpenGym-Refined.apk.sha256 SHA256SUMS
+          gh release create "refined-$number" OpenGym-Refined.apk SHA256SUMS \
+            -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "OpenGym Refined $number" \
+            --notes "Signed Android APK with unmodified 180 px exercise illustrations and animations available offline, and the Google ML Kit scanner for gym check-in. Updates Refined without replacing OpenGym Personal. [GitHub Actions build]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Includes the exercise media notice for non-commercial OpenGym forks."
