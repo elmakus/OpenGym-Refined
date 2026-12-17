@@ -59,6 +59,31 @@ describe('repeatSessionEntries (#58)', () => {
     expect(sets.findIndex(s => !isWarmupRow(s))).toBe(2)
   })
 
+  it.each([
+    [16, 25, 35],
+    [20, 25, 35],
+    [25, 25, 35],
+    [40, null, null],
+  ])('repeats %s kg assistance on a non-harder pin and rebuilds its warm-up (#38)', (saved, pin, warm) => {
+    const w = { name: 'Pull', entries: [entry('0017', { reps: 8 }, [
+      row({ phase: 'warmup', w: 30 }), row({ w: saved }),
+    ])] }
+    const st = state({ workouts: [w], stackWeights: { '0017': { weights: [5, 10, 15, 25, 35] } } })
+    const before = structuredClone(st)
+    const { entries } = repeatSessionEntries(st, w)
+    expect(entries[0].sets.map(s => s.w)).toEqual([warm, pin])
+    expect(st).toEqual(before)
+  })
+
+  it.each([[20, 25, 35], [40, null, null]])('selects a pin for each side independently at %s kg (#38)', (left, pin, warm) => {
+    const pair = row({ w: left, r: 15, sides: { L: row({ w: left }), R: row({ w: 10, r: 7 }) } })
+    const w = { name: 'Pull', entries: [entry('0017', { side: true, reps: 16 }, [row({ phase: 'warmup' }), pair])] }
+    const st = state({ stackWeights: { '0017': { weights: [5, 10, 15, 25, 35] } } })
+    const { entries } = repeatSessionEntries(st, w)
+    expect(entries[0].sets[0].sides).toMatchObject({ L: { w: warm }, R: { w: warm } })
+    expect(work(entries[0])[0]).toMatchObject({ w: pin ?? 10, sides: { L: { w: pin, r: 8 }, R: { w: 10, r: 7 } } })
+  })
+
   it('handles per-side, timed and cardio exercises', () => {
     const side = toggleSide(toggleSide(makeSideSet({ w: 20, r: 16 }), 'L'), 'R')
     const w = {
