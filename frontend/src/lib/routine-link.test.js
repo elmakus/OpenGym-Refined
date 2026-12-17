@@ -28,6 +28,30 @@ afterEach(() => registerCustom([]))
 
 const roundTrip = async (bundle, opts) => decodePayload(await encodePayload(bundle, opts))
 
+it.each([false, true])('shares the timed policy without requiring the sender’s preset (%s)', async weights => {
+  const hold = { id: '0715', mode: 'time', prog: 'time-load', sets: 2, side: true, sec: 30, secMax: 60,
+    inc: 5, timeLoadWeights: [0, 1, 1.25, 2, 2.5] }
+  const source = { id: 'r1', name: 'Core', ex: [{ ...hold, weight: 1.25 }] }
+  const sender = state({
+    routines: [source], dumbbells: { kg: { weights: [3.5, 4.5] } },
+    stackWeights: { [hold.id]: { unit: 'kg', weights: [7.75, 9.75] } },
+    workouts: [{ entries: [{ id: hold.id, sets: [{ w: 5.75, sec: 50, done: true }] }] }],
+  })
+  const link = await routineLink(sender, source, { weights })
+  expect(link.tooLong).not.toBe(true)
+  const sent = await decodePayload(routinePayloadFromUrl(link.url))
+  expect(sent.routines[0].ex[0].timeLoadWeights).toEqual(hold.timeLoadWeights)
+  for (const field of ['dumbbells', 'stackWeights', 'workouts']) expect(sent).not.toHaveProperty(field)
+  if (!weights) expect(sent.routines[0].ex[0]).not.toHaveProperty('weight')
+  const parsed = readRoutineBundle(sent)
+  const target = state({ customEx: [] })
+  const id = importRoutineLink(target, parsed)
+  const cfg = target.routines.find(r => r.id === id).ex[0]
+  expect(cfg).toMatchObject(hold)
+  if (weights) expect(cfg.weight).toBe(1.25)
+  else expect(cfg).not.toHaveProperty('weight')
+})
+
 describe('routine links: encode and decode', () => {
   it('round-trips a routine with unicode, supersets, per-side, timed and custom exercises (compressed)', async () => {
     registerCustom([custom])

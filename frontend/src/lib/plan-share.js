@@ -24,13 +24,13 @@ import { isPyramid, normalizePyramid, normalizePyramidRest, normalizePyramidWeig
 import { isBackoff, backoffPctOf, backoffRepsOf } from './backoff.js'
 import { tmIn, tmParams } from './training-max.ts'
 import { failureSetsOf } from './failure-selection.ts'
-import { dbLoadOf } from './dumbbells.ts'
-import { MAX_TRIPLE_SETS, tmAtFor } from './progression.ts'
+import { cleanWeights, dbLoadOf } from './dumbbells.ts'
+import { MAX_TRIPLE_SETS, tmAtFor, validTimeLoad } from './progression.ts'
 import { sequenceOf, REST } from './rotation.js'
 import { loopIds } from './queue.ts'
 import { uid, todayISO, DAYN, weekOrder, weekStartOf, exCount, routineCount } from './format.ts'
 import { t, exerciseNameFor, exerciseNameClass } from './i18n-core.ts'
-import { convertStep, convertWeight } from './units.js'
+import { convertExact, convertStep, convertWeight } from './units.js'
 import { exUnitPin, withExUnit, viewTarget, exUnitOf } from './ex-unit.js'
 import { fmtSpeed, speedUnitOf } from './speed.js'
 import { clampIncline, hasIncline, clampLevel, hasLevel } from './incline.js'
@@ -75,7 +75,13 @@ function mapSlot(e, transform) {
 function convertedExercise(e, sourceUnit, destinationUnit) {
   if (!sourceUnit || sourceUnit === destinationUnit) return e
   const out = { ...e }
-  if (out.weight != null) out.weight = convertWeight(out.weight, sourceUnit, destinationUnit)
+  if (Array.isArray(out.timeLoadWeights)) {
+    // Exact added loads are an irregular list, not plate-rounded values. The optional
+    // starting weight must be converted with the same precision so it stays on the list.
+    const exact = w => convertExact(w, sourceUnit, destinationUnit, 3)
+    out.timeLoadWeights = cleanWeights(out.timeLoadWeights.map(exact), true)
+    if (out.weight != null) out.weight = exact(out.weight)
+  } else if (out.weight != null) out.weight = convertWeight(out.weight, sourceUnit, destinationUnit)
   // A timed increment is seconds, not a load. Rep-mode increments are load overrides.
   if (modeOf(out) === 'reps' && out.inc > 0) out.inc = convertStep(out.inc, sourceUnit, destinationUnit, 2)
   if (Array.isArray(out.pyramidWeight)) out.pyramidWeight = out.pyramidWeight.map(w => (w > 0 ? convertWeight(w, sourceUnit, destinationUnit) : w))
@@ -132,6 +138,15 @@ function convertedBundle(bundle, destinationUnit) {
   }
 }
 
+// The upper duration and available added loads are part of the policy, not workout history
+// or the sender's optional starting weight. Use the engine's checks on both transfer boundaries.
+function cleanTimeLoadFields(e, mode) {
+  if (mode !== 'time' || e.prog !== 'time-load') return {}
+  const timeLoadWeights = cleanWeights(e.timeLoadWeights, true)
+  const inc = e.inc == null ? undefined : Number(e.inc)
+  return validTimeLoad({ ...e, inc, timeLoadWeights }) ? { secMax: e.secMax, timeLoadWeights } : {}
+}
+
 // Keep only the meaningful config fields, so the file stays small and readable.
 function cleanEx(e, unit, exercise = e.id) {
   const o = { id: e.id }
@@ -179,6 +194,7 @@ function cleanEx(e, unit, exercise = e.id) {
   // without its rule is just a list of weights.
   if (e.prog) o.prog = e.prog
   if (e.inc > 0) o.inc = e.inc
+  Object.assign(o, cleanTimeLoadFields(e, mode))
   // Back-off sets step down by that same step; written only when on (lib/backoff.js).
   if (isBackoff(e)) o.backoff = true
   // "Last set to failure" is how the exercise is prescribed too; only when on, never on cardio.
@@ -443,10 +459,10 @@ export function parsePlan(raw, destinationUnit = 'kg') {
       const warmChoice = cleanWarmupChoice(e)
       const inc = Number(e.inc)   // a string step passed "> 0" and then reached the weight sums as one
       const engine = { ...cleanFailureSets(e, modeOf(e)), ...cleanTmFields(e, modeOf(e), sourceUnit || destination) }
-      const { group, groupStages, members, bounds, tm: _tm, tmU: _tmU, tmInc: _tmInc, accPct: _accPct, intSets: _intSets, intReps: _intReps, intPct: _intPct, intWins: _intWins, backoffPct: _backoffPct, backoffReps: _backoffReps, failureSets: _failureSets, ...e2 } = e
+      const { group, groupStages, members, bounds, secMax: _secMax, timeLoadWeights: _timeLoadWeights, tm: _tm, tmU: _tmU, tmInc: _tmInc, accPct: _accPct, intSets: _intSets, intReps: _intReps, intPct: _intPct, intWins: _intWins, backoffPct: _backoffPct, backoffReps: _backoffReps, failureSets: _failureSets, ...e2 } = e
       const { warmupSets, warmup: _warmup, warmupRows: _warmupRows, intensifier, restSec, restOff: _restOff, warmupRestSec, warmupRestOff: _warmOff, sideRestSec: _sideRest, sideRestOff: _sideOff, subs: _subs, subCfg: _subCfg, nextRestSec: _nextRestSec, nextRestOff: _nextRestOff, pyramid: _pyramid, pyramidRest: _pyramidRest, pyramidWeight: _pyramidWeight, sgName: _sgName, sgRest: _sgRest, sgGap: _sgGap, sgCircuit: _sgCircuit, incline: _incline, level: _level, tempo: _tempo, repHold: _repHold, inc: _inc, ...passthrough } = e2
       if (!known.has(passthrough.id)) passthrough.id = canonicalExId(passthrough.id)
-      const cfg = convertedExercise({ ...passthrough, ...engine, ...cleanNextRest(e), ...(pyramid.length ? { pyramid } : {}), ...(pyramidRest.length ? { pyramidRest } : {}), ...(pyramidWeight.length ? { pyramidWeight } : {}), ...(warm ? { warmupSets: warm } : {}), ...warmChoice, ...(intens ? { intensifier: intens } : {}), ...(rest ? { restSec: rest } : restOff ? { restOff: true } : {}), ...(warmOff ? { warmupRestOff: true } : warmRest ? { warmupRestSec: warmRest } : {}), ...(sideOff ? { sideRestOff: true } : sideRest ? { sideRestSec: sideRest } : {}), ...(subs.length ? { subs } : {}), ...(sgName ? { sgName } : {}), ...(sgRest ? { sgRest } : {}), ...(sgGap ? { sgGap } : {}), ...(sgCircuit ? { sgCircuit } : {}), ...(incline > 0 ? { incline } : {}), ...(level > 0 ? { level } : {}), ...(Number.isFinite(inc) && inc > 0 ? { inc } : {}), ...(normalizeTempo(_tempo) ? { tempo: normalizeTempo(_tempo) } : {}), ...(modeOf(e) === 'reps' && cleanRepHold(_repHold) ? { repHold: cleanRepHold(_repHold) } : {}) }, sourceUnit || destination, destination)
+      const cfg = convertedExercise({ ...passthrough, ...engine, ...cleanTimeLoadFields(e, modeOf(e)), ...cleanNextRest(e), ...(pyramid.length ? { pyramid } : {}), ...(pyramidRest.length ? { pyramidRest } : {}), ...(pyramidWeight.length ? { pyramidWeight } : {}), ...(warm ? { warmupSets: warm } : {}), ...warmChoice, ...(intens ? { intensifier: intens } : {}), ...(rest ? { restSec: rest } : restOff ? { restOff: true } : {}), ...(warmOff ? { warmupRestOff: true } : warmRest ? { warmupRestSec: warmRest } : {}), ...(sideOff ? { sideRestOff: true } : sideRest ? { sideRestSec: sideRest } : {}), ...(subs.length ? { subs } : {}), ...(sgName ? { sgName } : {}), ...(sgRest ? { sgRest } : {}), ...(sgGap ? { sgGap } : {}), ...(sgCircuit ? { sgCircuit } : {}), ...(incline > 0 ? { incline } : {}), ...(level > 0 ? { level } : {}), ...(Number.isFinite(inc) && inc > 0 ? { inc } : {}), ...(normalizeTempo(_tempo) ? { tempo: normalizeTempo(_tempo) } : {}), ...(modeOf(e) === 'reps' && cleanRepHold(_repHold) ? { repHold: cleanRepHold(_repHold) } : {}) }, sourceUnit || destination, destination)
       return slot.members ? cleanEx(cfg, destination, known.get(cfg.id)) : cfg
     }))
   }))
