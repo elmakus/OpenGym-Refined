@@ -367,7 +367,7 @@ export function removeRoutineExercise(routineId, i, expected, owner = useStore.g
   const now = useStore.getState().S.routines.find(x => x.id === routineId)
   const after = JSON.stringify(now?.ex)
   const del = Number(now?._f?.ex) || 0
-  useUI.getState().toast(t('“{0}” left the routine.', exerciseNameText(exOr(slot.id))),
+  useUI.getState().toast(t('“{0}” left the routine.', slot.members ? t('Exercise group') : exerciseNameText(exOr(slot.id))),
     { action: t('Undo'), onAction: () => undoRemoveRoutineExercise({ routineId, i, before, after, base, del, owner }) })
   return true
 }
@@ -416,9 +416,22 @@ function ExerciseGroup({ routine, slot, current, save, remove, close }) {
       change(i, next)
     }, null, routine, null, null, undefined, { groupMember: true })
   }
-  const commit = next => {
+  const commit = (next, feedback) => {
     if (!next) return reportConflict({ kind: 'invalid', id: slot.id })
-    if (save(next)) close()
+    if (!save(next)) return
+    close()
+    if (feedback) useUI.getState().toast(feedback)
+  }
+  const disband = () => {
+    const name = exerciseNameText(exOr(current.id))
+    confirmSheet({
+      title: t('Disband group'), danger: true, confirmText: t('Keep only {0}', name),
+      message: t('Only “{0}” will remain in this routine. The other two stages will be removed.', name),
+      onConfirm: () => {
+        const { group, ...single } = current
+        commit(single, t('Replaced with “{0}”', name))
+      },
+    })
   }
   return <>
     <h3>{t('Exercise group')}</h3>
@@ -447,8 +460,12 @@ function ExerciseGroup({ routine, slot, current, save, remove, close }) {
     <ExerciseRestFields c={plan} setC={setPlan} />
     <Button variant="primary" disabled={members.length !== 3} onClick={() => commit(groupSlot(plan, members, [lo, hi]))}>{t('Save')}</Button>
     {slot.members && <>
-      <Button data-ungroup onClick={() => { const { group, ...single } = current; commit(single) }}>{t('Keep only {0}', exerciseNameText(exOr(current.id)))}</Button>
-      <Button variant="danger" onClick={() => { if (remove()) close() }}>{t('Remove from routine')}</Button>
+      <Button data-ungroup variant="danger" onClick={disband}>{t('Disband group')}</Button>
+      <Button variant="danger" onClick={() => confirmSheet({
+        title: t('Exercise group'), danger: true, confirmText: t('Remove from routine'),
+        message: t('The entire group, including all three exercises, will be removed from this routine.'),
+        onConfirm: () => { if (remove()) close() },
+      })}>{t('Remove from routine')}</Button>
     </>}
   </>
 }
