@@ -77,12 +77,14 @@ export function refreshAdp(S: State, e: Entry, loads?: ReturnType<typeof loadCho
   const pick: LoadChoice = {}
   const weight = result ? result.live : typeof seed === 'number' ? loads.suggested(seed, pick) : null
   const opening = e.openingReason
-  // Reselecting the session seed is a new decision, not the calculation that produced it.
+  const assistanceReselected = e.loadBasis === 'assistance' && pick.choice
+  // An opening load that needed no snap is its own target.
+  const openingTarget = opening?.target ?? (opening?.choice == null ? opening?.selected : undefined)
   const reason = result ? decisions.live : first?.weightOrigin === 'manual'
     ? { kind: 'inherit' as const, set: 1, selected: weight, ...pick }
-    : pick.choice && e.loadBasis === 'assistance' ? { kind: 'session' as const, selected: weight, ...pick }
+    : assistanceReselected && pick.target !== openingTarget ? { kind: 'session' as const, selected: weight, ...pick }
     : opening && { ...opening, selected: weight, ...pick,
-      ...(opening.tie != null && e.loadBasis === 'assistance' && !loads.valid(opening.tie) ? { tie: undefined } : {}) }
+      ...(opening.tie != null && e.loadBasis === 'assistance' && (assistanceReselected || !loads.valid(opening.tie)) ? { tie: pick.tie } : {}) }
   const step = repStep(e.target)
   const atFloor = weight != null && weight === loads.floor
   const hint = atFloor && (original !== weight || (result && result.anchor.w !== weight)) ? originalBounds(e)![0] * step
