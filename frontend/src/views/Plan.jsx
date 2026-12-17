@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
-import { useUI, editPlan } from '../store/useUI.js'
+import { useUI, editPlan, reportConflict } from '../store/useUI.js'
 import { DAYN, DAYS, weekOrder, weekStartOf, uid, exCount, routineCount, todayISO, fmtDate } from '../lib/format.ts'
 import { t } from '../lib/i18n.js'
 import { nameIn, said } from '../lib/a11y-name.js'
@@ -48,7 +48,7 @@ const readView = () => {
 }
 
 // Android only. In a mobile build the bridge may not be ready on first render.
-// Global sheets and Undo outlive routes: bind each callback to this exact unlock,
+// Global sheets outlive routes: bind delayed edits to this exact unlock,
 // not just an "editing" flag which might be true again when the callback runs.
 export function usePlanEditing(id, unavailable = false) {
   const android = MOBILE && platform() !== 'ios'
@@ -88,15 +88,19 @@ export function deleteRoutineWithUndo(id, write = editPlan) {
   // What the removal moved (weekdays, reschedules, the loop), for the Undo to mark as put back:
   // a change another device made to one of them before it saw the removal then still wins.
   snap.marks = undoMarks(before, useStore.getState().S)
-  useUI.getState().toast(t('“{0}” gone.', snap.routine.name), { action: t('Undo'), onAction: () => undoDeleteRoutine(snap, owner, write) })
+  // Undo only the deletion that just committed. Leaving the editor doesn't forfeit its
+  // recovery toast; the original owner and the ordinary plan validation still apply.
+  useUI.getState().toast(t('“{0}” gone.', snap.routine.name), { action: t('Undo'), onAction: () => undoDeleteRoutine(snap, owner) })
   return true
 }
-export function undoDeleteRoutine(snap, owner, write = editPlan) {
-  if (useStore.getState().S.routines.some(r => r.id === snap.routine.id)) {
+function undoDeleteRoutine(snap, owner) {
+  const st = useStore.getState()
+  if (!owner || owner !== st.ownerSession()) return reportConflict({ kind: 'stale' })
+  if (st.S.routines.some(r => r.id === snap.routine.id)) {
     useUI.getState().toast(t('It’s already back.'))
     return false
   }
-  return write(s => {
+  return editPlan(s => {
     if (!restoreRoutine(s, snap)) return false
     if (snap.marks) markUndone(s, snap.marks)
   }, owner)

@@ -9,6 +9,7 @@ import { bindUI } from '../components/ui.jsx'
 import { exOr } from '../lib/exercises.ts'
 import { exerciseNameText } from '../lib/format.ts'
 import Modals from '../components/Modals.jsx'
+import Toast from '../components/Toast.jsx'
 import Plan from './Plan.jsx'
 import RoutineEdit from './RoutineEdit.jsx'
 
@@ -35,6 +36,7 @@ function Pages() {
       <Route path="/plan/r/:id" element={<RoutineEdit />} />
     </Routes>
     <Modals />
+    <Toast />
   </>
 }
 const open = (path = '/plan/r/a') => act(() => root.render(<MemoryRouter initialEntries={[path]}><Pages /></MemoryRouter>))
@@ -172,19 +174,64 @@ it('revokes a folder sheet on an owner change even if the previous owner comes b
   expect(state()).toBe(before)
 })
 
-it('rejects a stale collection Undo after re-lock and unlock', () => {
+// The list's minus and swipe intentionally rely on Undo rather than a confirm dialog.
+const deleteFromList = (name = 'Push') => {
   open('/plan')
   click(button('Routines'))
   unlock()
   click(button('Edit'))
-  click(find('.plan-minus'))
-  const after = state()
-  expect(after.routines).toHaveLength(1)
-  const undo = useUI.getState().toastAction.run
+  click(find(`button[aria-label="Delete ${name}"]`))
+  expect(state().routines).toHaveLength(1)
+  expect(find('.toast-act').textContent).toBe('Undo')
+}
+
+it.each(['Done editing', 'leaving Plan'])('can undo a committed deletion after %s, without unlocking', exit => {
+  const day = '2099-01-03'
+  act(() => useStore.getState().update(s => { s.dayPlan[day] = 'a' }))
+  const before = state()
+  deleteFromList()
+  if (exit === 'Done editing') lock()
+  else act(() => nav('/plan/r/b'))
+  expect(button('Unlock editing')).toBeTruthy()
+  expect(state().week[1]).toBeUndefined()
+  // A subsequent change to the same date wins; Undo still recovers the routine and its weekday.
+  act(() => useStore.getState().update(s => { s.dayPlan[day] = 'b' }))
+  click(find('.toast-act'))
+  expect(state().routines).toEqual(before.routines)
+  expect(state().week).toEqual(before.week)
+  expect(state().dayPlan[day]).toBe('b')
+  expect(button('Unlock editing')).toBeTruthy()
+  expect(find('.toast-act')).toBeNull()
+})
+
+it('does not let the deletion Undo restore a routine for another account', () => {
+  deleteFromList()
+  act(() => useStore.setState({ user: { id: 'other' } }))
+  const before = state()
+  click(find('.toast-act'))
+  expect(state()).toBe(before)
+  expect(useUI.getState().toastMsg).toBe('Too late, that one’s gone')
+})
+
+it('leaves a newer copy restored by another device untouched', () => {
+  const original = state().routines[0]
+  deleteFromList()
   lock()
-  unlock()
-  act(() => undo())
-  expect(state()).toBe(after)
+  act(() => useStore.getState().update(s => { s.routines.push({ ...original, name: 'Remote restore' }) }))
+  const before = state()
+  click(find('.toast-act'))
+  expect(state()).toBe(before)
+  expect(useUI.getState().toastMsg).toBe('It’s already back.')
+})
+
+it('does not Undo a routine deletion that now conflicts with a group reservation', () => {
+  deleteFromList('Pull')
+  lock()
+  act(() => useStore.getState().update(s => { s.routines[0].ex.push({ id: '0017', sets: 2, reps: 12, repsMin: 8 }) }))
+  const before = state()
+  click(find('.toast-act'))
+  expect(state()).toBe(before)
+  expect(useUI.getState().toastMsg).toContain('8–12 conflicts with Push')
 })
 
 it('checks the grant from file selection, not the one when the file finishes reading', () => {
