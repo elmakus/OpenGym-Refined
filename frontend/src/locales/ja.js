@@ -1,5 +1,7 @@
 // Japanese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "2本の軸",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "左右で異なる負荷をかけられる連動式の軸専用。標準プレート、基礎重量0 kg、合計重量は{0} kg刻み。",
   "Add a set at the same weight.": "同じ重量で1セット追加します。",
   "At minimum assistance, progress with reps or sets.": "補助が最小になったら回数やセット数を増やします。",
   "Based on your best recent strength estimate.": "最近の推定筋力の最高値に基づいています。",

@@ -72,6 +72,35 @@ describe('exercise settings: the Weight stepper over what you own', () => {
     expect(EXIDX[DIP].n).toMatch(/assisted/)
   })
 
+  it('steps two posts by total weight and refuses an impossible plan weight', () => {
+    const { host, onSave } = open('7384', { weight: 20, inc: 5 }, { loadKind: { '7384': 'balanced' } })
+    const label = 'Weight (kg)'
+    tap(host, label, 1)
+    expect(shown(host, label)).toBe('21.25')
+    type(field(host, label), '21')
+    save(host)
+    expect(onSave).not.toHaveBeenCalled()
+    type(field(host, label), '22.5')
+    save(host)
+    expect(onSave.mock.calls[0][0].weight).toBe(22.5)
+  })
+
+  it.each([5, 0])('shows the effective two posts step while preserving the stored %s kg step', inc => {
+    const { host, onSave } = open('7384', { weight: 20, inc, prog: 'linear', backoff: true }, { loadKind: { '7384': 'balanced' } })
+    expect(shown(host, 'Step (kg)')).toBe('1.25')
+    expect(field(host, 'Step (kg)').disabled).toBe(true)
+    expect(host.textContent).toContain('Sets open at 20 → 18.75 → 17.5 kg.')
+    expect(host.textContent).not.toContain('No list yet, so this exercise steps by its increment as usual.')
+    tap(host, 'Weight (kg)', 1)
+    expect(shown(host, 'Weight (kg)')).toBe('21.25')
+    save(host)
+    expect(onSave.mock.calls[0][0]).toMatchObject({ weight: 21.25, inc })
+    act(() => seg(host, 'Per side').click())
+    expect(shown(host, 'Step (kg)')).toBe(String(inc))
+    expect(field(host, 'Step (kg)').disabled).toBe(false)
+    expect(host.textContent).toContain('No list yet, so this exercise steps by its increment as usual.')
+  })
+
   it('walks the dumbbells you own, bell to bell, and stops at either end of the rack', () => {
     const { host, onSave } = open(BENCH, { weight: 12 }, rack)
     tap(host, 'Weight (kg)', 1)

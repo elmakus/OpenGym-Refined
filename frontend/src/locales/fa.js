@@ -1,5 +1,7 @@
 // Persian UI strings. Keys are the English source strings.
 export default {
+  "Two posts": "دو میله",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "فقط برای میله‌های متصل که بار نامساوی را می‌پذیرند. صفحه‌های استاندارد، وزن پایه ۰ کیلوگرم، گام وزن کل {0} کیلوگرم.",
   "Add a set at the same weight.": "با همان وزنه یک ست اضافه کنید.",
   "At minimum assistance, progress with reps or sets.": "در کمترین سطح کمک، تکرارها یا ست‌ها را افزایش دهید.",
   "Based on your best recent strength estimate.": "بر اساس بهترین برآورد اخیر قدرت شما.",

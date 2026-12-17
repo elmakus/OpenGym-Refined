@@ -1,5 +1,7 @@
 // Ukrainian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Два штирі",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Лише для з’єднаних штирів, які можна навантажувати нерівномірно. Стандартні диски, базова вага 0 кг, крок загальної ваги {0} кг.",
   "Add a set at the same weight.": "Додайте підхід із тією самою вагою.",
   "At minimum assistance, progress with reps or sets.": "За мінімальної допомоги збільшуйте кількість повторень або підходів.",
   "Based on your best recent strength estimate.": "За найкращою нещодавньою оцінкою вашої сили.",

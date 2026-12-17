@@ -22,7 +22,7 @@ import { workoutKcal } from './lib/active-energy.js'
 import { fmtDate, fmtClock, fmtDateRange, fmtNum, cleanNum, fmtPlate, exerciseNameText, fmtVol, fmtWeight, fmtDur, durPart, todayISO, isoOf, uid, exCount, routineCount, setsWorkCount, DAYN, DAYS, weekOrder, weekStartOf, weekKey, weekDayOffset, MONTHS_LONG, ACCENTS, fmtAgo, fmtDaysAgo, capFirst } from './lib/format.ts'
 import { fmtSec, lastEntryFor, bestWeightFor, bestWeightForEntry, buildSets, effectiveRoutineIds, dayOverridden, workoutDay, workoutVolume, bandCountOf, sessionVolume, countsWarmups, setsDone, setsDoneActive, setUnitsTotal, lastBW, sessionSections, setLabel, defaultConfig, pickedExerciseConfig, cleanupSg, modeOf, effortOf, EFFORT, capEffort, stepEffort, isBw, isPerSide, sideReps, workSetsDone, applyIntensifierPlan, MAX_PLANNED_WARMUPS, NOTE_MAX, exLine, fmtMetres } from './lib/history.ts'
 import { usesBar, hasBarOverride, isNoBar, barTypeWeight, ownBarDefault, barPicks, withBarDefault, withStandardBars, defaultBarWeight, BAR_TYPES } from './lib/bar.ts'
-import { plateSizesFor, isPlateSize, isStandardPlate, withoutPlateSize, DEFAULT_PAIRS, pairsOf, ownsPlates, withPlatePairs, withStandardPlates, withLoadKind, loadKindFor, baseWeightFor, dropGrid } from './lib/plates.ts'
+import { plateSizesFor, isPlateSize, isStandardPlate, withoutPlateSize, DEFAULT_PAIRS, pairsOf, ownsPlates, withPlatePairs, withStandardPlates, withLoadKind, loadKindFor, canBalance, POST_STEP, loadChoices, baseWeightFor, dropGrid } from './lib/plates.ts'
 import { toScale, rirOf, EFFORT_PRESETS, effortColor } from './lib/effort.ts'
 import { beep, vibrate } from './lib/sound.js'
 import { t, tn, dateLocale, instrFor, instrTranslated, descFor, exerciseNameFor, exerciseNameClass, getLang, useLang } from './lib/i18n.js'
@@ -1115,6 +1115,7 @@ function BarWeightEditor({ ex, cfg, extra }) {
   const bar = usesBar(ex)
   const ctx = { ...(cfg || {}), id: ex.id }
   const kind = loadKindFor(st, ctx)
+  const twoPosts = canBalance(st, ctx)
   const explicit = hasBarOverride(st, ex.id)
   const noBar = bar && isNoBar(st, ex.id)
   // What "default" means for this bar: your bar for the type (Settings > Equipment > Your bars),
@@ -1155,12 +1156,14 @@ function BarWeightEditor({ ex, cfg, extra }) {
     if (on) s.barWeights[ex.id] = 0; else delete s.barWeights[ex.id]
   })
   return <>
-    <Segmented className="seg-inline" value={kind} onChange={setKind}
-      options={[{ value: 'pairs', label: t('Per side') }, { value: 'single', label: t('Single stack') }, { value: 'none', label: t('Off') }]} />
+    <Segmented className={twoPosts ? 'seg-scroll' : 'seg-inline'} value={kind} onChange={setKind}
+      options={[{ value: 'pairs', label: t('Per side') }, { value: 'single', label: t('Single stack') },
+        ...(twoPosts ? [{ value: 'balanced', label: t('Two posts') }] : []), { value: 'none', label: t('Off') }]} />
     <div className="small dim" style={{ margin: '8px 0 12px' }}>
       {kind === 'pairs' ? t('Plates split over both sides of a bar.')
         : kind === 'single' ? t('One stack: a belt, a landmine, a plate-loaded machine, a sled.')
-          : t('No plate line under the sets.')}
+        : kind === 'balanced' ? t('Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.', fmtPlate(POST_STEP))
+        : t('No plate line under the sets.')}
     </div>
     {kind !== 'none' && <>
       {bar && <div className="list menu-list" style={{ marginBottom: 6 }}>
@@ -1179,7 +1182,7 @@ function BarWeightEditor({ ex, cfg, extra }) {
         {noBar ? t('Plates are counted from 0. Turn this off for the default ({0}).', fmtNum(def) + ' ' + st.unit)
           : bar ? (explicit ? t('Set to 0 to go back to the default ({0}).', fmtNum(def) + ' ' + st.unit) : mine ? t('Your bar for this type, set in Your bars.') : t('Default for this bar type.'))
             : t('The machine or sled itself, before any plate goes on. 0 if it is all plates.')}
-        {extra ? ' ' + extra : ''}
+        {extra && (cfg || kind !== 'balanced') ? ' ' + extra : ''}
       </div>
       {/* The profile-wide side of it: one bar weight per type, for every exercise without its own. */}
       {bar && <div className="list menu-list" style={{ marginBottom: 18 }}>
@@ -1239,7 +1242,7 @@ function WeightListPaste({ unit, onAdd, zero = false }) {
 // selects, for this exercise everywhere. With a list, progression, deloads, warm-ups, drops and the
 // + and − buttons land on these instead of on the increment, like the dumbbell list (#376). Tap a
 // weight to take it off, the field adds one, and the quick fill writes an even stack to edit from.
-function StackEditor({ ex }) {
+function StackEditor({ ex, cfg }) {
   // Listed in the exercise's own unit (#657), and kept in it: the stack carries its unit.
   const st = exView(useStore(s => s.S), ex.id)
   const unit = st.unit === 'lb' ? 'lb' : 'kg'
@@ -1275,7 +1278,7 @@ function StackEditor({ ex }) {
         {list.map(w => <button key={w} className="chip on nocap" aria-label={t('Remove {0}', fmtPlate(w) + ' ' + unit)}
           onClick={() => save(list.filter(x => x !== w))}>{fmtPlate(w)} <Icon name="xmark" /></button>)}
       </div>
-      : <div className="small dim" style={{ marginBottom: 12 }}>{t('No list yet, so this exercise steps by its increment as usual.')}</div>}
+      : loadKindFor(st, { ...cfg, id: ex.id }) !== 'balanced' && <div className="small dim" style={{ marginBottom: 12 }}>{t('No list yet, so this exercise steps by its increment as usual.')}</div>}
     {/* Two ways in, each with a line saying which (#1163): one weight, or a whole run at once. */}
     <div className="small dim" style={{ margin: '0 0 6px' }}>{t('Add one weight:')}</div>
     <div className="row" style={{ gap: 8, marginBottom: 8 }}>
@@ -1311,7 +1314,7 @@ function BarWeightSheet({ exId, cfg, close }) {
     <h3>{t('Plate loading')}</h3>
     <div className={`muted small ${exerciseNameClass(ex)}`} style={{ marginBottom: 12 }}>{exerciseNameFor(ex)}</div>
     <BarWeightEditor ex={ex} cfg={cfg} extra={t('Applies to this exercise everywhere, not just this plan.')} />
-    {canHaveStack(ex) && <><h4 className="sec">{t('Weight stack')}</h4><StackEditor ex={ex} /></>}
+    {canHaveStack(ex) && <><h4 className="sec">{t('Weight stack')}</h4><StackEditor ex={ex} cfg={cfg} /></>}
     <Button variant="primary" onClick={close}>{t('Done')}</Button>
   </>
 }
@@ -2523,7 +2526,7 @@ const BACKOFF_PCT_DEFAULT = 90
 // Triple progression's set ceiling while it is being edited: never below the starting sets.
 const setsMaxOf = c => Math.max(Math.max(1, Math.round(c.sets) || 1), Math.min(MAX_TRIPLE_SETS, Math.round(c.setsMax) || 0))
 
-function ProgressionFields({ ex, mode, c, setC, routine, unit, perSide, bw, fallback, freestyle, groupMember }) {
+function ProgressionFields({ ex, mode, c, setC, routine, unit, perSide, bw, fallback, freestyle, groupMember, fixedStep }) {
   const live = useStore(st => st.S)
   // The accumulation / intensification numbers sit behind "More".
   const [moreTm, setMoreTm] = useState(false)
@@ -2542,7 +2545,7 @@ function ProgressionFields({ ex, mode, c, setC, routine, unit, perSide, bw, fall
   // (`'edit'`) rebuild its rows: with no rule at the numbers saved, with one picked by that rule
   // (Workout.jsx openProgressionSettings). It said "Follow the routine (Linear progression)".
   const active = freestyle === 'add' || (freestyle && !c.prog) ? 'off' : policyFor({ ...c, id: ex.id }, routine, mode, fallback)
-  const inc = progressionStepOf(c, mode, ex, unit)
+  const inc = fixedStep ?? progressionStepOf(c, mode, ex, unit)
   const tmRule = mode === 'reps' && isTmPolicy(active)
   // A training-max rule plans every set's weight itself, so back-off sets are not offered beside it.
   const canBackoff = backoffOffered(c, mode, ex, bw) && !tmRule
@@ -2564,11 +2567,11 @@ function ProgressionFields({ ex, mode, c, setC, routine, unit, perSide, bw, fall
   const setCount = Math.max(1, Math.round(c.sets) || 1)
   // The gym's plates or rack, as the session will build the % back-off rows (session-start.js);
   // only when the sheet shows the profile's unit, which is the one those are counted in.
-  const pctGrid = pctMode && unit === (live.unit === 'lb' ? 'lb' : 'kg') ? dropGrid(live, { ...c, id: ex.id }) : null
+  const pctGrid = fixedStep ?? (pctMode && unit === (live.unit === 'lb' ? 'lb' : 'kg') ? dropGrid(live, { ...c, id: ex.id }) : null)
   const preview = backoff && c.weight > 0 && inc > 0
     ? (pctMode
       ? Array.from({ length: setCount }, (_, k) => (k === 0 ? c.weight : backoffPctAt(c.weight, Number(c.backoffPct) || BACKOFF_PCT_DEFAULT, inc, pctGrid)))
-      : backoffWeights(c.weight, setCount, inc)).map(fmtNum).join(' → ') + ' ' + unit
+      : backoffWeights(c.weight, setCount, inc, !!fixedStep)).map(fixedStep ? fmtPlate : fmtNum).join(' → ') + ' ' + unit
     : ''
   const stride = mode === 'reps' && perSide ? 2 : 1
   const range = climbsRange(active) ? prescribedRange(c.reps, c.repsMin, stride) : null
@@ -2610,9 +2613,9 @@ function ProgressionFields({ ex, mode, c, setC, routine, unit, perSide, bw, fall
       {/* Under a training-max rule the step is the grid every share of the TM rounds to (and what
           "Add each cycle" starts from), so it says that (QA 1.4.7). */}
       {!weightless && <Stepper label={mode === 'time' ? t('Step (seconds)') : tmRule ? t('Round to ({0})', unit) : t('Step ({0})', unit)} value={inc}
-        step={mode === 'time' ? 5 : 1.25} decimal={mode !== 'time'} invalid={invalid} className={invalid ? 'invalid' : ''}
+        step={mode === 'time' ? 5 : 1.25} decimal={mode !== 'time'} disabled={fixedStep != null} invalid={invalid} className={invalid ? 'invalid' : ''}
         onStep={mode === 'time' ? undefined : (v, _s, dir) => nextStep(v, dir, unit)}
-        onChange={v => setC(x => ({ ...x, inc: v }))} />}
+        onChange={v => { if (fixedStep == null) setC(x => ({ ...x, inc: v })) }} />}
       {!groupMember && climbsRange(active) && <>
         {/* The draft stays as typed: normalising on every keystroke turned "12" into 92 (the
             "1" was pulled above the lower bound first). Save and the engine normalise anyway. */}
@@ -2924,8 +2927,9 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMem
     const same = owned.filter(w => cleanNum(Math.round(w * 100) / 100, step) === v)
     return stepOwned(owned, same.length ? same.at(dir > 0 ? -1 : 0) : v, dir)
   }
+  const posts = loadKindFor(st, loadCfg) === 'balanced' ? loadChoices(st, loadCfg) : null
   const loadStepper = {
-    step: mode === 'reps' ? Math.min(weightIncrement(loadCfg, st.unit), 2.5) : 2.5,
+    step: posts ? posts.inc : mode === 'reps' ? Math.min(weightIncrement(loadCfg, st.unit), 2.5) : 2.5,
     onStep: owned ? stepLoad : undefined,
   }
   // Bands per set (lib/bands.js): the exercise's own say lives in S.bandEx, for every slot of it.
@@ -2941,7 +2945,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMem
   // Freestyle follows no rule unless one is picked on the exercise mid-workout (ProgressionFields, #910).
   const ruleless = !routine && (freestyle === 'add' || (freestyle === 'edit' && !c.prog))
   const progressionPolicy = ruleless ? 'off' : policyFor({ ...c, id: ex.id }, routine, mode, profileRule(st))
-  const progressionStepInvalid = !progressionStepIsValid(progressionStepOf(c, mode, ex, st.unit), progressionPolicy, c.backoff === true && backoffOffered(c, mode, ex, bw), weightlessOf(c, mode, bw))
+  const progressionStepInvalid = !progressionStepIsValid(posts?.inc ?? progressionStepOf(c, mode, ex, st.unit), progressionPolicy, c.backoff === true && backoffOffered(c, mode, ex, bw), weightlessOf(c, mode, bw))
   const activePolicy = progressionPolicy
   // Both climb a range: the flat Reps stepper gives way to "Reps from" / "Reps up to".
   const ranged = mode === 'reps' && climbsRange(activePolicy)
@@ -2955,6 +2959,8 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMem
   // stepper would edit a number nothing reads (QA 1.4.7). Without a TM the first session is a
   // baseline at the plan's weight, and it stays. The saved weight is left as it was either way.
   const tmLoads = mode === 'reps' && isTmPolicy(activePolicy) && (Number(c.tm) > 0 || best1RM(st, ex.id)?.est > 0)
+  const invalidWeight = !!posts && !pyramid && !tmLoads && c.weight != null && !posts.valid(c.weight)
+  const invalid = progressionStepInvalid || invalidWeight
   // Keep whatever the other mode already had (sets, weight) and fill only what is missing.
   const setMode = m => setC(x => {
     // Intervals and sets count different things: crossing into or out of cardio starts from the
@@ -2968,7 +2974,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMem
   })
   // Back in the profile's unit, a number shown and left alone kept exactly as it was stored.
   const save = accept => {
-    if (progressionStepInvalid || commitDraft(accept) === false) return
+    if (invalid || commitDraft(accept) === false) return
     done.current = true
     close()
   }
@@ -2980,7 +2986,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMem
     // stays readable and "follow the routine" keeps meaning exactly that.
     const prog = {}
     if (c.prog) prog.prog = c.prog
-    if (c.inc > 0) prog.inc = c.inc
+    if (posts ? Object.hasOwn(c, 'inc') : c.inc > 0) prog.inc = c.inc
     // Epley deloading is configurable per occurrence, but the default stays omitted so older
     // plans retain their compact shape and keep the existing 90% behaviour.
     if (mode === 'reps' && !bw && !isTmPolicy(activePolicy) && activePolicy !== 'adp' && (activePolicy === 'linear' || climbsRange(activePolicy))) {
@@ -2999,7 +3005,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMem
       const tm = Number(c.tm)
       if (tm > 0) { prog.tm = Math.round(tm * 1000) / 1000; prog.tmU = st.unit }
       const tmInc = Number(c.tmInc)
-      if (tmInc > 0 && tmInc !== progressionStepOf(c, mode, ex, st.unit)) prog.tmInc = tmInc
+      if (tmInc > 0 && tmInc !== (posts?.inc ?? progressionStepOf(c, mode, ex, st.unit))) prog.tmInc = tmInc
       if (activePolicy === 'accumulation') {
         const params = tmParams(c)
         for (const key of Object.keys(TM_DEFAULTS)) if (params[key] !== TM_DEFAULTS[key]) prog[key] = params[key]
@@ -3114,7 +3120,7 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMem
   }
   // The latest draft's save, for the close below to run after the sheet has gone.
   const keep = useRef(null)
-  keep.current = () => { if (keepOnClose && dirty.current && !done.current && !progressionStepInvalid && JSON.stringify(c) !== opened.current) { done.current = true; commitDraft() } }
+  keep.current = () => { if (keepOnClose && dirty.current && !done.current && !invalid && JSON.stringify(c) !== opened.current) { done.current = true; commitDraft() } }
   useEffect(() => () => keep.current?.(), [])
   if (liveAdd) {
     const stride = perSide ? 2 : 1
@@ -3196,9 +3202,10 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMem
         {!groupMember && !ranged && !pyramid && !cycleSets && <Stepper label={t('Reps')} value={c.reps} step={perSide ? 2 : 1} max={PLAN_MAX_REPS} decimal={false} onChange={v => setC(x => ({ ...x, reps: v }))} />}
         {/* On bodyweight work the weight stepper is the click #32 is about, so it is not here
             until there is a belt to describe — see the added-weight row below. */}
-        {!bw && !pyramid && !tmLoads && <Stepper label={t('Weight ({0})', st.unit)} value={c.weight} {...loadStepper} onChange={v => setC(x => ({ ...x, weight: v }))} />}
+        {!bw && !pyramid && !tmLoads && <Stepper label={t('Weight ({0})', st.unit)} invalid={invalidWeight} value={c.weight} {...loadStepper} onChange={v => setC(x => ({ ...x, weight: v }))} />}
       </>}
     </div>
+    {invalidWeight && <div className="small" role="alert">{t('Enter an available weight.')}</div>}
     {cycleSets && <div className="small dim" style={{ marginTop: -10, marginBottom: 18 }} data-cycle-sets>{t('Sets and reps come from the week of the cycle.')}</div>}
     {/* Pyramid sets: a row per set, each with its own reps or Max, rest and weight. A set left
         at 0 weight starts from that same set last time (buildSets). */}
@@ -3523,23 +3530,23 @@ function ExConfig({ ex, existing, onSave, onDelete, onReplace, onGroup, groupMem
     {mode === 'reps' && <>
       <h4 className="sec">{t('Plate loading')}</h4>
       <BarWeightEditor ex={ex} cfg={c} extra={t('Applies to this exercise everywhere, not just this plan.')} />
-      {canHaveStack(ex) && !bw && <><h4 className="sec">{t('Weight stack')}</h4><StackEditor ex={ex} /></>}
+      {canHaveStack(ex) && !bw && <><h4 className="sec">{t('Weight stack')}</h4><StackEditor ex={ex} cfg={c} /></>}
     </>}
     {pyramid
       ? <div className="small dim" style={{ marginBottom: 18 }}>{t('Weight is up to you: pyramid sets are not progressed automatically.')}</div>
-      : <ProgressionFields groupMember={groupMember} ex={ex} mode={mode} c={c} setC={setC} routine={routine} unit={st.unit} perSide={perSide} bw={bw} fallback={profileRule(st)} freestyle={routine ? false : freestyle} />}
+      : <ProgressionFields groupMember={groupMember} ex={ex} mode={mode} c={c} setC={setC} routine={routine} unit={st.unit} perSide={perSide} bw={bw} fallback={profileRule(st)} freestyle={routine ? false : freestyle} fixedStep={posts?.inc} />}
     <textarea className="input" rows={3} maxLength={500} style={{ marginBottom: 18 }}
       placeholder={t('Note (optional): loading cues, "bar only, then +1 plate/side each set", anything worth remembering')}
       value={c.note || ''} onChange={e => setC(x => ({ ...x, note: e.target.value }))} />
     {/* What saving does, when it is neither of the two usual things: the routine editor's
         Replace (#110) seeds this sheet with the slot it replaces, and saving puts the exercise
         into that slot. */}
-    <Button variant="primary" disabled={progressionStepInvalid} onClick={() => save(onSave)}>{saveLabel || (keepOnClose ? t('Done') : existing ? t('Save') : t('Add to routine'))}</Button>
+    <Button variant="primary" disabled={invalid} onClick={() => save(onSave)}>{saveLabel || (keepOnClose ? t('Done') : existing ? t('Save') : t('Add to routine'))}</Button>
     {isCustomEx(ex) && <><div style={{ height: 8 }} /><Button icon="pencil" onClick={() => { done.current = true; close(); customExSheet(ex) }}>{t('Edit or delete this exercise')}</Button></>}
     {/* The routine editor's counterpart to a workout's Swap (#110): another exercise in this
         slot, with the slot's sets, reps, weight, rule and note kept (lib/routines.js). What was
         changed on this sheet and not saved is left behind, as closing it would. */}
-    {onGroup && mode === 'reps' && <><div style={{ height: 8 }} /><Button icon="link" disabled={progressionStepInvalid} onClick={() => save(onGroup)}>{t('Exercise group')}</Button></>}
+    {onGroup && mode === 'reps' && <><div style={{ height: 8 }} /><Button icon="link" disabled={invalid} onClick={() => save(onGroup)}>{t('Exercise group')}</Button></>}
     {onReplace && <><div style={{ height: 8 }} /><Button icon="swap" onClick={() => { done.current = true; close(); onReplace() }}>{t('Replace exercise')}</Button></>}
     {onDelete && <><div style={{ height: 8 }} /><Button variant="danger" onClick={() => { done.current = true; close(); onDelete() }}>{t('Remove from routine')}</Button></>}
   </>

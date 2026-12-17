@@ -1,4 +1,6 @@
 export default {
+  "Two posts": "雙掛桿",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "僅適用於允許兩側負重不同的連動掛桿。標準槓片，基礎重量為 0 公斤，總重量以 {0} 公斤為單位調整。",
   "Add a set at the same weight.": "用相同重量多做一組。",
   "At minimum assistance, progress with reps or sets.": "輔助降到最低後，增加次數或組數來進階。",
   "Based on your best recent strength estimate.": "根據你近期最佳的肌力估計。",

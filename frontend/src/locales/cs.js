@@ -1,5 +1,7 @@
 // Czech UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Dva trny",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Jen pro spojené trny, které dovolují nerovnoměrné zatížení. Standardní kotouče, základ 0 kg, celková zátěž po {0} kg.",
   "Add a set at the same weight.": "Přidej sérii se stejnou váhou.",
   "At minimum assistance, progress with reps or sets.": "Při minimální dopomoci přidávej opakování nebo série.",
   "Based on your best recent strength estimate.": "Podle tvého nejlepšího nedávného odhadu síly.",

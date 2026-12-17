@@ -58,6 +58,27 @@ afterEach(() => {
 })
 
 describe('Focus workout view', () => {
+  it('steps the main and drop loads on the exact two posts grid', () => {
+    const id = '7384'
+    mount({ id, target: { sets: 1, reps: 10, inc: 5 },
+      sets: [{ w: 20, r: 10, done: false, type: 'dropset', drops: [{ w: 17.5, r: 8 }] }] },
+      { unit: 'kg', loadKind: { [id]: 'balanced' } })
+    const [main, drop] = container.querySelectorAll('button[aria-label="Increase load"]')
+    act(() => main.click())
+    act(() => drop.click())
+    const logged = () => useStore.getState().S.active.entries[0].sets[0]
+    expect(logged().w).toBe(21.25)
+    expect(logged().drops[0].w).toBe(18.75)
+    const input = container.querySelector('.focus-extra input[aria-label="load"]')
+    act(() => {
+      input.focus()
+      Object.getOwnPropertyDescriptor(input.constructor.prototype, 'value').set.call(input, '21')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => input.blur())
+    expect(logged().drops[0].w).toBe(18.75)
+  })
+
   // TestFlight 11-08: the band chips were on the set list only.
   it('picks the bands of the set on screen, as the list does', () => {
     mount({ id: SQUAT, target: { sets: 1, reps: 10 }, sets: [{ w: 0, r: 10, done: false }] }, {

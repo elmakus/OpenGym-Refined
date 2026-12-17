@@ -399,8 +399,10 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
     const removed = clustersOf(row)[ci]?.r || 0
     return { ...removeClusterAt(row, ci), r: Math.max(0, (row.r || 0) - removed) }
   })
-  const setDropField = (i, di, field, v, side) => mutSet(i, row =>
-    isSideSet(row) ? setSideDropAt(row, side, di, { [field]: v }) : setDropAt(row, di, { [field]: v }))
+  const setDropField = (i, di, field, v, side) => {
+    if (field === 'w' && loadKind === 'balanced' && !pastLog(S.active) && !loads.valid(v)) return useUI.getState().toast(t('Enter an available weight.'))
+    mutSet(i, row => isSideSet(row) ? setSideDropAt(row, side, di, { [field]: v }) : setDropAt(row, di, { [field]: v }))
+  }
   const setClusterField = (i, ci, v, side) => mutSet(i, row => {
     if (isSideSet(row)) return setSideClusterAt(row, side, ci, v)
     const delta = (Number(v) || 0) - (clustersOf(row)[ci]?.r || 0)
@@ -649,6 +651,7 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
   const loadSeq = loadKind === 'none' ? [] : (() => {
     const inv = inventoryFor(S)
     const out = []
+    const add = (key, w) => out.push({ key, load: rowLoad(loadKind, w, base, inv), empty: loadKind === 'balanced' && w === 0 })
     entry.sets.forEach((s, i) => {
       let w = s.w
       if (perSide && isSideSet(s)) {
@@ -656,14 +659,15 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
         if (L && R && L !== R) return
         w = L || R
       }
-      out.push({ key: String(i), load: rowLoad(loadKind, w, base, inv) })
-      dropsOf(s).forEach((d, di) => out.push({ key: i + ':d' + di, load: rowLoad(loadKind, d.w, base, inv) }))
+      add(String(i), w)
+      dropsOf(s).forEach((d, di) => add(i + ':d' + di, d.w))
     })
     return out
   })()
   // Only a bar is named as one: a plate-loaded machine set to per side with its own weight is
   // not a "Bar 50 lb".
   const loadSummary = loadKind === 'none' ? t('Off')
+    : loadKind === 'balanced' ? t('Two posts')
     : loadKind === 'single' ? t('Single stack')
       : !usesBar(ex) ? t('Per side')
         : base > 0 ? t('Bar {0}', fmtNum(base) + ' ' + S.unit) : t('No bar')
@@ -676,18 +680,24 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
     const L = at >= 0 ? loadSeq[at].load : null
     if (!L) return null
     let p = at - 1
-    while (p >= 0 && !loadSeq[p].load) p--
+    while (p >= 0 && !loadSeq[p].load && !loadSeq[p].empty) p--
     const prev = p >= 0 ? loadSeq[p].load : null
     if (prev && sameLoad(prev, L)) return null
     // "+" between plates: "45 + 5 per side" reads as a sum, a dot did not (Boris, 2026-09-13).
     // The first line names the bar it counts with (lib/plate-text.js).
     const text = plateText(L, { unit: S.unit, base, first: !prev, bar: usesBar(ex) })
-    const d = prev && !dense ? plateDelta(prev.plates, L.plates) : null
-    const moves = d ? [...d.strip.map(w => '−' + fmtPlate(w)), ...d.add.map(w => '+' + fmtPlate(w))] : []
+    const changes = (from, to, label) => {
+      const d = plateDelta(from, to)
+      const parts = [...d.strip.map(w => '−' + fmtPlate(w)), ...d.add.map(w => '+' + fmtPlate(w))]
+      return label && parts.length ? label + ': ' + parts.join(' ') : parts.join(' ')
+    }
+    const moves = !prev || dense ? '' : L.kind === 'balanced'
+      ? [changes(prev.plates, L.plates, t('Left')), changes(prev.rightPlates, L.rightPlates, t('Right'))].filter(Boolean).join(' · ')
+      : changes(prev.plates, L.plates)
     return <div className="plateline">
       <Icon name="plate" />
       <span>{text}{L.missing > 0 && <> · <span className="short">{t('{0} short', fmtPlate(L.missing) + ' ' + S.unit)}</span></>}</span>
-      {moves.length > 0 && <span className="moves">{moves.join(' ')}</span>}
+      {moves && <span className={L.kind === 'balanced' ? 'moves posts' : 'moves'}>{moves}</span>}
     </div>
   }
   // Everything about this exercise that is not a set you are logging right now lives behind one
@@ -1006,7 +1016,7 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
   const miniStepper = (value, step, dec, onChange, snapWeightStep = false, say = x => x) => (
     <div className="stp mini" role="group" aria-label={say() || undefined}>
       <button aria-label={say(t('Decrease'))} onClick={() => onChange(snapWeightStep ? stepLoad(value, step, -1) : Math.max(0, Math.round(((value || 0) - step) * 100) / 100))}><Icon name="minus" /></button>
-      <span className="val"><NumberField decimal={dec} value={value ?? ''} onChange={onChange} aria-label={say() || undefined} /></span>
+      <span className="val"><NumberField decimal={dec} commitOnBlur={snapWeightStep && loadKind === 'balanced'} value={value ?? ''} onChange={onChange} aria-label={say() || undefined} /></span>
       <button aria-label={say(t('Increase'))} onClick={() => onChange(snapWeightStep ? stepLoad(value, step, 1) : Math.max(0, Math.round(((value || 0) + step) * 100) / 100))}><Icon name="plus" /></button>
     </div>
   )

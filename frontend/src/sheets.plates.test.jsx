@@ -12,6 +12,8 @@ import { barWeightSheet, plateInventorySheet, barDefaultsSheet } from './sheets.
 import { EXIDX } from './lib/exercises.ts'
 import { loadKindFor, baseWeightFor } from './lib/plates.ts'
 import { barWeightFor } from './lib/bar.ts'
+import { buildSessionEntries } from './lib/session-start.js'
+import { changeSet } from './lib/live-logging.ts'
 
 const SQUAT = '0043'      // barbell
 const COCOONS = '0260'    // body weight
@@ -52,6 +54,41 @@ describe('plate loading editor', () => {
     expect(EXIDX[LEG_PRESS].eq).toBe('leverage machine')
     expect(EXIDX[COCOONS].eq).toBe('body weight')
     expect(EXIDX[DUMBBELL].eq).toBe('dumbbell')
+  })
+
+  it('offers two posts only after choosing No bar on a kg Smith; per side resets the choice', () => {
+    useStore.setState(s => ({ S: { ...s.S, unit: 'kg' } }))
+    act(() => barWeightSheet('0764'))
+    const host = mountTopSheet()
+    expect(segButton(host, 'Two posts')).toBeUndefined()
+    act(() => host.querySelector('[role="switch"]').click())
+    act(() => segButton(host, 'Two posts').click())
+    expect(S().loadKind).toEqual({ '0764': stamped('balanced') })
+    expect(baseWeightFor(S(), '0764')).toBe(0)
+    act(() => segButton(host, 'Per side').click())
+    expect(S().loadKind['0764']).toEqual(stamped(null))
+  })
+
+  it.each([
+    ['pairs', 'Two posts', 21.25, 1.25, [21.25, 20, 11, 17.5]],
+    ['balanced', 'Per side', 25, 5, [25, 20, 11, 10]],
+  ])('updates the active back-off step when switching from %s to %s', (from, label, newTop, step, weights) => {
+    const id = '7384', saved = { w: 11, r: 8, done: true }
+    useStore.setState(s => {
+      const st = { ...s.S, unit: 'kg', loadKind: { [id]: from }, active: { id: 'live', start: Date.UTC(2026, 11, 10) } }
+      st.active.entries = buildSessionEntries(st, { id: 'r', ex: [{ id, sets: 4, reps: 10, weight: 20, inc: 5, backoff: true, prog: 'off' }] })
+      st.active.entries[0].sets[2] = saved
+      return { S: st }
+    })
+    act(() => barWeightSheet(id, S().active.entries[0].target))
+    const host = mountTopSheet()
+    act(() => segButton(host, label).click())
+    expect(S().active.entries[0].sets[2]).toEqual(saved)
+    expect(S().active.entries[0].target.backoffStep).toBe(step)
+    act(() => useStore.getState().update(s => { expect(changeSet(s, s.active.entries[0], 0, 'w', newTop)).toBe(true) }))
+    expect(S().active.entries[0].sets.map(r => r.w)).toEqual(weights)
+    expect(S().active.entries[0].sets[2]).toEqual(saved)
+    expect(S().active.entries[0].target.inc).toBe(5)
   })
 
   it('the editor derives its default from the same config the workout rows use', () => {

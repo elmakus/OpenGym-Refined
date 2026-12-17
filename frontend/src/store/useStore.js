@@ -200,7 +200,7 @@ export const DEF = {
   // or a list with no sizes = the standard set, plenty of each. Display only, like barWeights.
   plates: {},
   // How an exercise is plate-loaded when the equipment does not say, keyed by exercise id:
-  // { kind: 'pairs' | 'single' | 'none' | null, _ts } (lib/plates.js loadKindFor). A plate-loaded
+  // { kind: 'pairs' | 'single' | 'balanced' | 'none' | null, _ts } (lib/plates.js loadKindFor). A plate-loaded
   // leg press is 'single'; a barbell you never load plates on is 'none'. Absent or null = derived
   // from the equipment. Stamped like the plate list, for the same reason.
   loadKind: {},
@@ -1674,7 +1674,7 @@ export const useStore = create((set, get) => {
       syncGymInventory(S, prev, now)
       if (S.active && prev.active && S.active.id === prev.active.id && S.activeEquipId === prev.activeEquipId &&
           (S.active.mass !== prev.active.mass || [...INV_KEYS, 'barWeights', 'loadKind'].some(k =>
-            S[k] !== prev[k] && JSON.stringify(S[k]) !== JSON.stringify(prev[k])))) reRoundOpenSets(S)
+            S[k] !== prev[k] && JSON.stringify(S[k]) !== JSON.stringify(prev[k])))) reRoundOpenSets(S, prev)
       // What the change removed, and which routines, workouts, settings and plan days it touched,
       // each with one time that comes after every stamp the copy already carries: a conflict then
       // keeps a removal and the edit made last, even from a device whose clock runs behind

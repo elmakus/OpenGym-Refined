@@ -1,5 +1,7 @@
 // Portuguese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Dois suportes",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Só para suportes ligados que permitem cargas diferentes. Discos padrão, base de 0 kg, incrementos de {0} kg no total.",
   "Add a set at the same weight.": "Adiciona uma série com o mesmo peso.",
   "At minimum assistance, progress with reps or sets.": "Com a assistência mínima, progride nas repetições ou séries.",
   "Based on your best recent strength estimate.": "Com base na tua melhor estimativa de força recente.",

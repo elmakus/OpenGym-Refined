@@ -60,6 +60,50 @@ const lines = () => [...container.querySelectorAll('.plateline')].map(el => ({
   moves: el.querySelector('.moves')?.textContent ?? null,
 }))
 
+describe('two posts under set rows', () => {
+  const patch = { unit: 'kg', loadKind: { '7384': 'balanced' } }
+  const equal = { text: 'Left: 10 · Right: 10', moves: null }
+
+  it('shows only changes and names the post to change', () => {
+    mount([entry('7384', [20, 20, 21.25, 21.25, 22.5].map(work))], patch)
+    expect(lines()).toEqual([
+      equal,
+      { text: 'Left: 10 · Right: 10 + 1.25', moves: 'Right: +1.25' },
+      { text: 'Left: 10 + 1.25 · Right: 10 + 1.25', moves: 'Left: +1.25' },
+    ])
+    act(() => useStore.setState(s => ({ S: { ...s.S, active: { ...s.S.active, editingWorkoutId: 'saved' } } })))
+    expect(lines()).toEqual([])
+  })
+
+  it('resets at an explicit zero but skips blanks', () => {
+    mount([entry('7384', [20, null, 20, 0, 20].map(work))], patch)
+    expect(lines()).toEqual([equal, equal])
+  })
+
+  it('rejects an off-grid typed drop without changing its weight', () => {
+    const drop = { ...work(21.25), type: 'dropset', drops: [{ w: 20, r: 8 }] }
+    mount([entry('7384', [drop])], patch)
+    const input = container.querySelector('.subrow .mini input')
+    act(() => {
+      input.focus()
+      Object.getOwnPropertyDescriptor(input.constructor.prototype, 'value').set.call(input, '21')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => input.blur())
+    expect(useStore.getState().S.active.entries[0].sets[0].drops[0].w).toBe(20)
+  })
+
+  it('shows a right-only drop and keeps the existing compact and visibility rules', () => {
+    const drop = { ...work(21.25), type: 'dropset', drops: [{ w: 20, r: 8 }] }
+    mount([entry('7384', [drop])], patch)
+    expect(lines()[1]).toEqual({ ...equal, moves: 'Right: −1.25' })
+    act(() => useStore.setState(s => ({ S: { ...s.S, active: { ...s.S.active, workoutView: 'compact' } } })))
+    expect(lines()[1]).toEqual(equal)
+    act(() => useStore.setState(s => ({ S: { ...s.S, modules: { plates: false } } })))
+    expect(lines()).toEqual([])
+  })
+})
+
 describe('plate line under set rows', () => {
   it('the exercises used here are what the test assumes', () => {
     expect(EXIDX[SQUAT].eq).toBe('barbell')

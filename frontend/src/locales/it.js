@@ -2,6 +2,8 @@
 export const metadata = { description: 'Diario personale di allenamento e peso corporeo' }
 
 export default {
+  "Two posts": "Due perni",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Solo per perni collegati che consentono carichi diversi. Dischi standard, base di 0 kg, incrementi totali di {0} kg.",
   "Add a set at the same weight.": "Aggiungi una serie con lo stesso peso.",
   "At minimum assistance, progress with reps or sets.": "Con l’assistenza minima, progredisci aumentando le ripetizioni o le serie.",
   "Based on your best recent strength estimate.": "In base alla tua migliore stima di forza recente.",

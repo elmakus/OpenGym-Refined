@@ -1,5 +1,7 @@
 // Hindi UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "दो पिन",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "सिर्फ़ जुड़े हुए पिनों के लिए जिन पर असमान भार लगा सकते हैं। मानक प्लेटें, आधार 0 किग्रा, कुल भार में {0} किग्रा के चरण।",
   "Add a set at the same weight.": "इसी वज़न पर एक सेट जोड़ें।",
   "At minimum assistance, progress with reps or sets.": "न्यूनतम सहायता पर रेप या सेट बढ़ाकर आगे बढ़ें।",
   "Based on your best recent strength estimate.": "हाल में आपकी ताकत के सबसे अच्छे अनुमान के आधार पर।",

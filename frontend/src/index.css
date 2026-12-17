@@ -2153,6 +2153,7 @@ button.whdr-gym{color:var(--acc-ink);cursor:pointer}
 .plateline .icn{font-size:var(--fs-caption);flex:none;opacity:.8}
 .plateline .short{color:var(--orange)}
 .plateline .moves{margin-inline-start:auto;color:var(--label-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.plateline .moves.posts{white-space:normal}
 /* The number is the set's menu (drop / burst / remove); a 24px circle needs a finger-sized hit area. */
 .setrow .n::before{content:'';position:absolute;inset:-10px}
 /* A set taken to failure: a small "F" on the number's corner, in the colour the effort scale

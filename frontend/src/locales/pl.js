@@ -1,5 +1,7 @@
 // Polish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Dwa trzpienie",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Tylko dla połączonych trzpieni, które można obciążać nierówno. Standardowe talerze, masa maszyny 0 kg, łączny ciężar co {0} kg.",
   "Add a set at the same weight.": "Dodaj serię z tym samym ciężarem.",
   "At minimum assistance, progress with reps or sets.": "Przy minimalnym wspomaganiu zwiększaj liczbę powtórzeń lub serii.",
   "Based on your best recent strength estimate.": "Na podstawie najlepszego ostatniego oszacowania siły.",

@@ -4,6 +4,8 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  "Two posts": "Dois suportes",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Só para suportes interligados que permitem cargas diferentes. Anilhas padrão, base de 0 kg, incrementos de {0} kg no total.",
   "Add a set at the same weight.": "Adicione uma série com o mesmo peso.",
   "At minimum assistance, progress with reps or sets.": "Com a assistência mínima, progrida nas repetições ou séries.",
   "Based on your best recent strength estimate.": "Com base na sua melhor estimativa de força recente.",

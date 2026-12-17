@@ -1,5 +1,7 @@
 // Bengali UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "দুটি পিন",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "শুধু সংযুক্ত পিনে অসম ওজন দেওয়া গেলে। সাধারণ প্লেট, ভিত্তি ০ কেজি, মোট ওজনের ধাপ {0} কেজি।",
   "Add a set at the same weight.": "একই ওজনে একটি সেট যোগ করুন।",
   "At minimum assistance, progress with reps or sets.": "ন্যূনতম সহায়তায় রেপ বা সেট বাড়িয়ে এগিয়ে যান।",
   "Based on your best recent strength estimate.": "সাম্প্রতিক সময়ে আপনার শক্তির সেরা অনুমান অনুযায়ী।",

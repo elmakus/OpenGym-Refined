@@ -1,5 +1,7 @@
 // Indonesian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Dua pasak",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Hanya untuk pasak terhubung yang boleh diberi beban berbeda. Pelat standar, beban dasar 0 kg, kenaikan total {0} kg.",
   "Add a set at the same weight.": "Tambah satu set dengan beban yang sama.",
   "At minimum assistance, progress with reps or sets.": "Saat bantuan minimal, tingkatkan repetisi atau set.",
   "Based on your best recent strength estimate.": "Berdasarkan perkiraan kekuatan terbaikmu belakangan ini.",

@@ -1,5 +1,7 @@
 // Catalan UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Dos suports",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Només per a suports units que admeten càrregues desiguals. Discos estàndard, base de 0 kg, increments totals de {0} kg.",
   "Add a set at the same weight.": "Afegeix una sèrie amb el mateix pes.",
   "At minimum assistance, progress with reps or sets.": "Amb l’assistència mínima, progressa amb més repeticions o sèries.",
   "Based on your best recent strength estimate.": "Segons la teva millor estimació de força recent.",

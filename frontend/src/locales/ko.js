@@ -1,5 +1,7 @@
 // Korean UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "두 축",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "양쪽 무게가 달라도 되는 연결된 축에만 사용하세요. 표준 원판, 기본 무게 0kg, 총 무게는 {0}kg 단위.",
   "Add a set at the same weight.": "같은 무게로 한 세트를 추가하세요.",
   "At minimum assistance, progress with reps or sets.": "보조 중량이 최소이면 반복 횟수나 세트 수를 늘리세요.",
   "Based on your best recent strength estimate.": "최근 최고 추정 근력을 기준으로 합니다.",

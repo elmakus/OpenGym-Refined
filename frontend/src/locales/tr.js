@@ -1,5 +1,7 @@
 // Turkish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "İki pim",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Yalnızca farklı yükleri destekleyen bağlantılı pimler için. Standart plakalar, 0 kg taban ağırlığı, toplam ağırlık adımı {0} kg.",
   "Add a set at the same weight.": "Aynı ağırlıkla bir set ekle.",
   "At minimum assistance, progress with reps or sets.": "En düşük destekte tekrar veya set sayısını artırarak ilerle.",
   "Based on your best recent strength estimate.": "Son dönemdeki en iyi kuvvet tahminine göre.",

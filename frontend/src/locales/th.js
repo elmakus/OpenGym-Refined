@@ -1,5 +1,7 @@
 // Thai UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "สองแกน",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "เฉพาะแกนที่เชื่อมกันและใส่น้ำหนักไม่เท่ากันได้ ใช้แผ่นมาตรฐาน น้ำหนักตั้งต้น 0 กก. ปรับน้ำหนักรวมทีละ {0} กก.",
   "Add a set at the same weight.": "เพิ่มหนึ่งเซตโดยใช้น้ำหนักเดิม",
   "At minimum assistance, progress with reps or sets.": "เมื่อแรงช่วยต่ำสุดแล้ว ให้เพิ่มจำนวนครั้งหรือจำนวนเซต",
   "Based on your best recent strength estimate.": "อิงจากค่าประเมินความแข็งแรงที่ดีที่สุดของคุณในช่วงที่ผ่านมา",

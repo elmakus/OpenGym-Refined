@@ -1,5 +1,7 @@
 // Arabic UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "وتدان",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "للوتدين المتصلين اللذين يسمحان بأحمال غير متساوية فقط. أقراص قياسية، وزن أساسي 0 كغ، وزيادة إجمالية {0} كغ.",
   "Add a set at the same weight.": "أضف مجموعة بالوزن نفسه.",
   "At minimum assistance, progress with reps or sets.": "عند أدنى مساعدة، تقدم بزيادة التكرارات أو المجموعات.",
   "Based on your best recent strength estimate.": "بناءً على أفضل تقدير حديث لقوتك.",

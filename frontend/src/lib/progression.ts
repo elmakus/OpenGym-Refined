@@ -608,9 +608,6 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
   // sessions only: 15 kg on one cable stack says nothing about the next weight on another.
   S = gymSplitView(S, cfg?.id)
   const unit = S.unit || 'kg'
-  const inc = mode === 'time'
-    ? (cfg.inc! > 0 ? cfg.inc! : DEFAULT_SEC_INCREMENT)
-    : weightIncrement(cfg, unit)
   if (policy === 'off') return { policy, kind: 'off' }
   // An assistance machine progresses downwards: the stack carries part of your weight, so the
   // reward for a clean session is less help, and a stall means taking more (issue #232). Only
@@ -622,6 +619,7 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
   // Without a list, null, and the increment's grid decides as it always did. A machine with its
   // own stack listed (#688) walks that list the same way.
   const loads = supplied ?? loadChoices(S, cfg)
+  const inc = mode === 'time' ? (cfg.inc! > 0 ? cfg.inc! : DEFAULT_SEC_INCREMENT) : loads.inc
   const owned = mode === 'reps' && !assisted ? loads.list : null
   const note = (rule: NativeRule, selected: number, details: Partial<Extract<LoadReason, { kind: 'native' }>> = {}) => {
     if (last) capture?.({ kind: 'native', rule, policy, selected, d: last.d, w: last.weight, goal: last.goal, low: last.low, ok: last.ok, ...details })

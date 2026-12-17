@@ -1,5 +1,7 @@
 // Vietnamese UI strings. Generated for openGym.
 export default {
+  "Two posts": "Hai chốt",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Chỉ dành cho hai chốt nối liền cho phép tải không đều. Đĩa chuẩn, trọng lượng cơ sở 0 kg, tổng tải thay đổi mỗi lần {0} kg.",
   "Add a set at the same weight.": "Thêm một hiệp với cùng mức tạ.",
   "At minimum assistance, progress with reps or sets.": "Khi hỗ trợ ở mức tối thiểu, hãy tăng số lần lặp hoặc số hiệp.",
   "Based on your best recent strength estimate.": "Dựa trên ước tính sức mạnh tốt nhất gần đây của bạn.",

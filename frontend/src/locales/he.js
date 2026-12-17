@@ -1,5 +1,7 @@
 // Hebrew UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "שני מוטות",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "רק למוטות מחוברים שמותר להעמיס עליהם משקל שונה. צלחות רגילות, בסיס 0 ק״ג, מדרגות של {0} ק״ג במשקל הכולל.",
   "Add a set at the same weight.": "אפשר להוסיף סט באותו משקל.",
   "At minimum assistance, progress with reps or sets.": "בסיוע המזערי אפשר להתקדם בעזרת חזרות או סטים נוספים.",
   "Based on your best recent strength estimate.": "לפי אומדן הכוח הטוב ביותר שלך לאחרונה.",

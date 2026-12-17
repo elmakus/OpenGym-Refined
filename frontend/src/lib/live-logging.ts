@@ -9,7 +9,7 @@ import { cascadeWeight, setSpanAt } from './history/row-edit.ts'
 import { confirmRampSource, keepLiveWeight, liveReramp, rerampWarmups, withRungWeight } from './history/warmups.ts'
 import { forecast } from './nuzzo.ts'
 import { exView, shownWeight, viewTarget } from './ex-unit.js'
-import { loadChoices } from './plates.ts'
+import { loadChoices, loadKindFor } from './plates.ts'
 import { withWarmupBlock } from './warmup-ramp.js'
 import { isRungRow } from './warmup-snap.js'
 import { actual, canProgress, helps, massAt, meaningOf, ordinary, shapeOf, unweighted, validLoad } from './work-evidence.ts'
@@ -169,7 +169,9 @@ export function changeSet(S: State, e: Entry, i: number, field: string, v: numbe
         e.sets[j] = markWarmupEdited(r, field)
       }
     }
-    e.sets = cascadeWeight(e.sets, past ? i : start + count - 1, v, past ? side : null, Number(e.target?.backoffStep) || 0, { prev, live: !past })
+    const backoffStep = Number(e.target?.backoffStep) || 0
+    e.sets = cascadeWeight(e.sets, past ? i : start + count - 1, v, past ? side : null, backoffStep,
+      { prev, live: !past, exact: !past && backoffStep > 0 && loadKindFor(S, cfg) === 'balanced' })
     if (!past && isWarmupRow(row)) confirmRampSource(e.sets[i], e.sets[i + 1])
     if (!past && !isWarmupRow(row) && i === e.sets.findIndex(x => !isWarmupRow(x)) && modeOf(cfg) === 'reps') {
       const floor = barFloor(S, e.id)

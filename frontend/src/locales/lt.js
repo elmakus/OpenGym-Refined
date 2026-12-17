@@ -1,5 +1,7 @@
 // Lithuanian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Two posts": "Du strypai",
+  "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Tik sujungtiems strypams, kuriuos galima apkrauti nevienodai. Standartiniai diskai, pradinė masė 0 kg, bendro svorio žingsnis {0} kg.",
   "Add a set at the same weight.": "Pridėk seriją su tuo pačiu svoriu.",
   "At minimum assistance, progress with reps or sets.": "Pasiekus mažiausią pagalbą, didink pakartojimų ar serijų skaičių.",
   "Based on your best recent strength estimate.": "Pagal geriausią pastarojo meto jėgos įvertį.",

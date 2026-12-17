@@ -30,12 +30,12 @@
 //     top-level copy, which is what an older app edits.
 // With no profile at all nothing here does anything: the top-level fields are the inventory.
 import { t } from './i18n-core.ts'
-import { loadChoices } from './plates.ts'
+import { loadChoices, loadKindFor } from './plates.ts'
 import { refreshAdp } from './adp.ts'
 import { weightLocked } from './live-logging.ts'
 import { isSideSet, isWarmupRow } from './workout-model.ts'
 import { helps, meaningOf } from './work-evidence.ts'
-import { exConverted } from './ex-unit.js'
+import { exConverted, exView, storedTarget, viewTarget } from './ex-unit.js'
 import { modeOf, barFloor } from './history.ts'
 import { keepLiveWeight, rerampWarmups } from './history/warmups.ts'
 import { MARKED, marked, known, foreign, editedAt, bare, sameContent, under, seeded, adopted, gone, barsOf, gymBarsAt, gymBarsSaid } from './gym-marker.ts'
@@ -388,7 +388,7 @@ export const gymHasStack = (S: GymDoc | null | undefined, id: unknown, exId: str
 
 /** Revalidate automatic loads after an inventory change. A typed draft must
  * be confirmed or corrected by the lifter, never rounded behind their back. */
-export function reRoundOpenSets(S: GymDoc | null | undefined): number {
+export function reRoundOpenSets(S: GymDoc | null | undefined, previous?: GymDoc): number {
   const a = S?.active
   if (!a || !Array.isArray(a.entries) || a.editingWorkoutId || a.backfill) return 0
   let moved = 0
@@ -420,7 +420,21 @@ export function reRoundOpenSets(S: GymDoc | null | undefined): number {
     moved += e.sets.filter((r, i) => r.w !== entry.sets[i]?.w).length
     return e
   })
-  if (moved) S!.active = { ...a, entries }
+  let next = moved ? entries : a.entries
+  let stepChanged = false
+  // Preserve the workout's back-off stamp unless the effective two-post mode has changed.
+  // That setting affects future edits of an open session, not the loads already logged.
+  if (previous) next = next.map(entry => {
+    if (!entry || !(Number(entry.target?.backoffStep) > 0) || !entry.sets?.some(r => !r.done && !isWarmupRow(r))) return entry
+    const cfg = { ...viewTarget(state, entry.id, entry.target), id: entry.id }
+    const view = exView(state, entry.id)
+    const posts = loadKindFor(view, cfg) === 'balanced'
+    if (posts === (loadKindFor(exView(previous, entry.id), cfg) === 'balanced')) return entry
+    const { backoffStep } = storedTarget(state, entry.id, { backoffStep: loadChoices(view, cfg).inc })
+    stepChanged = true
+    return { ...entry, target: { ...entry.target, backoffStep } }
+  })
+  if (moved || stepChanged) S!.active = { ...a, entries: next }
   return moved
 }
 

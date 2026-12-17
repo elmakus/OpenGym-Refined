@@ -5,7 +5,18 @@ import { describe, expect, it } from 'vitest'
 import { plateText } from './plate-text.js'
 import { inventoryFor, rowLoad, sameLoad } from './plates.ts'
 
+import { _setLangState } from './i18n-core.ts'
+import pl from '../locales/pl.js'
+
 const inv = inventoryFor({ unit: 'kg' })
+
+it('names both posts, including an empty left post, in the current language', () => {
+  try {
+    _setLangState('pl', pl)
+    expect(plateText(rowLoad('balanced', 1.25, 0, inv))).toBe('Lewa: – · Prawa: 1,25')
+    expect(plateText(rowLoad('balanced', 21.25, 0, inv))).toBe('Lewa: 10 · Prawa: 10 + 1,25')
+  } finally { _setLangState('en', {}) }
+})
 
 describe('the plate line', () => {
   it('names the bar it counts with on the first line', () => {
