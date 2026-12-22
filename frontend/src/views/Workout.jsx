@@ -20,7 +20,7 @@ import { bestsFor, lastRowFor, oddValues } from '../lib/typo-check.js'
 import { usesBar } from '../lib/bar.ts'
 import { changeSet, completion, hiddenRepPlan, hiddenReps, keepHeld, mayLog, repStepValue, toggleLogged, visibleSet, weightLocked } from '../lib/live-logging.ts'
 import { rowAfterRamp } from '../lib/warmup-ramp.js'
-import { loadChoices, stepWeight, loadKindFor, baseWeightFor, inventoryFor, rowLoad, sameLoad, plateDelta, dropGrid } from '../lib/plates.ts'
+import { loadChoices, stepWeight, loadKindFor, baseWeightFor, inventoryFor, rowLoad, sharedPostWeight, sameLoad, plateDelta, dropGrid } from '../lib/plates.ts'
 import { plateText } from '../lib/plate-text.js'
 import { effectiveRoutines, effectiveRoutineIds, dayOverridden, lastEntryFor, bestWeightFor, bestWeightForEntry, freestyleConfig, pickedExerciseConfig, setsDoneActive, setUnitsTotal, supersetUnits, unitOf, setLabel, modeOf, isBw, isPerSide, repStep, EFFORT, effortOf, warmupEffortOn, stepEffort, capEffort, insertWarmupRow, barFloor, makeWarmupAt, canBeWarmup, makeWorkAt, removeRowAt, removeLastSet, setSpanAt, copyRowAt, copySpanAt, insertRowAt, pairAdjacent, unpairSuperset, cleanupSg, pinnedNoteFor, exNoteFor, setsRepsOf, entryPlan, sessionVolume } from '../lib/history.ts'
 import { cleanNum, fmtNum, fmtPlate, fmtVol, fmtWeight, exerciseNameText, fmtDate, fmtDaysAgo, todayISO, exCount, DAYN, capFirst } from '../lib/format.ts'
@@ -651,15 +651,20 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
   const loadSeq = loadKind === 'none' ? [] : (() => {
     const inv = inventoryFor(S)
     const out = []
-    const add = (key, w) => out.push({ key, load: rowLoad(loadKind, w, base, inv), empty: loadKind === 'balanced' && w === 0 })
+    const add = (key, w, reset = false) => out.push({ key, load: rowLoad(loadKind, w, base, inv), reset: reset || (loadKind === 'balanced' && w === 0) })
     entry.sets.forEach((s, i) => {
-      let w = s.w
+      let w = s.w, reset = false
       if (perSide && isSideSet(s)) {
-        const L = s.sides.L?.w || 0, R = s.sides.R?.w || 0
-        if (L && R && L !== R) return
-        w = L || R
+        const L = s.sides.L.w, R = s.sides.R.w
+        if (loadKind === 'balanced') {
+          w = sharedPostWeight(s.sides)
+          reset = w == null && L != null && R != null
+        } else {
+          if (L && R && L !== R) return
+          w = L || R
+        }
       }
-      add(String(i), w)
+      add(String(i), w, reset)
       dropsOf(s).forEach((d, di) => add(i + ':d' + di, d.w))
     })
     return out
@@ -680,7 +685,7 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
     const L = at >= 0 ? loadSeq[at].load : null
     if (!L) return null
     let p = at - 1
-    while (p >= 0 && !loadSeq[p].load && !loadSeq[p].empty) p--
+    while (p >= 0 && !loadSeq[p].load && !loadSeq[p].reset) p--
     const prev = p >= 0 ? loadSeq[p].load : null
     if (prev && sameLoad(prev, L)) return null
     // "+" between plates: "45 + 5 per side" reads as a sum, a dot did not (Boris, 2026-09-13).
@@ -696,7 +701,7 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
       : changes(prev.plates, L.plates)
     return <div className="plateline">
       <Icon name="plate" />
-      <span>{text}{L.missing > 0 && <> · <span className="short">{t('{0} short', fmtPlate(L.missing) + ' ' + S.unit)}</span></>}</span>
+      <span>{perSide && L.kind === 'balanced' && t('Two posts') + ' · '}{text}{L.missing > 0 && <> · <span className="short">{t('{0} short', fmtPlate(L.missing) + ' ' + S.unit)}</span></>}</span>
       {moves && <span className={L.kind === 'balanced' ? 'moves posts' : 'moves'}>{moves}</span>}
     </div>
   }

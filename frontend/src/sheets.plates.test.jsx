@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { useStore, DEF } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
-import { barWeightSheet, plateInventorySheet, barDefaultsSheet } from './sheets.jsx'
+import { barWeightSheet, plateInventorySheet, barDefaultsSheet, exConfigSheet } from './sheets.jsx'
 import { EXIDX } from './lib/exercises.ts'
 import { loadKindFor, baseWeightFor } from './lib/plates.ts'
 import { barWeightFor } from './lib/bar.ts'
@@ -56,6 +56,20 @@ describe('plate loading editor', () => {
     expect(EXIDX[LEG_PRESS].eq).toBe('leverage machine')
     expect(EXIDX[COCOONS].eq).toBe('body weight')
     expect(EXIDX[DUMBBELL].eq).toBe('dumbbell')
+  })
+
+  it.each(['plan', 'workout'])('opts a one-leg sled into two posts in the %s editor and resets it to one stack', where => {
+    const id = '1425', cfg = { id, mode: 'reps', sets: 2, reps: 16, side: true }
+    useStore.setState(s => ({ S: { ...s.S, unit: 'kg' } }))
+    act(() => where === 'plan' ? exConfigSheet(EXIDX[id], cfg, () => {}) : barWeightSheet(id, cfg))
+    const host = mountTopSheet()
+    expect(loadKindFor(S(), cfg)).toBe('single')
+    act(() => segButton(host, 'Two posts').click())
+    expect(S().loadKind[id]).toEqual(stamped('balanced'))
+    expect(loadKindFor(S(), cfg)).toBe('balanced')
+    act(() => segButton(host, 'Single stack').click())
+    expect(S().loadKind[id]).toEqual(stamped(null))
+    expect(loadKindFor(S(), cfg)).toBe('single')
   })
 
   it('offers two posts only after choosing No bar on a kg Smith; per side resets the choice', () => {

@@ -327,7 +327,7 @@ describe('two linked posts', () => {
     }
   })
 
-  test('applies only to opted-in kg machines without a base, pin stack or independent sides', () => {
+  test('applies only to opted-in kg machines without a base or pin stack', () => {
     const id = '7384'
     const S = { unit: 'kg', loadKind: { [id]: 'balanced', '0764': 'balanced', '0043': 'balanced' } }
     expect(loadKindFor(S, id)).toBe('balanced')
@@ -335,7 +335,8 @@ describe('two linked posts', () => {
     expect(loadKindFor(S, '0043')).toBe('pairs')
     expect(loadKindFor(S, '0764')).toBe('pairs')
     expect(loadKindFor({ ...S, barWeights: { '0764': 0 } }, '0764')).toBe('balanced')
-    for (const cfg of [{ side: true }, { mode: 'time' }, { bodyweight: true }, { assisted: true }])
+    expect(loadKindFor(S, { id, side: true })).toBe('balanced')
+    for (const cfg of [{ mode: 'time' }, { bodyweight: true }, { assisted: true }])
       expect(loadKindFor(S, { id, ...cfg })).not.toBe('balanced')
     for (const patch of [{ unit: 'lb' }, { barWeights: { [id]: 20 } }, { stackWeights: { [id]: { weights: [5, 10] } } }])
       expect(loadKindFor({ ...S, ...patch }, id)).toBe('none')

@@ -15,7 +15,7 @@ import { isBw, modeOf } from './history/modes.ts'
 import { helps, massAt, resistanceOf, validLoad } from './work-evidence.ts'
 import { bellsIn, cleanWeights, dbLoadFor, ownedWeightsFor, ownedFloor, ownedDown, ownedUp, STACK_EQ } from './dumbbells.ts'
 import type { Millis, State, WeightUnit } from '../types/model.ts'
-import type { DropGrid, ExerciseCfg, LoadBasis, LoadChoice } from '../types/training.ts'
+import type { DropGrid, ExerciseCfg, LoadBasis, LoadChoice, SideSetRow } from '../types/training.ts'
 import type { ExOrId, LoadKind, PlateInventory, PlateStack, RowLoad } from '../types/library.ts'
 
 type PlateState = Partial<State> | null | undefined
@@ -227,8 +227,13 @@ export function plateDelta(prev: number[] | null | undefined, next: number[] | n
 export function canBalance(S: PlateState, cfg: ExerciseCfg): boolean {
   const eq = exOf(cfg.id)?.eq
   return (eq === 'leverage machine' || eq === 'sled machine' || eq === 'smith machine')
-    && unitOf(S) === 'kg' && modeOf(cfg) === 'reps' && !cfg.side && resistanceOf(cfg) === 'external'
+    && unitOf(S) === 'kg' && modeOf(cfg) === 'reps' && resistanceOf(cfg) === 'external'
     && baseWeightFor(S, cfg.id) === 0 && !ownedWeightsFor(S, cfg)
+}
+
+// Both legs use one sled. A corrected pair can disagree: its scalar summary is only the heavier leg.
+export function sharedPostWeight({ L, R }: SideSetRow['sides']) {
+  return L.w != null && R.w != null && L.w !== R.w ? null : L.w ?? R.w ?? null
 }
 
 export const POST_STEP = 1.25
