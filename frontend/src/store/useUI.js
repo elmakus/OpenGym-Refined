@@ -274,7 +274,7 @@ const timerOwner = (idx, i, kind) => {
   if (!row) return owner
   // The workout may reramp from a slot choice or from the profile's Settings.
   const source = warmupSource(S, shapeOf(e))
-  if (e.target?.warmup !== 'own' && source.kind !== 'own' && source.kind !== 'auto') return owner
+  if (e.target?.warmup !== 'own' && source.kind !== 'own') return owner
   return ordinary(row)
     ? { ...owner, workIndex: e.sets.filter(ordinary).indexOf(row) }
     : isWarmupRow(row) && isRungRow(row) ? { ...owner, wp: row.wp, wb: row.wb } : owner
