@@ -26,7 +26,7 @@ import { modeOf, isBw, isPerSide } from './history.ts'
 import { warmupReason, withRungWeight } from './history/warmups.ts'
 import { hasCompletedWork, isWarmupRow, makeSideSet } from './workout-model.ts'
 import { exerciseOf, isAssisted } from './exercises.ts'
-import { rungWeight } from './warmup-snap.js'
+import { isRungRow, rungWeight } from './warmup-snap.js'
 import { isoRun } from './bidi.js'
 
 export const WARMUP_AUTO = ['off', 'compounds', 'all']
@@ -202,6 +202,12 @@ export function rowAfterRamp(before, after, i) {
   const row = before[i]
   if (!row || !after) return -1
   if (!isWarmupRow(row)) return i + after.length - before.length
+  if (!isRungRow(row)) {
+    // Carried/count warm-ups have no rung identity. Match by their ordinal instead.
+    const nonRung = r => isWarmupRow(r) && !isRungRow(r)
+    const ordinal = before.slice(0, i + 1).filter(nonRung).length - 1
+    return after.map((r, j) => nonRung(r) ? j : -1).filter(j => j >= 0)[ordinal] ?? -1
+  }
   const same = r => isWarmupRow(r) && sameRung(r, row)
   return same(after[i]) ? i : after.findIndex(same)
 }
@@ -212,10 +218,15 @@ export function withWarmupBlock(S, cfg, rows, opts) {
   const block = warmupBlock(S, cfg, rows, opts, source)
   if (block == null) return rows
   if (source.kind === 'own' && rows.some(isWarmupRow)) {
-    const position = row => source.rows.findIndex(r => sameRung(r, row))
+    const position = row => isRungRow(row) ? source.rows.findIndex(r => sameRung(r, row)) : source.rows.length
     const work = workLoadOf(rows)
     const retained = r => r.edited || hasCompletedWork(r) || r.rechecked || r.restSec != null || r.note || r.tag || r.media
     for (const old of rows.filter(isWarmupRow)) {
+      // A manually added non-rung row has no percentage to recalculate.
+      if (!isRungRow(old)) {
+        if (retained(old)) block.push(old)
+        continue
+      }
       let i = block.findIndex(r => sameRung(r, old))
       if (i < 0 && !retained(old)) continue
       // Keep edited rungs that still fit. A collapsed automatic rung keeps its notes and reps.
