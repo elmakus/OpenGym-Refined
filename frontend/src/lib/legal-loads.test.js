@@ -303,7 +303,7 @@ it.each(['linear', 'adp'])('uses one total for two posts in %s logging and the n
   const ex = { id, sets: 1, repsMin: 8, reps: 12, inc: 5, prog }
   const routine = { id: 'r', ex: [ex] }
   const S = { unit: 'kg', workouts: [], loadKind: { [id]: 'balanced' }, active: { start, exposureStart: start, id: 'one', routineId: 'r' } }
-  if (prog === 'adp') S.plates = { kg: { 10: 1 } }
+  if (prog === 'adp') S.plates = { kg: { 10: 1, 1.25: 1 } }
   const loads = loadChoices(S, ex)
   expect(loads.step(0, -1)).toBe(0)
   expect(loads.step(0, 1)).toBe(1.25)

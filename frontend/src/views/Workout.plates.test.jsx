@@ -90,6 +90,19 @@ describe('two posts under set rows', () => {
     expect(rows.map((r, i) => r.nextElementSibling?.classList.contains('plateline') ? i : null).filter(i => i != null)).toEqual([0, 4, 6, 8])
   })
 
+  it('updates the same 50 kg set when the gym disables 25 kg plates', () => {
+    mount([entry('7384', [work(50)])], patch)
+    expect(lines()[0].text).toBe('Left: 25 · Right: 25')
+    act(() => useStore.setState(({ S }) => ({ S: { ...S, plates: { kg: { 25: 0, 20: 1, 5: 1, 1.25: 1 } } } })))
+    expect(lines()[0].text).toBe('Left: 20 + 5 · Right: 20 + 5')
+    expect(useStore.getState().S.active.entries[0].sets[0].w).toBe(50)
+  })
+
+  it('uses the configured denominations for shared one-leg sled posts', () => {
+    oneLegSled([[50, 50]], { plates: { kg: { 25: 0, 20: 1, 5: 1, 1.25: 1 } } })
+    expect(lines()).toEqual([{ text: 'Two posts · Left: 20 + 5 · Right: 20 + 5', moves: null }])
+  })
+
   it('shows only changes and names the post to change', () => {
     mount([entry('7384', [20, 20, 21.25, 21.25, 22.5].map(work))], patch)
     expect(lines()).toEqual([

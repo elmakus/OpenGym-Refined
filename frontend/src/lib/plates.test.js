@@ -291,7 +291,9 @@ describe('change plates beyond the standard set', () => {
 })
 
 describe('two linked posts', () => {
-  const split = w => rowLoad('balanced', w, 0, [{ w: 1, n: 100 }])
+  const standard = inventoryFor({ unit: 'kg' })
+  const no25 = inventoryFor({ plates: { kg: { 25: 0, 20: 1, 15: 1, 10: 1, 5: 1, 2.5: 1, 1.25: 1 } } })
+  const split = (w, inv = standard) => rowLoad('balanced', w, 0, inv)
 
   test.each([
     [1.25, [], [1.25]],
@@ -305,19 +307,33 @@ describe('two linked posts', () => {
     expect(split(kg)).toMatchObject({ plates, rightPlates, missing: 0 })
   })
 
+  test('uses the fewest enabled standard plates even if a greedy split is exact', () => {
+    const inv = inventoryFor({ plates: { kg: { 30: 1, 25: 1, 15: 1, 1.25: 1 } } })
+    expect(split(60, inv)).toMatchObject({ plates: [15, 15], rightPlates: [15, 15] })
+  })
+
+  test('without 1.25 kg plates a saved two-post choice falls back to the equipment, not a fictitious grid', () => {
+    const S = { loadKind: { '7384': 'balanced' }, plates: withPlatePairs({}, 1.25, 0) }
+    expect(loadKindFor(S, '7384')).toBe('none')
+    expect(split(1.25, inventoryFor(S))).toBeNull()
+  })
+
   test('shows no approximation or bar for invalid or empty totals', () => {
     for (const w of [0, null, undefined, '', -1.25, Infinity, NaN, 21, 21.2499, 201.25, 350, 10000, Number.MAX_VALUE]) expect(split(w)).toBeNull()
     expect(rowLoad('balanced', 20, 5, [])).toBeNull()
   })
 
-  test('minimizes imbalance before plate count on every step through 200 kg', () => {
-    const sizes = [1, 2, 4, 8, 12, 16, 20] // independent oracle in 1.25 kg steps
+  test.each([
+    ['standard inventory', standard, [1, 2, 4, 8, 12, 16, 20]],
+    ['no 25 kg plates', no25, [1, 2, 4, 8, 12, 16]],
+  ])('minimizes imbalance before plate count on every step through 200 kg: %s', (_, inv, sizes) => {
+    // Independent oracle in 1.25 kg steps, unlimited supply of each enabled size.
     const min = [0]
     for (let n = 1; n <= 80; n++) min.push(1 + Math.min(...sizes.filter(x => x <= n).map(x => min[n - x])))
     for (let n = 1; n <= 160; n++) {
-      const load = split(n * 1.25)
-      expect(sameLoad(load, split(n * 1.25))).toBe(true)
-      expect(sameLoad(load, split((n + 1) * 1.25))).toBe(false)
+      const load = split(n * 1.25, inv)
+      expect(sameLoad(load, split(n * 1.25, inv))).toBe(true)
+      expect(sameLoad(load, split((n + 1) * 1.25, inv))).toBe(false)
       for (const [plates, steps] of [[load.plates, Math.floor(n / 2)], [load.rightPlates, Math.ceil(n / 2)]]) {
         expect(plates.reduce((s, w) => s + w, 0)).toBe(steps * 1.25)
         expect(plates).toHaveLength(min[steps])
