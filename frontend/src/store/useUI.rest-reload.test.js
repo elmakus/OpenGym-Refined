@@ -47,6 +47,23 @@ describe('the rest timer across a reload', () => {
     expect(saved()).toBeNull()
   })
 
+  it('does not invent a rung identity for a carried or manual warmup without markers', () => {
+    const warmup = (w, r) => ({ w, r, done: true, phase: 'warmup', warmup: true, edited: true })
+    const S = useStore.getState().S
+    useStore.setState({ S: { ...S, warmupAuto: 'all', warmupRamp: [{ wp: 50, r: 8 }],
+      active: { ...S.active, entries: [{ id: '2330', target: { mode: 'reps' },
+        sets: [warmup(15, 7), warmup(30, 4), { w: 40, r: 10, done: false }] }] } } })
+    useUI.getState().startRest(90, 0, { forSet: 1 })
+    const original = saved()
+    expect(original.owner.workIndex).toBeUndefined()
+    expect(original.owner.wp).toBeUndefined()
+    expect(original.owner.wb).toBeUndefined()
+    useUI.getState().stopRest()
+    localStorage.setItem(REST_KEY, JSON.stringify(original))
+    expect(restoreRest()).toBe(true)
+    expect(useUI.getState().timer).toMatchObject({ forSet: 1, total: 90, endsAt: original.endsAt })
+  })
+
   it('carries an adaptive 930 seconds through the push, storage, pause and restore', () => {
     const { startRest, pauseRest, resumeRest, stopRest } = useUI.getState()
     startRest(930, 0)

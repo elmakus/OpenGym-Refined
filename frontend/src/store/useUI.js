@@ -4,9 +4,10 @@ import { uid } from '../lib/format.ts'
 import { beep, chime, vibrate, alertBuzz } from '../lib/sound.js'
 import { recordCompletion } from '../lib/supersetFlow.js'
 import { setSpanAt } from '../lib/history/row-edit.ts'
-import { sameRung } from '../lib/warmup-ramp.js'
-import { ordinary } from '../lib/work-evidence.ts'
-import { hasCompletedWork } from '../lib/workout-model.ts'
+import { sameRung, warmupSource } from '../lib/warmup-ramp.js'
+import { ordinary, shapeOf } from '../lib/work-evidence.ts'
+import { hasCompletedWork, isWarmupRow } from '../lib/workout-model.ts'
+import { isRungRow } from '../lib/warmup-snap.js'
 import { completion, keepHeld, toggleLogged } from '../lib/live-logging.ts'
 import { restSoundOf } from '../lib/rest-sounds.js'
 import { toneFor, REST_KINDS } from '../lib/user-sounds.js'
@@ -264,15 +265,19 @@ const partnerUndo = (sets, i) => {
   if (span === 2) return sets[i === start ? i + 1 : i - 1].holdUndo
 }
 const timerOwner = (idx, i, kind) => {
-  const { S: { active }, ownerSession } = useStore.getState()
+  const { S, ownerSession } = useStore.getState()
+  const { active } = S
   const e = active?.entries?.[idx]
   const row = e?.sets?.[i]
   const owner = { workout: active?.id, session: ownerSession(), id: e?.id, side: row?.side, holdUndo: row?.holdUndo }
   if (kind === 'switch' && row) owner.partnerUndo = partnerUndo(e.sets, i)
-  if (!row || e.target?.warmup !== 'own') return owner
+  if (!row) return owner
+  // The workout may reramp from a slot choice or from the profile's Settings.
+  const source = warmupSource(S, shapeOf(e))
+  if (e.target?.warmup !== 'own' && source.kind !== 'own' && source.kind !== 'auto') return owner
   return ordinary(row)
     ? { ...owner, workIndex: e.sets.filter(ordinary).indexOf(row) }
-    : { ...owner, wp: row.wp, wb: row.wb }
+    : isWarmupRow(row) && isRungRow(row) ? { ...owner, wp: row.wp, wb: row.wb } : owner
 }
 const restOwned = tm => {
   const store = useStore.getState(), o = tm.owner
@@ -952,14 +957,14 @@ export function restoreRest(now = Date.now()) {
   if (!saved || useUI.getState().timer || !useStore.getState().ready) return false
   const total = Math.round(Number(saved.total))
   const owner = restoredOwner(saved.owner)
-  // The workout can contain a newer Own ramp than the separately saved clock.
+  // The workout can contain a newer ramp than the separately saved clock.
   const sets = useStore.getState().S.active?.entries?.[saved.forIdx]?.sets
   if (Number.isInteger(owner?.workIndex)) {
     const row = sets?.filter(ordinary)[owner.workIndex]
     saved.forSet = row ? sets.indexOf(row) : -1
   } else if (owner?.wp != null || owner?.wb) {
     const row = sets?.[saved.forSet]
-    if (!row || !sameRung(row, owner)) saved.forSet = sets?.findIndex(r => sameRung(r, owner)) ?? -1
+    if (!isWarmupRow(row) || !sameRung(row, owner)) saved.forSet = sets?.findIndex(r => isWarmupRow(r) && sameRung(r, owner)) ?? -1
   }
   const ok = owner && useStore.getState().S?.active && restOwned({ ...saved, owner }) && total > 0 && (saved.paused ? saved.left > 0 : saved.endsAt > now)
   if (!ok) { try { ss.removeItem(REST_KEY) } catch { /* nothing to drop */ } return false }
