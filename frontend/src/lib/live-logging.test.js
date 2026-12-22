@@ -44,14 +44,31 @@ it('locks work by unit on resume and after Undo, leaving warmups and later facts
   expect(changeSet(s, restored, 2, 'r', 0)).toBe(false)
 })
 
-it('retains edited and logged Own rungs when the lighter work load would omit both', () => {
-  const S = { ...state(), hideSuggestedReps: false, stackWeights: withStack({}, '2330', [10, 25, 35, 50]) }
-  const cfg = { id: '2330', sets: 2, reps: 10, prog: 'linear', warmup: 'own', warmupRows: [{ wp: 50, r: 8 }, { wp: 75, r: 5 }] }
+it.each(['profile', 'auto', 'own'])('splits and collapses %s custom warm-up rungs when the working weight changes', source => {
+  const warmupRamp = [{ wp: 50, r: 8 }, { wp: 75, r: 5 }]
+  const S = { ...state(), warmupAuto: 'all', warmupRamp, stackWeights: withStack({}, '2330', [5, 10, 15, 20, 25, 30, 35, 40]) }
+  const cfg = { id: '2330', sets: 2, reps: 10, prog: 'linear', weight: 10,
+    ...(source === 'own' ? { warmup: 'own', warmupRows: warmupRamp } : source === 'auto' ? { warmup: 'auto' } : {}) }
+  const [e] = buildSessionEntries(S, { ex: [cfg] })
+  const warm = () => e.sets.filter(r => r.warmup).map(r => [r.w, r.r])
+  expect(warm()).toEqual([[5, 8]])
+  expect(changeSet(S, e, 1, 'w', 40)).toBe(true)
+  expect(warm()).toEqual([[20, 8], [30, 5]])
+  expect(e.sets[1].loadReason).toMatchObject({ kind: 'ramp', w: 40, pct: 75, selected: 30 })
+  expect(changeSet(S, e, 2, 'w', 10)).toBe(true)
+  expect(warm()).toEqual([[5, 8]])
+})
+
+it.each(['own', 'auto'])('retains edited and logged %s custom rungs when the lighter work load would omit both', source => {
+  const ramp = [{ wp: 50, r: 8 }, { wp: 75, r: 5 }]
+  const S = { ...state(), hideSuggestedReps: false, stackWeights: withStack({}, '2330', [10, 25, 35, 50]), warmupRamp: ramp }
+  const cfg = { id: '2330', sets: 2, reps: 10, prog: 'linear', warmup: source, ...(source === 'own' ? { warmupRows: ramp } : {}) }
   const [e] = buildSessionEntries(S, { id: 'r', ex: [cfg] })
   S.active.entries = [e]
   changeSet(S, e, 0, 'w', 50)
   changeSet(S, e, 0, 'w', 10)
   toggleLogged(S, e, 1)
+  Object.assign(e.sets[1], { note: 'logged note', media: ['warmup-media'] })
   const warmups = structuredClone(e.sets.slice(0, 2))
   expect(warmups).toMatchObject([{ w: 10, edited: true }, { w: 35, done: true }])
   for (const w of [10, 25, 50]) {

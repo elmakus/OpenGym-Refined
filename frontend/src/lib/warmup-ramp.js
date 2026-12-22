@@ -179,8 +179,7 @@ export const workLoadOf = rows => {
  * or null when the source is 'count' or 'none' (history.js builds those as before). `unit` is the
  * unit the rows are in; `grid` and `floor` the active gym's loading (plates.js dropGrid, barFloor).
  */
-export function warmupBlock(S, cfg, rows, { grid, floor = 0, unit = 'kg' } = {}) {
-  const source = warmupSource(S, cfg)
+export function warmupBlock(S, cfg, rows, { grid, floor = 0, unit = 'kg' } = {}, source = warmupSource(S, cfg)) {
   if (source.kind !== 'auto' && source.kind !== 'own') return null
   const work = workLoadOf(rows)
   const assisted = isAssisted(cfg)
@@ -209,11 +208,11 @@ export function rowAfterRamp(before, after, i) {
 
 /** Rebuild from the plan, retaining logged and edited Own rungs even if now omitted. */
 export function withWarmupBlock(S, cfg, rows, opts) {
-  const block = warmupBlock(S, cfg, rows, opts)
+  const source = warmupSource(S, cfg)
+  const block = warmupBlock(S, cfg, rows, opts, source)
   if (block == null) return rows
-  if (cfg?.warmup === 'own' && rows.some(isWarmupRow)) {
-    const rungs = ownRowsOf(cfg)
-    const position = row => rungs.findIndex(r => sameRung(r, row))
+  if (source.kind === 'own' && rows.some(isWarmupRow)) {
+    const position = row => source.rows.findIndex(r => sameRung(r, row))
     const work = workLoadOf(rows)
     const retained = r => r.edited || hasCompletedWork(r) || r.rechecked || r.restSec != null || r.note || r.tag || r.media
     for (const old of rows.filter(isWarmupRow)) {
