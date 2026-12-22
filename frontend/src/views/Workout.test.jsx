@@ -3705,6 +3705,68 @@ describe('the reference line: last time or best set', () => {
   const history = [session('2026-08-10', 'B', 80, 5), session('2026-08-24', 'A', 60, 10), session('2026-08-26', 'A', 55, 8)]
   const line = () => container.querySelector('.refline')
 
+  it.each([
+    ['cards', 'last', 'Last time', '35×15, 35×15'],
+    ['list', 'best', 'Best set', '45×8'],
+  ])('Hide Reps keeps the %s reference blind until tapped, including for a screen reader', async (view, mode, label, result) => {
+    const previous = (d, sets) => ({ d, start: Date.parse(d + 'T18:00:00'), entries: [
+      { id: '0595', target: { mode: 'reps' }, sets: sets.map(([w, r]) => ({ w, r, done: true })) },
+    ] })
+    const workouts = [previous('2026-12-08', [[45, 8]]), previous('2026-12-15', [[35, 15], [35, 15]])]
+    const stored = structuredClone(workouts)
+    await mount([exercise('0595', [false, false])], 0, {
+      hideSuggestedReps: true, workoutView: view, logRef: mode, workouts, active: { d: '2026-12-22' },
+    })
+    expect(line().textContent).toBe(label)
+    expect(line().querySelector('[data-icon="info"]')).toBeTruthy()
+    expect(line().getAttribute('aria-label')).toContain(label)
+    expect(container.innerHTML).not.toMatch(/35×15|45×8/)
+    expect(line().getAttribute('aria-label') + (line().title || '')).not.toMatch(/\d/)
+
+    await click(line())
+    expect(line().textContent).toContain(result)
+    expect(mocks.S.logRef).toBe(mode)
+    // After the reveal this is still the ordinary switch, not a new history setting.
+    await click(line())
+    await rerender()
+    expect(mocks.S.logRef).toBe(mode === 'best' ? 'last' : 'best')
+    expect(line().textContent).toContain(mode === 'best' ? '35×15, 35×15' : '45×8')
+    expect(mocks.S.workouts).toEqual(stored)
+
+    mocks.S.active.id = 'another-workout'
+    await rerender()
+    expect(container.innerHTML).not.toMatch(/35×15|45×8/)
+  })
+
+  it('keeps other exercise references blind, even when their rep suggestions were revealed', async () => {
+    const row = { w: 60, r: 5, done: false, repOrigin: 'revealed' }
+    const entries = ['A', 'B'].map(rid => exercise('plain-bench', [], { rid, sets: [{ ...row }] }))
+    await mount(entries, 0, { hideSuggestedReps: true, workouts: history })
+    expect(line().textContent).toBe('Last time')
+    await click(line())
+    expect(line().textContent).toContain('55×8')
+    await rerenderAt(1)
+    expect(line().textContent).toBe('Last time')
+    await click(line())
+    expect(line().textContent).toContain('80×5')
+  })
+
+  it.each([
+    [{ deload: true }, {}], [{ target: { mode: 'time', sec: 30 } }, {}],
+    [{}, { backfill: { durationMin: 30 } }], [{}, { editingWorkoutId: 'past' }],
+  ])('leaves reference behavior native outside live hidden reps', async (entry, active) => {
+    await mount([exercise('plain-bench', [false], { rid: 'A', ...entry })], 0, { workouts: history, hideSuggestedReps: true, active: { d: '2026-08-29', ...active } })
+    expect(line().textContent).toContain('55×8')
+  })
+
+  it('retains Compact’s deliberate history action without adding a reference line', async () => {
+    await mount([exercise('plain-bench', [false])], 0, { workouts: history, hideSuggestedReps: true, workoutView: 'compact' })
+    expect(line()).toBeNull()
+    await click(container.querySelector('button[title="More"]'))
+    menuItemsOf(mocks.menuSheet.mock.calls.at(-1)[0]).find(item => item.label === 'History').onClick()
+    expect(mocks.exerciseHistorySheet).toHaveBeenCalledWith('plain-bench')
+  })
+
   it('reads last time in this routine by default, and the best set once switched', async () => {
     await mount([exercise('plain-bench', [false], { rid: 'A' })], 0, { workouts: history })
     expect(line().textContent).toMatch(/^Last time \(.+\): 55×8$/)

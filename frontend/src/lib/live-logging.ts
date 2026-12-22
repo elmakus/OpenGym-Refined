@@ -28,7 +28,7 @@ export function weightLocked(e: Entry, i: number) {
   return (count === 2 || isSideSet(e.sets[i])) && e.sets.slice(at, at + count).some(hasCompletedWork)
 }
 
-function hideSuggestions(S: State, e: Entry) {
+export function hideSuggestions(S: State, e: Entry) {
   return S.hideSuggestedReps === true && !!S.active && !S.active.editingWorkoutId && !S.active.backfill &&
     !e.deload && modeOf(shapeOf(e)) === 'reps'
 }

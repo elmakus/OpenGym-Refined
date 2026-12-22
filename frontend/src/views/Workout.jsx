@@ -18,7 +18,7 @@ import { autoHoldsFor, forecastHolds, holdPlanSec, nextAutoHold, ownerSet, ownsT
 import { EXIDX, exOr, betterWeight, isAssisted } from '../lib/exercises.ts'
 import { bestsFor, lastRowFor, oddValues } from '../lib/typo-check.js'
 import { usesBar } from '../lib/bar.ts'
-import { changeSet, completion, hiddenRepPlan, hiddenReps, keepHeld, mayLog, repStepValue, toggleLogged, visibleSet, weightLocked } from '../lib/live-logging.ts'
+import { changeSet, completion, hiddenRepPlan, hiddenReps, hideSuggestions, keepHeld, mayLog, repStepValue, toggleLogged, visibleSet, weightLocked } from '../lib/live-logging.ts'
 import { rowAfterRamp } from '../lib/warmup-ramp.js'
 import { loadChoices, stepWeight, loadKindFor, baseWeightFor, inventoryFor, rowLoad, sharedPostWeight, sameLoad, plateDelta, dropGrid } from '../lib/plates.ts'
 import { plateText } from '../lib/plate-text.js'
@@ -291,6 +291,14 @@ function guardHiddenReps(el) {
   }
   el.addEventListener('touchstart', guard, { passive: false })
   return () => el.removeEventListener('touchstart', guard)
+}
+
+// Reveal the native Last/Best switch for this exercise only, without recording a preference.
+function BlindReference({ label, action, children }) {
+  const [revealed, reveal] = useState(false)
+  return revealed ? children : <button type="button" className="refline small dim" aria-label={action} onClick={() => reveal(true)}>
+    <span>{label}</span><Icon name="info" />
+  </button>
 }
 
 function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, listed, dense, editing, onToggle, onToggleSide, commitRow, onField, onAddSet, onRemoveSet, onAddWarmup, onAskCoach, onRemoveSetAt, onCopySetAt, onStartTimed, onPairPrev, onPairNext, onSetRowRef, onProgressionSettings, onRest, onNoProg, onSwap, onSwapBackup, onMoveUp, onMoveDown, canMoveUp, canMoveDown, onRemoveExercise, busy }) {
@@ -1136,7 +1144,10 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
     {/* Rows set for this one workout by a coach or planner (#972, lib/session-targets.js). */}
     {entry.sessionTarget && <div className="exnote" style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}><Icon name="calendar" style={{ fontSize: 'var(--fs-footnote)', flex: 'none', transform: 'translateY(1px)' }} />
       <span>{entry.sessionTarget.by ? t('Today’s rows come from {0}. Your routine stays as it is.', entry.sessionTarget.by) : t('Today’s rows were planned for this day. Your routine stays as it is.')}</span></div>}
-    {refLine}
+    {refLine && hideSuggestions(S, entry)
+      ? <BlindReference key={[S.active.id, entryIdx, entry.id, entry.rid].join('|')}
+          label={refLabel} action={inEx(nameIn(refLabel, t('Show the sets')))}>{refLine}</BlindReference>
+      : refLine}
     {guidance && !editing && <Guidance {...(onProgressionSettings && { type: 'button', 'aria-label': inEx(t('Open exercise settings')), onClick: onProgressionSettings })} className={'progline' + (plan.kind === 'deload' ? ' warn' : '')}>
       <Icon name={plan.kind === 'up' ? 'arrowUp' : plan.kind === 'deload' || plan.prog?.deload ? 'arrowDown' : plan.kind === 'programme' ? 'calendar' : 'lightbulb'} />
       <span>{!guidance.named && <><strong>{t(guidance.policyLabel)}</strong> · </>}{t(...guidance.why)}{guidance.prog?.rpe != null && <> · {t('aim for {0}', (r => `${r.k} ${fmtNum(r.v)}`)(rpeAs(guidance.prog.rpe, effortOf(S))))}</>}</span>
