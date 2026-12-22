@@ -1,6 +1,8 @@
 // Danish UI strings. Keys are the English source strings (see lib/i18n.js).
 // Started by @jonasdkgit (#1039); the strings the app learnt since were filled in by the maintainer.
 export default {
+  "{0} less assistance.": "{0} mindre hjælp.",
+  "{0} more assistance.": "{0} mere hjælp.",
   "Calculation": "Beregning",
   "Easier": "Lettere",
   "Rounded to {0}": "Afrundet til {0}",

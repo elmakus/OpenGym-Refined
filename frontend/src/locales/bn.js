@@ -1,5 +1,7 @@
 // Bengali UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "{0} কম সহায়তা।",
+  "{0} more assistance.": "{0} বেশি সহায়তা।",
   "Calculation": "হিসাব",
   "Easier": "সহজতর",
   "Rounded to {0}": "রাউন্ড করার পর: {0}",

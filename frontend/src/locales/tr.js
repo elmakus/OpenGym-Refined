@@ -1,5 +1,7 @@
 // Turkish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "{0} daha az destek.",
+  "{0} more assistance.": "{0} daha fazla destek.",
   "Calculation": "Hesaplama",
   "Easier": "Daha kolay",
   "Rounded to {0}": "Yuvarlanmış değer: {0}",

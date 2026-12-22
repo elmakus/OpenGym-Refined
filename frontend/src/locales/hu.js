@@ -1,5 +1,7 @@
 // Hungarian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "{0}-mal kevesebb rásegítés.",
+  "{0} more assistance.": "{0}-mal több rásegítés.",
   "Calculation": "Számítás",
   "Easier": "Könnyebb",
   "Rounded to {0}": "Kerekítve: {0}",

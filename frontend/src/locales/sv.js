@@ -1,5 +1,7 @@
 // Swedish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "{0} mindre assistans.",
+  "{0} more assistance.": "{0} mer assistans.",
   "Calculation": "Beräkning",
   "Easier": "Lättare",
   "Rounded to {0}": "Avrundat till {0}",

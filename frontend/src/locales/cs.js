@@ -1,5 +1,7 @@
 // Czech UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "O {0} menší dopomoc.",
+  "{0} more assistance.": "O {0} větší dopomoc.",
   "Calculation": "Výpočet",
   "Easier": "Snazší",
   "Rounded to {0}": "Po zaokrouhlení: {0}",

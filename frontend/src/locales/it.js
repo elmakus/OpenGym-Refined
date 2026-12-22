@@ -2,6 +2,8 @@
 export const metadata = { description: 'Diario personale di allenamento e peso corporeo' }
 
 export default {
+  "{0} less assistance.": "{0} di assistenza in meno.",
+  "{0} more assistance.": "{0} di assistenza in più.",
   "Calculation": "Calcolo",
   "Easier": "Più facile",
   "Rounded to {0}": "Arrotondato a {0}",

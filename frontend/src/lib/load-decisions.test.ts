@@ -106,6 +106,30 @@ it('retains the frozen body mass, resisting load and entered target rather than 
   expect(JSON.stringify(outboundState(S))).not.toContain('rawEntered')
 })
 
+it.each([[70, 'down'], [75, 'same'], [80, 'up'], [null, undefined]] as const)(
+  'compares actual frozen resistance across workouts at %s kg without coloring a contrary or unknown target', (mass, expected) => {
+    const belt = { ...cfg, id: '0841' }
+    for (const [exercise, logged] of [[assisted, done(30, 10)], [belt, done(20, 13)]] as const) {
+      const { active, S, e } = open(exercise, [saved([logged], exercise, 1, 80)], {}, mass)
+      const row = e.sets[0]!
+      expect(row.w).toBe(25)
+      expect(row.loadReason).toMatchObject({ kind: 'adp', mass: 80 })
+      if (mass != null) expect(row.loadReason).toMatchObject({ sessionMass: mass })
+      // Change today's stored reading after the fact. A completed row must not change with it.
+      log(S, e, 0, 9)
+      expect(e.sets[0]!.done).toBe(true)
+      active.mass = 82
+      const old = JSON.parse(stateJson(S)).active.entries[0]
+      const layout: NonNullable<Parameters<typeof loadExplanation>[4]> = {}
+      const text = loadExplanation(old, old.sets[0], true, 'kg', layout).join(' ')
+      expect(layout.trend).toBe(expected)
+      expect(layout.formula != null).toBe(expected === 'up')
+      if (mass === 70) expect(text).toContain(exercise === assisted ? '70 kg − 25 kg = 45 kg' : '70 kg + 25 kg = 95 kg')
+      expect(text).toContain(exercise === assisted ? '5 kg less assistance.' : '20 kg added → 25 kg added')
+      expect(text).not.toMatch(/82 kg|makes this set (harder|easier)/)
+    }
+  })
+
 it('keeps the actual winner through fatigue and equal ties, replacing it on a same-number replay', () => {
   const { S, e } = open({ ...cfg, weight: 50 })
   log(S, e, 0, 14)
@@ -259,7 +283,7 @@ it('shows a reduction range only when the estimate uses less assistance than eve
   expect(row).toMatchObject({ w: 20, loadReason: { kind: 'estimate', target: 21.2, selected: 20 } })
   for (const hide of [false, true]) {
     const text = loadExplanation(e, row, hide).join(' ')
-    expect(text).toMatch(/30 kg of assistance.*35 kg of assistance.*20 kg of assistance.*10–15 kg less assistance makes this set harder/)
+    expect(text).toMatch(/30 kg of assistance.*35 kg of assistance.*20 kg of assistance.*10–15 kg less assistance\./)
     if (hide) expect(text).not.toMatch(/middle|6–10|8 reps/)
     expect(text).toContain('Rounded to 21.20 kg of assistance')
   }
@@ -281,7 +305,7 @@ it('compares an estimate only with assistance shared by its contributing sets', 
   expect(row).toMatchObject({ w: 20, loadReason: { kind: 'estimate', inputs: [{ w: 30 }, { w: 30 }] } })
   for (const hide of [true, false]) {
     const text = loadExplanation(e, row, hide).join(' ')
-    expect(text).toMatch(/30 kg of assistance.*30 kg of assistance.*20 kg of assistance.*10 kg less assistance makes this set harder/)
+    expect(text).toMatch(/30 kg of assistance.*30 kg of assistance.*20 kg of assistance.*10 kg less assistance\./)
     if (hide) expect(text).not.toMatch(/middle|6–10|8 reps|%/)
   }
   const varied = open(assisted, [history[0]!, saved([done(20, 8)], prior)]).e
@@ -302,7 +326,7 @@ it.each([2, 3])('retains a common assistance reference from %i workouts through 
   const reopened: Entry = JSON.parse(stateJson(S)).active.entries[0]
   for (const hide of [true, false]) {
     const text = loadExplanation(reopened, reopened.sets[0]!, hide).join(' ')
-    expect(text).toMatch(/25 kg of assistance manually.*original suggestion was 20 kg.*10 kg less assistance makes this set harder/)
+    expect(text).toMatch(/25 kg of assistance manually.*original suggestion was 20 kg.*10 kg less assistance\./)
     expect(text.match(/30 kg of assistance/g)).toHaveLength(n)
     if (hide) expect(text).not.toMatch(/middle|8 reps|6–10|%/)
   }

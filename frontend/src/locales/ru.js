@@ -1,5 +1,7 @@
 // Russian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "Помощь меньше на {0}.",
+  "{0} more assistance.": "Помощь больше на {0}.",
   "Calculation": "Расчёт",
   "Easier": "Легче",
   "Rounded to {0}": "После округления: {0}",

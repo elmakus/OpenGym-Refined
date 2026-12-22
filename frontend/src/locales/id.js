@@ -1,5 +1,7 @@
 // Indonesian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "Bantuan berkurang {0}.",
+  "{0} more assistance.": "Bantuan bertambah {0}.",
   "Calculation": "Perhitungan",
   "Easier": "Lebih mudah",
   "Rounded to {0}": "Dibulatkan menjadi {0}",

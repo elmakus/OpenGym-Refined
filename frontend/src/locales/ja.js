@@ -1,5 +1,7 @@
 // Japanese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "アシストが{0}減少。",
+  "{0} more assistance.": "アシストが{0}増加。",
   "Calculation": "計算",
   "Easier": "負荷が軽い",
   "Rounded to {0}": "丸めた値：{0}",

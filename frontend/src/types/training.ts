@@ -146,7 +146,7 @@ export type LoadReason = Readonly<LoadChoice & { selected: number | null } & (
   | { kind: 'estimate'; inputs: Observation[]; midpoint: number; estimate: number }
   | { kind: 'adp'; source: Observation; min: number; max: number; change?: number; capped?: true; massMissing?: true;
       /** Frozen only for body-mass calculations: never infer resistance from the selected pin. */
-      mass?: number; rawEntered?: number;
+      mass?: number; rawEntered?: number; sessionMass?: number;
       floorGoal?: number; floorSets?: number; floorCheck?: { sets: number; goal: number; met: boolean }; harderVariation?: boolean }
   | { kind: 'native'; rule: NativeRule; policy: string; d?: string; w: number; goal: number; low?: number; ok: boolean;
       reps?: number; sets?: number; stalls?: number; last?: number; missed?: { set: number; r?: number };

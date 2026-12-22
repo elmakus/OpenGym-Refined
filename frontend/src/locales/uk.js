@@ -1,5 +1,7 @@
 // Ukrainian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "Допомога менша на {0}.",
+  "{0} more assistance.": "Допомога більша на {0}.",
   "Calculation": "Розрахунок",
   "Easier": "Легше",
   "Rounded to {0}": "Після округлення: {0}",

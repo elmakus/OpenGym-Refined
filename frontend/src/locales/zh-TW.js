@@ -1,4 +1,6 @@
 export default {
+  "{0} less assistance.": "輔助減少 {0}。",
+  "{0} more assistance.": "輔助增加 {0}。",
   "Calculation": "計算",
   "Easier": "較輕鬆",
   "Rounded to {0}": "四捨五入後：{0}",

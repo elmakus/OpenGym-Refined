@@ -54,8 +54,8 @@ it('never reconstructs a historical body mass from selected assistance, and labe
   const layout: NonNullable<Parameters<typeof loadExplanation>[4]> = {}
   const text = loadExplanation(help, entry(reason), false, 'kg', layout).join(' ')
   expect(layout.trend).toBeUndefined()
-  expect(text).toMatch(/30 kg of assistance.*28 kg of assistance.*25 kg of assistance.*5 kg less assistance.*harder/)
-  expect(text).not.toMatch(/50 kg|52 kg|55 kg/)
+  expect(text).toMatch(/30 kg of assistance.*28 kg of assistance.*25 kg of assistance.*5 kg less assistance\./)
+  expect(text).not.toMatch(/50 kg|52 kg|55 kg|makes this set harder/)
   const skipped = entry({ ...reason, choice: 'step', target: undefined, change: undefined })
   expect(loadExplanation(help, skipped, false).join(' ')).toContain('One available step')
   expect(loadExplanation(help, skipped, false).join(' ')).not.toContain('%')

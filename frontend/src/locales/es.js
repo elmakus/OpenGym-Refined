@@ -1,5 +1,7 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "{0} menos de asistencia.",
+  "{0} more assistance.": "{0} más de asistencia.",
   "Calculation": "Cálculo",
   "Easier": "Más fácil",
   "Rounded to {0}": "Redondeado a {0}",

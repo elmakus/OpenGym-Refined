@@ -1,5 +1,7 @@
 // Catalan UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "{0} menys d’assistència.",
+  "{0} more assistance.": "{0} més d’assistència.",
   "Calculation": "Càlcul",
   "Easier": "Més fàcil",
   "Rounded to {0}": "Arrodonit a {0}",

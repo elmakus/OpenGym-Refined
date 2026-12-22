@@ -21,6 +21,7 @@ const validChoice = (c: LoadChoice & { selected: number | null }) =>
 
 // Keep sub-hundredth targets visible without exposing floating-point noise.
 const precise = (n: number) => n.toLocaleString(dateLocale(), { maximumFractionDigits: 8 })
+const frozenMass = (mass?: number) => mass != null && Number.isFinite(mass) && mass > 0 ? mass : null
 const hundredths = (n: number) => n.toLocaleString(dateLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 function amount(n: number, basis: LoadBasis | undefined, unit: WeightUnit, format = fmtPlate) {
   const value = isoRun(format(n) + ' ' + unit)
@@ -216,7 +217,7 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
         const change = r.capped ? t('Change capped at {0}', signed(r.change * 100)) : t('Resistance change {0}', signed(r.change * 100))
         const help = entry.loadBasis === 'assistance'
         const usesMass = r.mass != null || help || entry.loadBasis === 'added'
-        const mass = r.mass != null && Number.isFinite(r.mass) && r.mass > 0 ? r.mass : null
+        const mass = frozenMass(r.mass)
         const base = usesMass ? effectiveLoad(help ? 'assisted' : 'weighted', a.w, mass) : a.w
         const factor = 1 + r.change
         const target = usesMass ? r.rawEntered : a.w * factor
@@ -269,6 +270,11 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
     }
     default: return [unavailable]
   }
+  const kind = entry.loadBasis === 'assistance' ? 'assisted' : entry.loadBasis === 'added' ? 'weighted' : null
+  const historical = r.kind === 'adp' ? r.source.d != null :
+    r.kind === 'native' || r.kind === 'estimate' || r.kind === 'fallback' || r.kind === 'last' || r.kind === 'weekly'
+  const before = kind && historical && r.kind === 'adp' ? effectiveLoad(kind, r.source.w, frozenMass(r.mass)) : null
+  const after = kind && historical && r.kind === 'adp' ? effectiveLoad(kind, r.selected!, frozenMass(r.sessionMass)) : null
   if (layout) {
     layout.resultStart = lines.filter(Boolean).length
     if (!manual && !(r.selected === 0 && (r.kind === 'body' || r.kind === 'optional'))) layout.result = selected
@@ -277,11 +283,19 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
       (entry.loadBasis === 'assistance' || entry.loadBasis === 'added')))
     const previousLoad = r.kind === 'adp' && !missingBasis ? r.source.w : r.kind === 'native' ? r.w : null
     if (!manual && previousLoad != null && r.selected != null) {
-      const delta = (r.selected - previousLoad) * (entry.loadBasis === 'assistance' ? -1 : 1)
-      layout.trend = delta > 0 ? 'up' : delta < 0 ? 'down' : 'same'
-      // A proposed +4% that rounds back to the old load is not progression.
-      if (delta && r.kind === 'adp' && r.change && Math.sign(delta) === Math.sign(r.change)) layout.formula = formula
+      const delta = kind && historical ? (before != null && after != null ? after - before : null) :
+        (r.selected - previousLoad) * (kind === 'assisted' ? -1 : 1)
+      if (delta != null) {
+        layout.trend = Math.abs(delta) < 1e-8 ? 'same' : delta > 0 ? 'up' : 'down'
+        // A proposed +4% isn't progression if today's realized resistance stayed the same or fell.
+        if (layout.trend !== 'same' && r.kind === 'adp' && r.change && Math.sign(delta) === Math.sign(r.change)) layout.formula = formula
+      }
     }
+  }
+  if (r.kind === 'adp' && after != null && before != null && r.mass !== r.sessionMass && !manual) {
+    const kg = (n: number) => amount(n, undefined, unit, precise)
+    lines.push(join(t('This workout'), t('Resistance') + ': ' + isoRun(kg(r.sessionMass!) +
+      (kind === 'assisted' ? ' − ' : ' + ') + kg(r.selected!) + ' = ' + kg(after))))
   }
   if (r.inc && (raw !== selected || r.choice === 'step' || r.kind === 'native')) lines.push(join(t('Weight step'), amount(r.inc, undefined, unit)))
   if (raw !== selected || r.choice === 'unavailableBar') lines.push(adjustment(r.choice, selected))
@@ -294,13 +308,17 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
     } else if (r.choice === 'direction') lines.push(t('{0} was equally close. The smaller change won.', other))
     else lines.push(t('{0} was equally close. The lower value won.', other))
   }
+  const equipmentOnly = historical || (r.kind === 'adp' && r.massMissing)
   if (entry.loadBasis === 'assistance' && previous != null && r.selected! < previous) {
     const high = r.kind === 'estimate' ? Math.max(...r.inputs.map(a => a.w)) : previous
     const reduction = high === previous ? amount(previous - r.selected!, undefined, unit)
       : isoRun(fmtPlate(previous - r.selected!) + '–' + fmtPlate(high - r.selected!) + ' ' + unit)
-    lines.push(t('{0} less assistance makes this set harder.', reduction))
+    lines.push(equipmentOnly ? t('{0} less assistance.', reduction) : t('{0} less assistance makes this set harder.', reduction))
   } else if (r.kind === 'adp' && entry.loadBasis === 'assistance' && previous != null && r.selected! > previous) {
-    lines.push(t('{0} more assistance makes this set easier.', amount(r.selected! - previous, undefined, unit)))
+    const difference = amount(r.selected! - previous, undefined, unit)
+    lines.push(equipmentOnly ? t('{0} more assistance.', difference) : t('{0} more assistance makes this set easier.', difference))
+  } else if (historical && kind === 'weighted' && previous != null && r.selected !== previous) {
+    lines.push(isoRun(weight(previous) + ' → ' + selected))
   }
   return lines.filter(Boolean)
 }

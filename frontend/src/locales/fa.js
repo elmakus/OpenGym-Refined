@@ -1,5 +1,7 @@
 // Persian UI strings. Keys are the English source strings.
 export default {
+  "{0} less assistance.": "{0} کمک کمتر.",
+  "{0} more assistance.": "{0} کمک بیشتر.",
   "Calculation": "محاسبه",
   "Easier": "آسان‌تر",
   "Rounded to {0}": "پس از گرد کردن: {0}",

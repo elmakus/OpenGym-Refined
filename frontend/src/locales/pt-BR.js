@@ -4,6 +4,8 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  "{0} less assistance.": "{0} a menos de assistência.",
+  "{0} more assistance.": "{0} a mais de assistência.",
   "Calculation": "Cálculo",
   "Easier": "Mais fácil",
   "Rounded to {0}": "Arredondado para {0}",

@@ -1,5 +1,7 @@
 // Korean UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "보조 중량이 {0} 줄었습니다.",
+  "{0} more assistance.": "보조 중량이 {0} 늘었습니다.",
   "Calculation": "계산",
   "Easier": "더 쉬움",
   "Rounded to {0}": "반올림한 값: {0}",

@@ -1,5 +1,7 @@
 // Hebrew UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "{0} פחות סיוע.",
+  "{0} more assistance.": "{0} יותר סיוע.",
   "Calculation": "חישוב",
   "Easier": "קל יותר",
   "Rounded to {0}": "לאחר עיגול: {0}",

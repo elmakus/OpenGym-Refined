@@ -1,5 +1,7 @@
 // Thai UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "แรงช่วยลดลง {0}",
+  "{0} more assistance.": "แรงช่วยเพิ่มขึ้น {0}",
   "Calculation": "การคำนวณ",
   "Easier": "ง่ายขึ้น",
   "Rounded to {0}": "หลังปัดเศษ: {0}",

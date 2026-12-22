@@ -1,5 +1,7 @@
 // Lithuanian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "Pagalba mažesnė per {0}.",
+  "{0} more assistance.": "Pagalba didesnė per {0}.",
   "Calculation": "Skaičiavimas",
   "Easier": "Lengviau",
   "Rounded to {0}": "Suapvalinta iki {0}",

@@ -287,6 +287,17 @@ describe('Why this weight on live Android Cards', () => {
       if (n !== 10) expect(popup().querySelector('.load-change.' + trend)?.textContent).toMatch(/%.* kg × .* = .* kg/)
       else expect(popup().querySelector('.load-change')).toBeNull()
     })
+  it('keeps a historical +4% formula neutral and the actual lower resistance red when body mass changed', () => {
+    const why = { kind: 'adp', source: { set: 1, w: 30, r: 13, d: '2026-11-15' }, min: 8, max: 12,
+      change: .04, mass: 80, sessionMass: 70, rawEntered: 28, target: 28, choice: 'direction', selected: 25 }
+    const ex = entry('0017', [{ w: 25, loadReason: why }])
+    mount([{ ...ex, loadBasis: 'assistance' }], { workoutView: 'cards', hideSuggestedReps: true }, null, true)
+    open(0)
+    expect(popup().textContent).toMatch(/80 kg − 30 kg = 50 kg.*\+4%.*70 kg − 25 kg = 45 kg/)
+    expect(popup().querySelector('.load-trend.down')?.textContent).toBe('Easier')
+    expect(popup().querySelector('.load-change')).toBeNull()
+    expect(popup().textContent).not.toMatch(/makes this set harder|8–12/)
+  })
   it('marks reduced assistance as harder without tagging a warm-up or manual decision as progress', () => {
     const why = { kind: 'adp', source: { set: 1, w: 30, r: 13 }, min: 8, max: 12, change: .04,
       mass: 80, rawEntered: 28, target: 28, choice: 'direction', selected: 25 }

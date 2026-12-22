@@ -1,5 +1,7 @@
 // Portuguese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "Menos {0} de assistência.",
+  "{0} more assistance.": "Mais {0} de assistência.",
   "Calculation": "Cálculo",
   "Easier": "Mais fácil",
   "Rounded to {0}": "Arredondado para {0}",

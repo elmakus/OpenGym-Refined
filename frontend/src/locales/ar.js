@@ -1,5 +1,7 @@
 // Arabic UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "مساعدة أقل بمقدار {0}.",
+  "{0} more assistance.": "مساعدة أكثر بمقدار {0}.",
   "Calculation": "الحساب",
   "Easier": "أسهل",
   "Rounded to {0}": "بعد التقريب: {0}",

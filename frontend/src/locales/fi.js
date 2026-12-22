@@ -1,5 +1,7 @@
 // Finnish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "{0} vähemmän avustusta.",
+  "{0} more assistance.": "{0} enemmän avustusta.",
   "Calculation": "Laskelma",
   "Easier": "Helpompi",
   "Rounded to {0}": "Pyöristetty: {0}",

@@ -1,5 +1,7 @@
 // Vietnamese UI strings. Generated for openGym.
 export default {
+  "{0} less assistance.": "Giảm {0} mức trợ lực.",
+  "{0} more assistance.": "Tăng {0} mức trợ lực.",
   "Calculation": "Phép tính",
   "Easier": "Dễ hơn",
   "Rounded to {0}": "Sau khi làm tròn: {0}",

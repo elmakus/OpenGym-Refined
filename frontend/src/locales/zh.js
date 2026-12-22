@@ -1,5 +1,7 @@
 // Simplified Chinese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "助力减少 {0}。",
+  "{0} more assistance.": "助力增加 {0}。",
   "Calculation": "计算",
   "Easier": "更轻松",
   "Rounded to {0}": "舍入后：{0}",
