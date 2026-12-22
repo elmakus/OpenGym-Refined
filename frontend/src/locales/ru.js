@@ -1,5 +1,10 @@
 // Russian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Calculation": "Расчёт",
+  "Easier": "Легче",
+  "Rounded to {0}": "После округления: {0}",
+  "The calculated weight is available exactly.": "Расчётный вес доступен без изменения.",
+  "{0} more assistance makes this set easier.": "Увеличение помощи на {0} облегчает этот подход.",
   "Two posts": "Два штыря",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Только для связанных штырей, допускающих разную нагрузку. Стандартные диски, базовый вес 0 кг, шаг общего веса {0} кг.",
   "Add a set at the same weight.": "Добавьте подход с тем же весом.",

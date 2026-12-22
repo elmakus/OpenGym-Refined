@@ -274,6 +274,32 @@ describe('Why this weight on live Android Cards', () => {
   const key = (el, key) => act(() => { el.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true, bubbles: true })) })
   const change = fn => act(() => useStore.getState().update(fn))
 
+  it.each([[15, 'up', 'Harder'], [6, 'down', 'Easier'], [10, 'same', 'Hold']])(
+    'shows the signed training direction after %i reps without exposing the range', (n, trend, label) => {
+      start([single], { hideSuggestedReps: true })
+      type(reps(0), String(n))
+      tick(0)
+      open(1)
+      expect(popup().querySelectorAll('.load-group h4')).toHaveLength(2)
+      expect(popup().querySelector('.load-trend.' + trend)?.textContent).toBe(label)
+      expect(popup().querySelector('.load-result')?.textContent).toContain(sets()[1].w + ' kg')
+      expect(popup().textContent).not.toContain('8–12')
+      if (n !== 10) expect(popup().querySelector('.load-change.' + trend)?.textContent).toMatch(/%.* kg × .* = .* kg/)
+      else expect(popup().querySelector('.load-change')).toBeNull()
+    })
+  it('marks reduced assistance as harder without tagging a warm-up or manual decision as progress', () => {
+    const why = { kind: 'adp', source: { set: 1, w: 30, r: 13 }, min: 8, max: 12, change: .04,
+      mass: 80, rawEntered: 28, target: 28, choice: 'direction', selected: 25 }
+    const ex = entry('0017', [{ w: 25, loadReason: why }, { w: 20, weightOrigin: 'manual', loadReason: why },
+      { w: 40, warmup: true, loadReason: { kind: 'ramp', w: 25, pct: 50, inverse: true, target: 37.5, selected: 40 } }])
+    mount([{ ...ex, loadBasis: 'assistance' }], { workoutView: 'cards', hideSuggestedReps: true }, null, true)
+    open(0)
+    expect(popup().querySelector('.load-trend.up')?.textContent).toBe('Harder')
+    expect(popup().textContent).toContain('5 kg less assistance')
+    back()
+    for (const i of [1, 2]) { open(i); expect(popup().querySelector('.load-trend')).toBeNull(); back() }
+  })
+
   it('puts only the question above the existing actions and leaves the set fields unchanged', () => {
     start()
     expect(container.querySelector('.load-info, .load-card')).toBeNull()
@@ -500,8 +526,9 @@ describe('Why this weight on live Android Cards', () => {
     const check = () => {
       open(1)
       expect(popup().textContent).toMatch(/Set 1.*25 kg.*6 reps.*below range.*22\.5 kg/)
-      if (hideSuggestedReps) expect(popup().outerHTML).not.toMatch(/8–12|23 kg|8%|target|loadReason|data-(?!icon)/i)
-      else expect(popup().textContent).toMatch(/8–12.*-8%.*23 kg.*22\.5 kg/)
+      expect(popup().textContent).toMatch(/-8%.*23 kg.*22\.5 kg/)
+      if (hideSuggestedReps) expect(popup().outerHTML).not.toMatch(/8–12|8 reps|12 reps|loadReason|data-(?!icon)/i)
+      else expect(popup().textContent).toContain('8–12')
       back()
     }
     check()
@@ -577,7 +604,8 @@ describe('Why this weight on live Android Cards', () => {
         if (!hide) change(s => { s.hideSuggestedReps = false })
         open(1)
         expect(popup().textContent).toContain(w + ' kg total is the ' + limit + ' available.')
-        if (hide) expect(popup().outerHTML).not.toMatch(/8–12|108 kg|4\.8 kg|%|target|loadReason/i)
+        expect(popup().querySelector('.load-change')).toBeNull() // capped to the same pin
+        if (hide) expect(popup().outerHTML).not.toMatch(/8–12|8 reps|12 reps|loadReason/i)
         else expect(popup().textContent).toContain('8–12')
         back()
         expect(sets()[1].w).toBe(w)

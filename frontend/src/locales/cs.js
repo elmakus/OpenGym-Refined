@@ -1,5 +1,10 @@
 // Czech UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Calculation": "Výpočet",
+  "Easier": "Snazší",
+  "Rounded to {0}": "Po zaokrouhlení: {0}",
+  "The calculated weight is available exactly.": "Vypočtená zátěž je dostupná přesně.",
+  "{0} more assistance makes this set easier.": "O {0} větší dopomoc tuto sérii usnadňuje.",
   "Two posts": "Dva trny",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Jen pro spojené trny, které dovolují nerovnoměrné zatížení. Standardní kotouče, základ 0 kg, celková zátěž po {0} kg.",
   "Add a set at the same weight.": "Přidej sérii se stejnou váhou.",

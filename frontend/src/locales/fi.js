@@ -1,5 +1,10 @@
 // Finnish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Calculation": "Laskelma",
+  "Easier": "Helpompi",
+  "Rounded to {0}": "Pyöristetty: {0}",
+  "The calculated weight is available exactly.": "Laskettu paino on saatavilla sellaisenaan.",
+  "{0} more assistance makes this set easier.": "Kun avustus kasvaa {0}, sarja helpottuu.",
   "Two posts": "Kaksi tappia",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Vain yhdistetyille tapeille, joita saa kuormittaa epätasaisesti. Vakiolevyt, peruspaino 0 kg, kokonaispainon askel {0} kg.",
   "Add a set at the same weight.": "Lisää sarja samalla painolla.",

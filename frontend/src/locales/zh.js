@@ -1,5 +1,10 @@
 // Simplified Chinese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Calculation": "计算",
+  "Easier": "更轻松",
+  "Rounded to {0}": "舍入后：{0}",
+  "The calculated weight is available exactly.": "可以直接选择算出的重量。",
+  "{0} more assistance makes this set easier.": "助力增加 {0}，这组会更轻松。",
   "Two posts": "双挂杆",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "仅适用于允许两侧负重不同的联动挂杆。标准杠铃片，基础重量为 0 千克，总重量按 {0} 千克递增。",
   "Add a set at the same weight.": "用相同重量多做一组。",

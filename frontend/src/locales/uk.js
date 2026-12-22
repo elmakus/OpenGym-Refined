@@ -1,5 +1,10 @@
 // Ukrainian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Calculation": "Розрахунок",
+  "Easier": "Легше",
+  "Rounded to {0}": "Після округлення: {0}",
+  "The calculated weight is available exactly.": "Розраховану вагу можна вибрати без змін.",
+  "{0} more assistance makes this set easier.": "Збільшення допомоги на {0} полегшує цей підхід.",
   "Two posts": "Два штирі",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Лише для з’єднаних штирів, які можна навантажувати нерівномірно. Стандартні диски, базова вага 0 кг, крок загальної ваги {0} кг.",
   "Add a set at the same weight.": "Додайте підхід із тією самою вагою.",

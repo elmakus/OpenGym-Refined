@@ -28,7 +28,8 @@ it('protects hidden targets regardless of completion, reveal, copy or manual sta
     const row = entry(correction, { done, w: 55, repOrigin, weightOrigin: 'manual' })
     const text = loadExplanation(e, row, true).join(' ')
     for (const s of ['55 kg', 'manually', '45 kg', 'Right', '62.5 kg', '2 reps', 'below range']) expect(text).toContain(s)
-    expect(text).not.toMatch(/10|15|42\.5|43\.75|%|target|cap|smaller change/)
+    expect(text).toMatch(/capped at -30%.*43\.75 kg.*42\.5 kg.*smaller change/)
+    expect(text).not.toMatch(/10–15|10 reps|15 reps/)
     expect(loadExplanation({ ...e, deload: true }, row, true)).toEqual(loadExplanation(e, row, false))
   }
 })
@@ -42,20 +43,24 @@ it('does not turn an exact maximum into a live increase or reveal equality later
   expect(visible).toMatch(/Top of the range.*4%.*52 kg.*52.5 kg/)
   const hidden = loadExplanation(e, earned, true).join(' ')
   expect(hidden).toMatch(/12 reps.*in range.*52.5 kg/)
-  expect(hidden).not.toMatch(/Top|52 kg|%|8–12/)
+  expect(hidden).toMatch(/4%.*52 kg/)
+  expect(hidden).not.toMatch(/Top|8–12/)
 })
 
-it('labels entered assistance and the genuine one-step fallback without showing lifted body mass', () => {
+it('never reconstructs a historical body mass from selected assistance, and labels a genuine one-step fallback', () => {
   const help: Entry = { ...e, id: '0017', loadBasis: 'assistance' }
   const reason: LoadReason = { kind: 'adp', source: { set: 1, w: 30, r: 10, d: '2026-11-10' }, min: 6, max: 10,
     selected: 25, target: 28, change: 0.04, choice: 'direction' }
-  const text = loadExplanation(help, entry(reason), false).join(' ')
+  const layout: NonNullable<Parameters<typeof loadExplanation>[4]> = {}
+  const text = loadExplanation(help, entry(reason), false, 'kg', layout).join(' ')
+  expect(layout.trend).toBeUndefined()
   expect(text).toMatch(/30 kg of assistance.*28 kg of assistance.*25 kg of assistance.*5 kg less assistance.*harder/)
   expect(text).not.toMatch(/50 kg|52 kg|55 kg/)
   const skipped = entry({ ...reason, choice: 'step', target: undefined, change: undefined })
   expect(loadExplanation(help, skipped, false).join(' ')).toContain('One available step')
   expect(loadExplanation(help, skipped, false).join(' ')).not.toContain('%')
-  expect(loadExplanation(help, entry(reason), true).join(' ')).not.toMatch(/28 kg|%|Top|6–10/)
+  expect(loadExplanation(help, entry(reason), true).join(' ')).toMatch(/4%.*28 kg/)
+  expect(loadExplanation(help, entry(reason), true).join(' ')).not.toMatch(/Body weight|Top|6–10/)
 })
 
 it('explains different side recommendations once and uses the stored convention', () => {
@@ -99,11 +104,13 @@ it('shows no invented data on a partially populated active row', () => {
   }
 })
 
-it('never shows estimate midpoint, raw target or a native multiplier in hidden mode', () => {
+it('keeps the estimate and equipment rounding visible while hiding its rep midpoint and native rep rules', () => {
   const estimate = entry({ kind: 'estimate', selected: 55, target: 54.83, estimate: 54.8311, midpoint: 8.5, choice: 'nearest',
     inputs: [{ d: '2026-11-05', set: 1, w: 50, r: 12 }] })
-  expect(loadExplanation(e, estimate, false).join(' ')).toMatch(/50 kg.*12 reps.*54.83 kg.*8.5.*55 kg/)
-  expect(loadExplanation(e, estimate, true).join(' ')).not.toMatch(/54.83|8.5|closest/)
+  expect(loadExplanation(e, estimate, false).join(' ')).toMatch(/50 kg.*12 reps.*54\.8311 kg.*8\.5.*54\.83 kg.*55 kg/)
+  const hidden = loadExplanation(e, estimate, true).join(' ')
+  expect(hidden).toMatch(/54\.8311 kg.*Rounded to 54\.83 kg.*55 kg.*closest/)
+  expect(hidden).not.toMatch(/8\.5 reps|middle of the range/)
   const native = entry({ kind: 'native', selected: 55, choice: 'step', rule: 'double', policy: 'greyskull', w: 50, goal: 12,
     last: 24, ok: true, low: 12 })
   expect(loadExplanation(e, native, false).join(' ')).toMatch(/Greyskull LP.*24 reps.*twice the target.*55 kg/)

@@ -1,5 +1,10 @@
 // Hungarian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Calculation": "Számítás",
+  "Easier": "Könnyebb",
+  "Rounded to {0}": "Kerekítve: {0}",
+  "The calculated weight is available exactly.": "A kiszámított súly pontosan beállítható.",
+  "{0} more assistance makes this set easier.": "{0} többletrásegítés könnyebbé teszi a sorozatot.",
   "Two posts": "Két tüske",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Csak egyenlőtlenül is terhelhető, összekapcsolt tüskékhez. Normál tárcsák, 0 kg alapsúly, az összsúly lépésköze {0} kg.",
   "Add a set at the same weight.": "Adj hozzá egy sorozatot ugyanazzal a súllyal.",

@@ -25,6 +25,18 @@ const prior = (entry, age = 1000, mass = 80) => ({
 })
 const result = (rows, c = cfg, S = state()) => adpResults(S, work(rows, c), S.active)
 
+it.each([
+  ['2330', 67.5, 15, 75, undefined], ['0017', 30, 13, 28, 80], ['0841', 20, 13, 24, 80],
+])('capturing a %s correction leaves the recommendation unchanged', (id, w, reps, selected, mass) => {
+  const S = state(), ex = { ...cfg, id, inc: id === '2330' ? 2.5 : 1 }
+  const e = work([row(w, reps)], ex), captured = {}
+  const plain = adpResults(S, e, S.active)
+  expect(adpResults(S, e, S.active, undefined, captured)).toEqual(plain)
+  expect(captured.live).toMatchObject({ selected })
+  if (mass != null) expect(captured.live).toMatchObject({ mass, rawEntered: selected })
+  else expect(captured.live).not.toHaveProperty('mass')
+})
+
 it('inherits ADP through the existing controls, keeps other modes native and never seeds an empty load', () => {
   expect(ROUTINE_POLICIES).toContain('adp')
   expect(profileRule({})).toBe('linear')

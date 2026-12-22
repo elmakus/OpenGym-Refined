@@ -1,5 +1,10 @@
 // Portuguese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Calculation": "Cálculo",
+  "Easier": "Mais fácil",
+  "Rounded to {0}": "Arredondado para {0}",
+  "The calculated weight is available exactly.": "A carga calculada está disponível sem ajuste.",
+  "{0} more assistance makes this set easier.": "Com mais {0} de assistência, esta série fica mais fácil.",
   "Two posts": "Dois suportes",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Só para suportes ligados que permitem cargas diferentes. Discos padrão, base de 0 kg, incrementos de {0} kg no total.",
   "Add a set at the same weight.": "Adiciona uma série com o mesmo peso.",

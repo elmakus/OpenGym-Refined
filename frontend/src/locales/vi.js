@@ -1,5 +1,10 @@
 // Vietnamese UI strings. Generated for openGym.
 export default {
+  "Calculation": "Phép tính",
+  "Easier": "Dễ hơn",
+  "Rounded to {0}": "Sau khi làm tròn: {0}",
+  "The calculated weight is available exactly.": "Có thể chọn đúng mức tạ đã tính.",
+  "{0} more assistance makes this set easier.": "Tăng trợ lực thêm {0} giúp hiệp này dễ hơn.",
   "Two posts": "Hai chốt",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Chỉ dành cho hai chốt nối liền cho phép tải không đều. Đĩa chuẩn, trọng lượng cơ sở 0 kg, tổng tải thay đổi mỗi lần {0} kg.",
   "Add a set at the same weight.": "Thêm một hiệp với cùng mức tạ.",

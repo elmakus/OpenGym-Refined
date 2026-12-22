@@ -1,5 +1,10 @@
 // Catalan UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Calculation": "Càlcul",
+  "Easier": "Més fàcil",
+  "Rounded to {0}": "Arrodonit a {0}",
+  "The calculated weight is available exactly.": "El pes calculat està disponible exactament.",
+  "{0} more assistance makes this set easier.": "Amb {0} més d’assistència, aquesta sèrie és més fàcil.",
   "Two posts": "Dos suports",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Només per a suports units que admeten càrregues desiguals. Discos estàndard, base de 0 kg, increments totals de {0} kg.",
   "Add a set at the same weight.": "Afegeix una sèrie amb el mateix pes.",

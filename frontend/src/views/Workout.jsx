@@ -258,6 +258,12 @@ function WeightMenu({ menu, owner, cur, entry, row, hide, unit, heading, draft, 
     }
   }, [open, sheet])
   const label = t('Why this weight?')
+  const layout = {}
+  const lines = open ? loadExplanation(entry, row, hide, unit, layout) : []
+  const sourceEnd = layout.sources ?? 0
+  const resultStart = layout.resultStart ?? lines.length
+  const paragraphs = (items, offset) => items.map((line, i) =>
+    <p key={i} className={offset != null && offset + i === layout.formula ? 'load-change ' + layout.trend : undefined}>{line}</p>)
   return <>
     <button {...button} ref={trigger} onMouseDown={e => { if (document.activeElement?.matches('.setrow input')) e.preventDefault() }}
       onClick={() => {
@@ -273,7 +279,21 @@ function WeightMenu({ menu, owner, cur, entry, row, hide, unit, heading, draft, 
         <div className="fin-x"><button ref={close} type="button" className="iconbtn" aria-label={t('Close')} onClick={dismiss}><Icon name="xmark" /></button></div>
         <h3 id={id}>{nameIn(heading, label)}</h3>
         <div id={id + '-body'} aria-live="polite">
-          {loadExplanation(entry, row, hide, unit).map((text, i) => <p key={i}>{text}</p>)}
+          {sourceEnd > 0 && <div className="load-group">
+            <h4><Icon name="history" />{t('Sources')}</h4>{paragraphs(lines.slice(0, sourceEnd))}
+          </div>}
+          {resultStart > sourceEnd && <div className="load-group">
+            {layout.result && <h4><Icon name="calculator" />{t('Calculation')}</h4>}
+            {paragraphs(lines.slice(sourceEnd, resultStart), sourceEnd)}
+          </div>}
+          {(layout.result || lines.length > resultStart) && <div className="load-group">
+            {layout.result && <strong className="load-result"><Icon name="dumbbell" />{t('Recommended {0}.', layout.result)}</strong>}
+            {layout.result && layout.trend && <span className={'load-trend ' + layout.trend}>
+              <Icon name={layout.trend === 'same' ? 'minus' : layout.trend === 'up' ? 'arrowUp' : 'arrowDown'} />
+              {layout.trend === 'same' ? t('Hold') : layout.trend === 'up' ? t('Harder') : t('Easier')}
+            </span>}
+            {paragraphs(lines.slice(resultStart))}
+          </div>}
         </div>
       </section>
     </div>, document.body)}

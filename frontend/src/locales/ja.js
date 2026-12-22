@@ -1,5 +1,10 @@
 // Japanese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Calculation": "計算",
+  "Easier": "負荷が軽い",
+  "Rounded to {0}": "丸めた値：{0}",
+  "The calculated weight is available exactly.": "計算結果と同じ重量を選択できます。",
+  "{0} more assistance makes this set easier.": "補助が{0}増えると、このセットの負荷は軽くなります。",
   "Two posts": "2本の軸",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "左右で異なる負荷をかけられる連動式の軸専用。標準プレート、基礎重量0 kg、合計重量は{0} kg刻み。",
   "Add a set at the same weight.": "同じ重量で1セット追加します。",

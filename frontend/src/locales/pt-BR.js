@@ -4,6 +4,11 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  "Calculation": "Cálculo",
+  "Easier": "Mais fácil",
+  "Rounded to {0}": "Arredondado para {0}",
+  "The calculated weight is available exactly.": "A carga calculada está disponível exatamente assim.",
+  "{0} more assistance makes this set easier.": "Com {0} a mais de assistência, esta série fica mais fácil.",
   "Two posts": "Dois suportes",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Só para suportes interligados que permitem cargas diferentes. Anilhas padrão, base de 0 kg, incrementos de {0} kg no total.",
   "Add a set at the same weight.": "Adicione uma série com o mesmo peso.",
