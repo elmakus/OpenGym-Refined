@@ -329,6 +329,46 @@ describe('holds that start by themselves', () => {
   it.each(copies)('restores a switch to its Own rung after an insertion (%s rest)', copy => checkSwitchAfterInsertion(copy, false))
   it.each(copies)('restores a switch to its work pair after an Own insertion (%s rest)', copy => checkSwitchAfterInsertion(copy, true))
 
+  it.each(['own', 'auto', 'all', 'compounds'].flatMap(source => [false, true].map(rung => [source, rung])))(
+    'restores the stale %s timer after a ramp edit (warmup owner: %s)', async (source, rung) => {
+      const warmupRamp = rung ? [50, 60, 75, 90].map(wp => ({ wp, r: 5 })) : [{ wp: 50, r: 8 }, { wp: 75, r: 5 }]
+      const routine = { id: 'r', ex: [{ id: '2330', sets: 2, reps: 10, restSec: 90, weight: rung ? 15 : 5, prog: 'linear',
+        ...(source === 'own' ? { warmup: 'own', warmupRows: warmupRamp } : source === 'auto' ? { warmup: 'auto' } : {}) }] }
+      const S = { ...clone(DEF), routines: [routine], warmupAuto: source === 'compounds' ? 'compounds' : 'all', warmupRamp,
+        stackWeights: { '2330': { weights: Array.from({ length: 39 }, (_, i) => 5 + i * 2.5) } } }
+      const ready = useStore.getState().ready
+      await renderCards(buildSessionEntries(S, routine), S)
+      const sets = () => entriesNow()[0].sets
+      const rows = () => container.querySelectorAll('.setrow')
+      const from = rung ? 2 : 0, to = rung ? 3 : 2
+      expect(sets().filter(s => s.warmup).map(s => s.wp)).toEqual(rung ? [50, 75, 90] : [])
+      act(() => rows()[from].querySelector('[role=checkbox]').click())
+      const fact = clone(sets()[from]), initial = clone(useUI.getState().timer)
+      expect(fact.done).toBe(true)
+      expect(initial.forSet).toBe(from)
+      const stale = localStorage.getItem(REST_KEY)
+      const setItem = localStorage.setItem.bind(localStorage)
+      let refused = 0
+      const spy = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+        if (key === REST_KEY) { refused++; throw new Error('rest write refused') }
+        return setItem(key, value)
+      })
+      try {
+        wait(2000)
+        enter(rows()[rung ? 3 : 0].querySelector('.w input'), rung ? '17.5' : '40', true)
+        expect(useUI.getState().timer).toMatchObject({ forSet: to, endsAt: initial.endsAt })
+        expect(sets()[to]).toMatchObject({ done: true, w: rung ? fact.w : 40, r: fact.r, at: fact.at })
+        expect(refused).toBeGreaterThan(0)
+        expect(localStorage.getItem(REST_KEY)).toBe(stale)
+      } finally { spy.mockRestore() }
+      try {
+        await reloadRest(stale)
+        expect(useUI.getState().timer).toMatchObject({ forIdx: 0, forSet: to,
+          total: initial.total, endsAt: initial.endsAt, left: initial.left - 2 })
+        expect(sets()[to]).toMatchObject({ done: true, w: rung ? fact.w : 40, r: fact.r, at: fact.at })
+      } finally { act(() => useStore.setState({ ready })) }
+    })
+
   async function checkRoundRest(first, autoHolds, weight, next, { reload, sideRestSec, left = 8 } = {}) {
     const pair = { sets: 2, sg: 'pair', sgGap: 5, sgRest: 60 }
     const routine = { id: 'r', ex: [

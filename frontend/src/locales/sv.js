@@ -1,5 +1,12 @@
 // Swedish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "{0} mindre assistans.",
+  "{0} more assistance.": "{0} mer assistans.",
+  "Calculation": "Beräkning",
+  "Easier": "Lättare",
+  "Rounded to {0}": "Avrundat till {0}",
+  "The calculated weight is available exactly.": "Den beräknade vikten finns tillgänglig exakt som den är.",
+  "{0} more assistance makes this set easier.": "{0} mer assistans gör setet lättare.",
   "Two posts": "Två tappar",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Endast för sammankopplade tappar som får belastas olika. Standardskivor, grundvikt 0 kg, total vikt i steg om {0} kg.",
   "Add a set at the same weight.": "Lägg till ett set med samma vikt.",

@@ -17,6 +17,8 @@ export function adpResults(S: State, e: Entry, workout: Workout, loads = loadCho
   const [min, max] = bounds
   const rows = workout === S.active && !workout.editingWorkoutId ? e.sets.filter(ordinary) : indexedWork(e.sets)
   const mass = massAt(S, workout), kind = meaningOf(e)
+  // For explanation only. Read the current exposure's frozen fields, never its weight log.
+  const sessionMass = decisions && kind !== 'external' && S.active && workout !== S.active ? massAt({}, S.active) : null
   const anchor = workFact(e, rows[0], mass)
   if (!anchor) return null
   const sign = helps(kind) ? -1 : 1
@@ -28,7 +30,7 @@ export function adpResults(S: State, e: Entry, workout: Workout, loads = loadCho
     const { w, r } = a
     const kept: LoadChoice = {}
     const hold = loads.suggested(w, kept)
-    const choose = (selected: number | null, pick: LoadChoice, facts: { change?: number; capped?: true; massMissing?: true } = {}) => ({
+    const choose = (selected: number | null, pick: LoadChoice, facts: { change?: number; capped?: true; massMissing?: true; mass?: number; rawEntered?: number; sessionMass?: number } = {}) => ({
       selected,
       reason: decisions ? {
         kind: 'adp' as const, source: observation(row!, i + 1, w, r, workout === S.active ? undefined : workout.d ?? ''),
@@ -47,8 +49,12 @@ export function adpResults(S: State, e: Entry, workout: Workout, loads = loadCho
       const requested = 0.04 * deviation
       const change = Math.max(-0.30, Math.min(0.30, requested))
       const raw = load * (1 + change)
-      const selected = loads.nearest(roundRecommendation(enteredLoad(kind, raw, mass)!, S.unit), w, direction, pick)
-      return selected == null ? choose(hold, kept) : choose(selected, pick, { change, ...(requested !== change ? { capped: true } : {}) })
+      const entered = enteredLoad(kind, raw, mass)!
+      const selected = loads.nearest(roundRecommendation(entered, S.unit), w, direction, pick)
+      return selected == null ? choose(hold, kept) : choose(selected, pick, {
+        change, ...(requested !== change ? { capped: true } : {}),
+        ...(decisions && kind !== 'external' && mass != null ? { mass, rawEntered: entered, ...(sessionMass != null ? { sessionMass } : {}) } : {}),
+      })
     }
     const candidate = r < min ? correction(r - min) : r > max ? correction(r - max) : choose(hold, kept)
     const earned = r === max ? correction(1) : candidate

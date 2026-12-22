@@ -2100,7 +2100,16 @@ button.whdr-gym{color:var(--acc-ink);cursor:pointer}
 .load-backdrop{position:fixed;inset:0;z-index:90}
 .load-popup{overflow-wrap:anywhere;overscroll-behavior:contain}
 .load-popup h3{padding-inline-end:36px;font-size:var(--fs-title3);line-height:1.25}
-.load-popup p{font-size:var(--fs-callout);line-height:1.4;margin-top:10px}
+.load-popup .load-group{margin-block-start:12px}
+.load-popup .load-group+.load-group{border-block-start:1px solid var(--sep);padding-block-start:10px}
+.load-popup h4,.load-popup .load-result,.load-popup .load-trend{display:flex;align-items:center;gap:6px}
+.load-popup h4,.load-popup .load-trend{font-size:var(--fs-footnote);color:var(--label-2)}
+.load-popup .load-result{font-size:var(--fs-body)}
+.load-popup .load-trend{margin-block-start:4px;font-weight:600}
+.load-popup .load-trend.up,.load-popup .load-change.up{color:var(--green-ink)}
+.load-popup .load-trend.down,.load-popup .load-change.down{color:var(--red-ink)}
+.load-popup .icn{flex-shrink:0}
+.load-popup p{font-size:var(--fs-callout);line-height:1.4;margin-block-start:4px}
 
 /* drop-set drops / rest-pause bursts riding on a work row, editable like the row itself
    (issue: drop-sets & rest-pause) */

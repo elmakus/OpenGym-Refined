@@ -15,7 +15,7 @@ import { isBw, modeOf } from './history/modes.ts'
 import { helps, massAt, resistanceOf, validLoad } from './work-evidence.ts'
 import { bellsIn, cleanWeights, dbLoadFor, ownedWeightsFor, ownedFloor, ownedDown, ownedUp, STACK_EQ } from './dumbbells.ts'
 import type { Millis, State, WeightUnit } from '../types/model.ts'
-import type { DropGrid, ExerciseCfg, LoadBasis, LoadChoice } from '../types/training.ts'
+import type { DropGrid, ExerciseCfg, LoadBasis, LoadChoice, SideSetRow } from '../types/training.ts'
 import type { ExOrId, LoadKind, PlateInventory, PlateStack, RowLoad } from '../types/library.ts'
 
 type PlateState = Partial<State> | null | undefined
@@ -151,12 +151,12 @@ const q = (w: number) => Math.round(w * Q)
 
 /**
  * Plates for `weight`, from `inv` ([{ w, n }], heaviest first). Heaviest-first greedy when that
- * lands exactly — the way a bar is loaded in practice. When greedy misses (a home gym with one
- * pair of each size, an odd inventory) the fewest plates that hit the weight exactly, biased to
+ * lands exactly — the way a bar is loaded in practice. When greedy misses, or the fewest
+ * plates are required for linked posts, find the smallest exact stack, biased to
  * heavier plates on ties. When nothing hits it, the closest load BELOW and what is missing.
  *   → { plates: [w, …] heaviest first, missing: number }   (missing 0 = exact)
  */
-export function plateStack(weight: unknown, inv: PlateInventory | null | undefined): PlateStack {
+export function plateStack(weight: unknown, inv: PlateInventory | null | undefined, fewest = false): PlateStack {
   const requested = Math.max(0, num(weight))
   const target = Math.floor(requested * Q)
   if (target === 0) return { plates: [], missing: requested }
@@ -173,7 +173,7 @@ export function plateStack(weight: unknown, inv: PlateInventory | null | undefin
   // missing. The search below would only find that again, with a table as long as the target:
   // a typo like 9999 in a weight field built it on every keystroke.
   const all = items.reduce((sum, p) => sum + q(p.w) * p.n, 0)
-  if (left === 0 || target >= all) return { plates: greedy, missing: requested - (target - left) / Q }
+  if (target >= all || (left === 0 && !fewest)) return { plates: greedy, missing: requested - (target - left) / Q }
   // 2. exact fit with the fewest plates: f[i][s] = min plates using sizes i.. to make s
   const n = items.length
   const INF = 1e9
@@ -227,8 +227,13 @@ export function plateDelta(prev: number[] | null | undefined, next: number[] | n
 export function canBalance(S: PlateState, cfg: ExerciseCfg): boolean {
   const eq = exOf(cfg.id)?.eq
   return (eq === 'leverage machine' || eq === 'sled machine' || eq === 'smith machine')
-    && unitOf(S) === 'kg' && modeOf(cfg) === 'reps' && !cfg.side && resistanceOf(cfg) === 'external'
-    && baseWeightFor(S, cfg.id) === 0 && !ownedWeightsFor(S, cfg)
+    && unitOf(S) === 'kg' && modeOf(cfg) === 'reps' && resistanceOf(cfg) === 'external'
+    && baseWeightFor(S, cfg.id) === 0 && !ownedWeightsFor(S, cfg) && pairsOf(S, POST_STEP) > 0
+}
+
+// Both legs use one sled. A corrected pair can disagree: its scalar summary is only the heavier leg.
+export function sharedPostWeight({ L, R }: SideSetRow['sides']) {
+  return L.w != null && R.w != null && L.w !== R.w ? null : L.w ?? R.w ?? null
 }
 
 export const POST_STEP = 1.25
@@ -278,11 +283,11 @@ export function baseWeightFor(S: PlateState, exOrId: ExOrId): number {
 export function rowLoad(kind: string | null | undefined, weight: unknown, base: unknown, inv: PlateInventory | null | undefined): RowLoad | null {
   if (kind === 'balanced') {
     if (base !== 0 || !onPostGrid(weight) || !weight) return null
-    // Balance first, giving the spare step to the right. Each post can use as many
-    // standard plates as fit: the 5 kg multiples plus 2.5 and 1.25 make greedy optimal.
+    // Balance first, giving the spare step to the right. Counts enable standard sizes, not stock limits.
     const perSide = Math.floor(weight / POST_STEP / 2) * POST_STEP
-    const stock = inventoryFor({ unit: 'kg' }).map(({ w }) => ({ w, n: Math.floor((weight - perSide) / w) }))
-    const left = plateStack(perSide, stock), right = plateStack(weight - perSide, stock)
+    const stock = (inv || []).filter(({ w, n }) => n > 0 && PLATE_SIZES.kg.includes(w) && !UNCOMMON.kg.has(w))
+      .map(({ w }) => ({ w, n: Math.floor((weight - perSide) / w) }))
+    const left = plateStack(perSide, stock, true), right = plateStack(weight - perSide, stock, true)
     if (left.missing || right.missing) return null
     return { kind, barOnly: false, perSide, plates: left.plates, rightPlates: right.plates, missing: 0 }
   }

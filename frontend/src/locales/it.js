@@ -2,6 +2,13 @@
 export const metadata = { description: 'Diario personale di allenamento e peso corporeo' }
 
 export default {
+  "{0} less assistance.": "{0} di assistenza in meno.",
+  "{0} more assistance.": "{0} di assistenza in più.",
+  "Calculation": "Calcolo",
+  "Easier": "Più facile",
+  "Rounded to {0}": "Arrotondato a {0}",
+  "The calculated weight is available exactly.": "Il peso calcolato è disponibile esattamente così.",
+  "{0} more assistance makes this set easier.": "Con {0} di assistenza in più, questa serie è più facile.",
   "Two posts": "Due perni",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Solo per perni collegati che consentono carichi diversi. Dischi standard, base di 0 kg, incrementi totali di {0} kg.",
   "Add a set at the same weight.": "Aggiungi una serie con lo stesso peso.",

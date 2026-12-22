@@ -1,5 +1,12 @@
 // German UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "{0} weniger Unterstützung.",
+  "{0} more assistance.": "{0} mehr Unterstützung.",
+  "Calculation": "Berechnung",
+  "Easier": "Leichter",
+  "Rounded to {0}": "Gerundet auf {0}",
+  "The calculated weight is available exactly.": "Das berechnete Gewicht ist genau so verfügbar.",
+  "{0} more assistance makes this set easier.": "{0} mehr Unterstützung machen diesen Satz leichter.",
   "Two posts": "Zwei Aufnahmen",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Nur für gekoppelte Aufnahmen, die ungleiche Lasten erlauben. Standardscheiben, 0 kg Grundgewicht, Gesamtgewicht in Schritten von {0} kg.",
   "Add a set at the same weight.": "Füge bei gleichem Gewicht einen Satz hinzu.",

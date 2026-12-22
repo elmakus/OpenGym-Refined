@@ -258,6 +258,37 @@ it('keeps the two posts grid for warm-ups, clears invalid seeds and accepts a lo
   expect(entry.sets[0].w).toBe(0)
 })
 
+it('logs a shared sled total for either leg and keeps both actuals across Finish and reopen', () => {
+  const id = '1425', start = Date.UTC(2026, 10, 10)
+  const cfg = { id, side: true, sets: 1, repsMin: 16, reps: 24, weight: 20, prog: 'adp', warmupSets: 1 }
+  const routine = { id: 'r', ex: [cfg] }
+  const S = { unit: 'kg', workouts: [], loadKind: { [id]: { kind: 'balanced', _ts: 1 } },
+    active: { id: 'a', routineId: 'r', start, exposureStart: start } }
+  S.active.entries = buildSessionEntries(S, routine)
+  const [e] = S.active.entries, loads = loadChoices(S, cfg)
+  expect(e.sets.map(s => s.w)).toEqual([10, 20])
+  expect([loads.step(20, 1), loads.step(21.25, 1)]).toEqual([21.25, 22.5])
+  expect([loads.valid(0), loads.valid(200)]).toEqual([true, true])
+  for (const w of [21, 201.25]) expect(changeSet(S, e, 1, 'w', w, 'R')).toBe(false)
+  expect(changeSet(S, e, 1, 'w', 21.25, 'R')).toBe(true)
+  expect(e.sets[1].sides).toMatchObject({ L: { w: 21.25 }, R: { w: 21.25 } })
+  expect(changeSet(S, e, 1, 'r', 14, 'L')).toBe(true)
+  expect(toggleLogged(S, e, 1, 'L')).toBe(true)
+  expect(changeSet(S, e, 1, 'w', 22.5, 'R')).toBe(false)
+  expect(toggleLogged(S, e, 1, 'L')).toBe(true) // undo leaves the other leg untouched
+  expect(e.sets[1].sides.R.done).toBe(false)
+  expect(toggleLogged(S, e, 1, 'L')).toBe(true)
+  expect(changeSet(S, e, 1, 'r', 10, 'R')).toBe(true)
+  expect(toggleLogged(S, e, 1, 'R')).toBe(true)
+  S.workouts.push(buildCompletedWorkout(S.active, { end: start + 60000 }))
+  const saved = JSON.stringify(S.workouts), completed = S.workouts[0].entries[0].sets.at(-1)
+  expect(completed).toMatchObject({ w: 21.25, sides: { L: { w: 21.25, r: 14 }, R: { w: 21.25, r: 10 } } })
+  const next = { ...S, active: { id: 'b', routineId: 'r', start: start + 86400000 } }
+  const [nextEntry] = buildSessionEntries(next, routine)
+  expect(nextEntry.sets.at(-1).sides).toMatchObject({ L: { w: 21.25 }, R: { w: 21.25 } }) // weaker leg held
+  expect(JSON.stringify(S.workouts)).toBe(saved)
+})
+
 it('opens and edits two posts back-off sets without rounding hundredths to tenths', () => {
   const id = '7384'
   const S = { unit: 'kg', loadKind: { [id]: 'balanced' }, workouts: [], active: { id: 'w', start: Date.UTC(2026, 10, 10) } }
@@ -272,7 +303,7 @@ it.each(['linear', 'adp'])('uses one total for two posts in %s logging and the n
   const ex = { id, sets: 1, repsMin: 8, reps: 12, inc: 5, prog }
   const routine = { id: 'r', ex: [ex] }
   const S = { unit: 'kg', workouts: [], loadKind: { [id]: 'balanced' }, active: { start, exposureStart: start, id: 'one', routineId: 'r' } }
-  if (prog === 'adp') S.plates = { kg: { 10: 1 } }
+  if (prog === 'adp') S.plates = { kg: { 10: 1, 1.25: 1 } }
   const loads = loadChoices(S, ex)
   expect(loads.step(0, -1)).toBe(0)
   expect(loads.step(0, 1)).toBe(1.25)

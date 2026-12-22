@@ -1,5 +1,12 @@
 // Hebrew UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "{0} פחות סיוע.",
+  "{0} more assistance.": "{0} יותר סיוע.",
+  "Calculation": "חישוב",
+  "Easier": "קל יותר",
+  "Rounded to {0}": "לאחר עיגול: {0}",
+  "The calculated weight is available exactly.": "המשקל המחושב זמין בדיוק כפי שהוא.",
+  "{0} more assistance makes this set easier.": "תוספת סיוע של {0} מקלה על הסט הזה.",
   "Two posts": "שני מוטות",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "רק למוטות מחוברים שמותר להעמיס עליהם משקל שונה. צלחות רגילות, בסיס 0 ק״ג, מדרגות של {0} ק״ג במשקל הכולל.",
   "Add a set at the same weight.": "אפשר להוסיף סט באותו משקל.",

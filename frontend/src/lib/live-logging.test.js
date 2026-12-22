@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { changeSet, mayLog, weightLocked, hiddenReps, completion, toggleLogged, repStepValue } from './live-logging.ts'
 import { buildSessionEntries } from './session-start.js'
+import { rowAfterRamp } from './warmup-ramp.js'
+import { insertWarmupRow } from './history/warmups.ts'
 import { withStack } from './dumbbells.ts'
 import { reRoundOpenSets } from './gym-inventory.ts'
 import { loadChoices } from './plates.ts'
@@ -44,14 +46,97 @@ it('locks work by unit on resume and after Undo, leaving warmups and later facts
   expect(changeSet(s, restored, 2, 'r', 0)).toBe(false)
 })
 
-it('retains edited and logged Own rungs when the lighter work load would omit both', () => {
-  const S = { ...state(), hideSuggestedReps: false, stackWeights: withStack({}, '2330', [10, 25, 35, 50]) }
-  const cfg = { id: '2330', sets: 2, reps: 10, prog: 'linear', warmup: 'own', warmupRows: [{ wp: 50, r: 8 }, { wp: 75, r: 5 }] }
+it.each(['profile', 'auto', 'own'])('splits and collapses %s custom warm-up rungs when the working weight changes', source => {
+  const warmupRamp = [{ wp: 50, r: 8 }, { wp: 75, r: 5 }]
+  const S = { ...state(), warmupAuto: 'all', warmupRamp, stackWeights: withStack({}, '2330', [5, 10, 15, 20, 25, 30, 35, 40]) }
+  const cfg = { id: '2330', sets: 2, reps: 10, prog: 'linear', weight: 10,
+    ...(source === 'own' ? { warmup: 'own', warmupRows: warmupRamp } : source === 'auto' ? { warmup: 'auto' } : {}) }
+  const [e] = buildSessionEntries(S, { ex: [cfg] })
+  const warm = () => e.sets.filter(r => r.warmup).map(r => [r.w, r.r])
+  expect(warm()).toEqual([[5, 8]])
+  expect(changeSet(S, e, 1, 'w', 40)).toBe(true)
+  expect(warm()).toEqual([[20, 8], [30, 5]])
+  expect(e.sets[1].loadReason).toMatchObject({ kind: 'ramp', w: 40, pct: 75, selected: 30 })
+  expect(changeSet(S, e, 2, 'w', 10)).toBe(true)
+  expect(warm()).toEqual([[5, 8]])
+})
+
+it.each([['all', false], ['compounds', false], ['all', true], ['compounds', true]])('keeps carried manual warm-ups with profile %s custom ramp (automatic row: %s)', (warmupAuto, automatic) => {
+  const id = '2330'
+  const routine = { id: 'r', ex: [{ id, sets: 2, reps: 10, weight: 40, prog: 'linear' }] }
+  const S = { ...state(), hideSuggestedReps: false, startFrom: 'last', warmupAuto,
+    warmupRamp: [{ wp: 50, r: 8 }, { wp: 75, r: 5 }],
+    stackWeights: withStack({}, id, [5, 10, 15, 20, 25, 30, 35, 40, 45, 50]),
+    routines: [routine], workouts: [{ id: 'w', d: '2026-08-01', routineIds: ['r'], entries: [{
+      id, rid: 'r', target: { sets: 2, reps: 10, weight: 40 },
+      sets: [{ w: 15, r: 12, done: true, phase: 'warmup', warmup: true, edited: true },
+        { w: 30, r: 4, done: true, phase: 'warmup', warmup: true, edited: true },
+        ...(automatic ? [{ w: 35, r: 10, done: true, phase: 'warmup', warmup: true }] : []),
+        { w: 40, r: 10, done: true }, { w: 40, r: 10, done: true }]
+    }] }]
+  }
+  const [e] = buildSessionEntries(S, routine)
+  S.active.entries = [e]
+  const carried = structuredClone(e.sets.slice(0, 2))
+  expect(carried).toMatchObject([
+    { w: 15, r: 12, done: false, edited: true, loadReason: { kind: 'last', selected: 15 } },
+    { w: 30, r: 4, done: false, edited: true, loadReason: { kind: 'last', selected: 30 } }
+  ])
+  for (const row of carried) {
+    expect(row.wp).toBeUndefined()
+    expect(row.wb).toBeUndefined()
+    expect(row.weightOrigin).toBeUndefined()
+  }
+  const work = automatic ? 3 : 2
+  const before = structuredClone(e.sets)
+  expect(changeSet(S, e, work, 'w', 50)).toBe(true)
+  expect(e.sets.slice(0, 2)).toEqual(carried)
+  expect(e.sets.filter(r => r.warmup)).toHaveLength(work)
+  if (automatic) expect(e.sets[2]).toMatchObject({ w: 40, warmup: true, done: false })
+  expect(e.sets.slice(work).map(r => r.w)).toEqual([50, 50])
+  for (let i = 0; i < before.length; i++) expect(rowAfterRamp(before, e.sets, i)).toBe(i)
+})
+
+it('expands an entirely collapsed custom profile ramp on a later work weight edit', () => {
+  const S = { ...state(), warmupAuto: 'all', warmupRamp: [{ wp: 50, r: 8 }, { wp: 75, r: 5 }],
+    stackWeights: withStack({}, '2330', [5, 10, 15, 20, 25, 30, 35, 40]) }
+  const [e] = buildSessionEntries(S, { ex: [{ id: '2330', sets: 2, reps: 10, prog: 'linear', weight: 5 }] })
+  expect(e.sets.filter(r => r.warmup)).toEqual([])
+  expect(changeSet(S, e, 0, 'w', 40)).toBe(true)
+  expect(e.sets.filter(r => r.warmup).map(r => [r.w, r.r])).toEqual([[20, 8], [30, 5]])
+})
+
+it('rebuilds percentage rungs without zeroing or merging extra manually edited warm-ups', () => {
+  const S = { ...state(), hideSuggestedReps: false, warmupAuto: 'all',
+    warmupRamp: [{ wp: 50, r: 8 }, { wp: 75, r: 5 }],
+    stackWeights: withStack({}, '2330', [5, 10, 15, 20, 25, 30, 35, 40]) }
+  const cfg = { id: '2330', sets: 2, reps: 10, prog: 'linear', weight: 20 }
+  const [e] = buildSessionEntries(S, { ex: [cfg] })
+  S.active.entries = [e]
+  // Manual rows can be added even to an exercise that started with percentage rungs.
+  for (const weight of [5, 10]) {
+    e.sets = insertWarmupRow(e.sets, 'reps', cfg, 5)
+    const i = e.sets.findIndex(r => !r.warmup) - 1
+    expect(changeSet(S, e, i, 'w', weight)).toBe(true)
+  }
+  const before = structuredClone(e.sets)
+  expect(changeSet(S, e, 4, 'w', 40)).toBe(true)
+  expect(e.sets.slice(0, 2).map(r => [r.w, r.r])).toEqual([[20, 8], [30, 5]])
+  expect(e.sets.slice(2, 4)).toEqual(before.slice(2, 4))
+  expect(rowAfterRamp(before, e.sets, 2)).toBe(2)
+  expect(rowAfterRamp(before, e.sets, 3)).toBe(3)
+})
+
+it.each(['own', 'auto'])('retains edited and logged %s custom rungs when the lighter work load would omit both', source => {
+  const ramp = [{ wp: 50, r: 8 }, { wp: 75, r: 5 }]
+  const S = { ...state(), hideSuggestedReps: false, stackWeights: withStack({}, '2330', [10, 25, 35, 50]), warmupRamp: ramp }
+  const cfg = { id: '2330', sets: 2, reps: 10, prog: 'linear', warmup: source, ...(source === 'own' ? { warmupRows: ramp } : {}) }
   const [e] = buildSessionEntries(S, { id: 'r', ex: [cfg] })
   S.active.entries = [e]
   changeSet(S, e, 0, 'w', 50)
   changeSet(S, e, 0, 'w', 10)
   toggleLogged(S, e, 1)
+  Object.assign(e.sets[1], { note: 'logged note', media: ['warmup-media'] })
   const warmups = structuredClone(e.sets.slice(0, 2))
   expect(warmups).toMatchObject([{ w: 10, edited: true }, { w: 35, done: true }])
   for (const w of [10, 25, 50]) {

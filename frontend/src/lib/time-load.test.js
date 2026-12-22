@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { loadChoices } from './plates.ts'
 import { nextPrescription, plannedOf, policyFor } from './progression.ts'
 import { buildSessionEntries } from './session-start.js'
+import { backupSlotConfig } from './routine-backups.js'
 import { changeSet, toggleLogged, weightLocked } from './live-logging.ts'
 import { buildCompletedWorkout } from './finish-workout.ts'
 import { finishCompare } from './finish-compare.js'
@@ -159,4 +160,25 @@ describe('Time + load', () => {
     expect(buildSessionEntries(copy, copy.routines[0])[0].sets.map(s => [s.sec, s.w])).toEqual(Array(4).fill([sec, weight]))
     expect(empty.routines).toEqual([])
   })
+})
+
+it.each([25, 90])('a live backup uses the whole slot time range, not its own ceiling of %is', secMax => {
+  const own = { ...side, sec: 10, secMax, sets: 3, inc: 3, weight: 3, timeLoadWeights: [0, 3, 6] }
+  const slot = { ...front, subs: [side.id], subCfg: { [side.id]: own } }
+  const S = state(slot), saved = structuredClone(S.routines)
+  const live = backupSlotConfig(slot, side.id, S, 'r1', undefined, true)
+  expect(live).toMatchObject({ id: side.id, sets: 2, sec: 30, secMax: 60, side: true, prog: 'time-load', inc: 3, weight: 3, timeLoadWeights: [0, 3, 6] })
+  expect(nextPrescription(S, live)).toMatchObject({ policy: 'time-load', kind: 'first', sec: 30, weight: 3 })
+  expect(backupSlotConfig(live, front.id, S, 'r1', undefined, true)).toMatchObject(front)
+  expect(S.routines).toEqual(saved)
+})
+
+it('refuses a live swap if the replacement cannot express the slot time target with its own policy', () => {
+  const scalar = { ...side, prog: 'time', sec: 20 }
+  delete scalar.secMax
+  const swap = (slot, own) => backupSlotConfig({ ...slot, subs: [own.id], subCfg: { [own.id]: own } }, own.id, state(slot), 'r1', undefined, true)
+  expect(swap(front, scalar)).toBeNull()
+  expect(swap(scalar, front)).toBeNull()
+  expect(swap({ ...front, secMax: 25 }, side)).toBeNull()
+  expect(swap(front, { ...side, bodyweight: false })).toBeNull()
 })

@@ -1,4 +1,6 @@
 import { pickedExerciseConfig, modeOf } from './history.ts'
+import { canTimeLoad } from './plates.ts'
+import { validTimeLoad } from './progression.ts'
 import { withBounds } from './exercise-groups.ts'
 import { PLAN_MAX_SETS, repBounds } from './work-evidence.ts'
 import type { StartState } from '../types/history.ts'
@@ -13,7 +15,15 @@ export function freeSwapConfig(slot: ExerciseCfg | null | undefined, id: string,
     if (slot[key] != null) out[key] = slot[key]
     else delete out[key]
   }
-  if (modeOf(start) === 'time') return Number.isFinite(slot.sec) && slot.sec! > 0 ? { ...out, sec: slot.sec } : null
+  if (modeOf(start) === 'time') {
+    if (slot.prog === 'time-load' || out.prog === 'time-load') {
+      // A fixed hold cannot carry a range, and a range cannot be invented for a fixed hold.
+      if (slot.prog !== out.prog) return null
+      const hold = { ...out, sec: slot.sec, secMax: slot.secMax }
+      return canTimeLoad(hold) && validTimeLoad(hold) ? hold : null
+    }
+    return Number.isFinite(slot.sec) && slot.sec! > 0 ? { ...out, sec: slot.sec } : null
+  }
   const bounds = repBounds(slot)
   if (modeOf(start) !== 'reps' || !bounds) return null
   const cfg = withBounds({ ...out, id }, bounds)

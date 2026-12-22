@@ -77,6 +77,59 @@ it('keeps the capped calculation, actual equal-distance alternative and strict s
   expect(noRack.e.openingReason).toMatchObject({ inc: 2.5, choice: 'direction', target: 46, selected: 45 })
 })
 
+it('explains the accepted percentage, numerical rounding and equipment decision in order', () => {
+  const workout = saved([done(67.5, 15)])
+  const plain = open(cfg, [workout], { stackWeights: { '2330': { weights: [67.5, 75, 77.5] } } }).e
+  const tie = open(cfg, [saved([done(50.1, 13)])], { stackWeights: { '2330': { weights: [50.1, 51.1, 53.1] } } }).e
+  const postsCfg = { ...cfg, id: '5784' }
+  const posts = open(postsCfg, [saved([done(20, 13)], postsCfg)], { loadKind: { '5784': { kind: 'balanced' } } }).e
+  for (const hide of [true, false]) {
+    const why = (e: Entry) => loadExplanation(e, e.sets[0]!, hide).join(' ')
+    expect(why(plain)).toMatch(/67\.5 kg.*\+12%.*67\.5 kg × 1\.12 = 75\.6 kg.*75 kg total is closest in the required direction/)
+    expect(why(plain)).not.toMatch(/Rounded to|equally close/)
+    expect(why(tie)).toMatch(/\+4%.*52\.104 kg.*Rounded to 52\.10 kg.*51\.1 kg.*53\.1 kg.*smaller change/)
+    expect(why(posts)).toMatch(/20\.8 kg.*Weight step.*1\.25 kg.*21\.25 kg of added plates in total/)
+  }
+})
+
+it('retains the frozen body mass, resisting load and entered target rather than using a later weigh-in', () => {
+  const original = saved([done(30, 10)], assisted, 1, 80)
+  const { S, e } = open(assisted, [original], {}, 70)
+  expect(e.sets[0]!.loadReason).toMatchObject({ mass: 80, rawEntered: 28, selected: 25 })
+  const reopened = JSON.parse(stateJson(S)).active.entries[0] as Entry
+  const belt = { ...cfg, id: '0841' }
+  const weighted = open(belt, [saved([done(20, 13)], belt, 1, 80)], {}, 70).e
+  for (const hide of [true, false]) {
+    expect(loadExplanation(reopened, reopened.sets[0]!, hide).join(' ')).toMatch(/80 kg − 30 kg = 50 kg.*\+4%.*50 kg × 1\.04 = 52 kg.*80 kg − 52 kg = 28 kg of assistance.*25 kg.*5 kg less assistance/)
+    expect(loadExplanation(weighted, weighted.sets[0]!, hide).join(' ')).toMatch(/80 kg \+ 20 kg = 100 kg.*100 kg × 1\.04 = 104 kg.*104 kg − 80 kg = 24 kg added/)
+  }
+  expect(JSON.stringify(outboundState(S))).not.toContain('rawEntered')
+})
+
+it.each([[70, 'down'], [75, 'same'], [80, 'up'], [null, undefined]] as const)(
+  'compares actual frozen resistance across workouts at %s kg without coloring a contrary or unknown target', (mass, expected) => {
+    const belt = { ...cfg, id: '0841' }
+    for (const [exercise, logged] of [[assisted, done(30, 10)], [belt, done(20, 13)]] as const) {
+      const { active, S, e } = open(exercise, [saved([logged], exercise, 1, 80)], {}, mass)
+      const row = e.sets[0]!
+      expect(row.w).toBe(25)
+      expect(row.loadReason).toMatchObject({ kind: 'adp', mass: 80 })
+      if (mass != null) expect(row.loadReason).toMatchObject({ sessionMass: mass })
+      // Change today's stored reading after the fact. A completed row must not change with it.
+      log(S, e, 0, 9)
+      expect(e.sets[0]!.done).toBe(true)
+      active.mass = 82
+      const old = JSON.parse(stateJson(S)).active.entries[0]
+      const layout: NonNullable<Parameters<typeof loadExplanation>[4]> = {}
+      const text = loadExplanation(old, old.sets[0], true, 'kg', layout).join(' ')
+      expect(layout.trend).toBe(expected)
+      expect(layout.formula != null).toBe(expected === 'up')
+      if (mass === 70) expect(text).toContain(exercise === assisted ? '70 kg − 25 kg = 45 kg' : '70 kg + 25 kg = 95 kg')
+      expect(text).toContain(exercise === assisted ? '5 kg less assistance.' : '20 kg added → 25 kg added')
+      expect(text).not.toMatch(/82 kg|makes this set (harder|easier)/)
+    }
+  })
+
 it('keeps the actual winner through fatigue and equal ties, replacing it on a same-number replay', () => {
   const { S, e } = open({ ...cfg, weight: 50 })
   log(S, e, 0, 14)
@@ -223,6 +276,19 @@ it('distinguishes assistance steps after Skip, calculated changes with mass and 
   expect(zero.e.openingReason).not.toHaveProperty('floorGoal')
 })
 
+it('does not invent a single starting weight for a median of weighted-bodyweight sets', () => {
+  const belt = { ...cfg, id: '0841' }
+  const latest = saved([done(30, 10)], belt, 1, 80), older = saved([done(10, 10)], belt, 2, 80)
+  const { e } = open({ ...belt, repsMin: 6, reps: 10 }, [older, latest], {}, 80)
+  const row = e.sets[0]!
+  expect(row).toMatchObject({ w: 25, loadReason: { kind: 'estimate', inputs: [{ w: 30 }, { w: 10 }], target: 25.04, selected: 25 } })
+  for (const hide of [false, true]) {
+    const text = loadExplanation(e, row, hide).join(' ')
+    expect(text).toMatch(/30 kg added.*10 kg added.*Median.*25\.04159.*25 kg added/)
+    expect(text).not.toContain('→')
+  }
+})
+
 it('shows a reduction range only when the estimate uses less assistance than every pin', () => {
   const prior = { ...assisted, repsMin: 8, reps: 12 }
   const { e } = open(assisted, [saved([done(35, 16)], prior, 2), saved([done(30, 15)], prior)])
@@ -230,9 +296,9 @@ it('shows a reduction range only when the estimate uses less assistance than eve
   expect(row).toMatchObject({ w: 20, loadReason: { kind: 'estimate', target: 21.2, selected: 20 } })
   for (const hide of [false, true]) {
     const text = loadExplanation(e, row, hide).join(' ')
-    expect(text).toMatch(/30 kg of assistance.*35 kg of assistance.*20 kg of assistance.*10–15 kg less assistance makes this set harder/)
-    if (hide) expect(text).not.toMatch(/middle|6–10|8 reps|21\.2/)
-    else expect(text).toContain('21.2 kg of assistance')
+    expect(text).toMatch(/30 kg of assistance.*35 kg of assistance.*20 kg of assistance.*10–15 kg less assistance\./)
+    if (hide) expect(text).not.toMatch(/middle|6–10|8 reps/)
+    expect(text).toContain('Rounded to 21.20 kg of assistance')
   }
 })
 
@@ -252,7 +318,7 @@ it('compares an estimate only with assistance shared by its contributing sets', 
   expect(row).toMatchObject({ w: 20, loadReason: { kind: 'estimate', inputs: [{ w: 30 }, { w: 30 }] } })
   for (const hide of [true, false]) {
     const text = loadExplanation(e, row, hide).join(' ')
-    expect(text).toMatch(/30 kg of assistance.*30 kg of assistance.*20 kg of assistance.*10 kg less assistance makes this set harder/)
+    expect(text).toMatch(/30 kg of assistance.*30 kg of assistance.*20 kg of assistance.*10 kg less assistance\./)
     if (hide) expect(text).not.toMatch(/middle|6–10|8 reps|%/)
   }
   const varied = open(assisted, [history[0]!, saved([done(20, 8)], prior)]).e
@@ -273,9 +339,9 @@ it.each([2, 3])('retains a common assistance reference from %i workouts through 
   const reopened: Entry = JSON.parse(stateJson(S)).active.entries[0]
   for (const hide of [true, false]) {
     const text = loadExplanation(reopened, reopened.sets[0]!, hide).join(' ')
-    expect(text).toMatch(/25 kg of assistance manually.*original suggestion was 20 kg.*10 kg less assistance makes this set harder/)
+    expect(text).toMatch(/25 kg of assistance manually.*original suggestion was 20 kg.*10 kg less assistance\./)
     expect(text.match(/30 kg of assistance/g)).toHaveLength(n)
-    if (hide) expect(text).not.toMatch(/19\.05|middle|8 reps|6–10|%/)
+    if (hide) expect(text).not.toMatch(/middle|8 reps|6–10|%/)
   }
 })
 
@@ -353,7 +419,7 @@ it.each([50, 70])('keeps only genuine assisted alternatives after a late %i kg w
     expect(row.w).toBe(50)
     expect(text).toMatch(/47\.5 kg.*50 kg.*45 kg.*equally close/)
   }
-  expect(loadExplanation(e, row, true).join(' ')).not.toMatch(/%|6–10|47\.5|equally close/)
+  expect(loadExplanation(e, row, true).join(' ')).not.toMatch(/6–10|6 reps|10 reps/)
   expect(prior).toEqual(history)
 })
 
@@ -392,7 +458,7 @@ it('keeps a floor rep goal separate from a load change', () => {
   const capped = { ...assisted, reps: 6, sets: 6 }
   const ceiling = open(capped, [saved(Array.from({ length: 6 }, () => ({ ...done(5, 6), floor: 5 })), capped)]).e
   expect(loadExplanation(ceiling, ceiling.sets[0]!, false).join(' ')).toContain('harder variation')
-  expect(loadExplanation(ceiling, ceiling.sets[0]!, true).join(' ')).not.toMatch(/6 sets|variation|%/)
+  expect(loadExplanation(ceiling, ceiling.sets[0]!, true).join(' ')).not.toMatch(/6 sets|variation|10 reps/)
 })
 
 it('keeps late mass, two independent profiles and reopened evidence separate', () => {
@@ -413,7 +479,7 @@ it('keeps late mass, two independent profiles and reopened evidence separate', (
   restored.active!.mass = 80
   refreshAfterMass(restored, e)
   expect(e.sets[0]!.loadReason).toMatchObject({ kind: 'estimate', selected: 30 })
-  expect(loadExplanation(e, e.sets[0]!, true).join(' ')).not.toMatch(/unavailable|9 reps|28.74/)
+  expect(loadExplanation(e, e.sets[0]!, true).join(' ')).not.toMatch(/unavailable|9 reps|middle/)
   expect(row.loadReason).toMatchObject({ kind: 'fallback', massMissing: true })
 })
 
@@ -785,7 +851,12 @@ it('explains the heavier Epley tiebreak only for equal errors and rep changes', 
   expect(row.w).toBe(35)
   expect(row.loadReason).toMatchObject({ rule: 'epley', max: 45, target: 33.75, choice: 'epley', selected: 35, tie: 32.5 })
   expect(loadExplanation(e, row, false).join(' ')).toMatch(/33\.75 kg.*35 kg total gives the closest strength estimate.*32\.5 kg total was equally close. The heavier option won/)
-  expect(loadExplanation({ ...e, deload: false }, row, true).join(' ')).not.toMatch(/33\.75|32\.5|equally|heavier|10 reps/)
+  const { deload, ...unmarked } = e
+  expect(deload).toBe(true)
+  expect(loadExplanation(e, row, true).join(' ')).toMatch(/Epley 1RM target.*-10%.*45 kg/)
+  const hidden = loadExplanation(unmarked, row, true).join(' ')
+  expect(hidden).not.toMatch(/45 kg|10 reps|[0-9] reps was equally/)
+  expect(hidden).toMatch(/-10%.*33\.75 kg.*35 kg/)
 })
 
 it('explains an Epley tie resolved by fewer rep changes before comparing weights', () => {
@@ -797,7 +868,7 @@ it('explains an Epley tie resolved by fewer rep changes before comparing weights
   const text = loadExplanation(e, row, false).join(' ')
   expect(text).toMatch(/47\.5 kg total.*52\.5 kg total × 8 reps was equally close.*closer to the planned rep count/)
   expect(text).not.toMatch(/heavier option|lower value/)
-  expect(loadExplanation({ ...e, deload: false }, row, true).join(' ')).not.toMatch(/equally close|8 reps|12 reps/)
+  expect(loadExplanation({ ...e, deload: false }, row, true).join(' ')).not.toMatch(/8 reps|12 reps|[0-9] reps was equally/)
 })
 
 it('explains the Greyskull ceiling and keeps a double change separate from the configured increment', () => {

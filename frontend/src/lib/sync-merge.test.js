@@ -375,12 +375,12 @@ describe('balanceOverrides keep the choice made last', () => {
 describe('plate loading keeps the choice made last', () => {
   const SQUAT = '0043'   // barbell: per side unless you say otherwise
 
-  it('preserves two posts across JSON and sync until a newer reset', () => {
-    const saved = (kind, stamp) => clone(base({ loadKind: withLoadKind({}, '7384', kind, stamp) }))
+  it.each([['7384', false, 'none'], ['1425', true, 'single']])('preserves two posts on %s across JSON and sync until a newer reset', (id, side, fallback) => {
+    const saved = (kind, stamp) => clone(base({ loadKind: withLoadKind({}, id, kind, stamp) }))
     const phone = saved('balanced', 20)
     for (const desk of [saved('single', 10), saved(null, 30)]) {
       for (const merged of [mergeStates(phone, desk), mergeStates(desk, phone)])
-        expect(loadKindFor(merged, '7384')).toBe(desk.loadKind['7384'].kind ? 'balanced' : 'none')
+        expect(loadKindFor(merged, { id, side })).toBe(desk.loadKind[id].kind ? 'balanced' : fallback)
     }
   })
 

@@ -1,5 +1,12 @@
 // Persian UI strings. Keys are the English source strings.
 export default {
+  "{0} less assistance.": "{0} کمک کمتر.",
+  "{0} more assistance.": "{0} کمک بیشتر.",
+  "Calculation": "محاسبه",
+  "Easier": "آسان‌تر",
+  "Rounded to {0}": "پس از گرد کردن: {0}",
+  "The calculated weight is available exactly.": "وزن محاسبه‌شده دقیقاً در دسترس است.",
+  "{0} more assistance makes this set easier.": "{0} کمک بیشتر این ست را آسان‌تر می‌کند.",
   "Two posts": "دو میله",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "فقط برای میله‌های متصل که بار نامساوی را می‌پذیرند. صفحه‌های استاندارد، وزن پایه ۰ کیلوگرم، گام وزن کل {0} کیلوگرم.",
   "Add a set at the same weight.": "با همان وزنه یک ست اضافه کنید.",

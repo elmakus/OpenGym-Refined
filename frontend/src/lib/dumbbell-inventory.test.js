@@ -134,6 +134,13 @@ describe('progression over owned dumbbells', () => {
     expect(p.why[0]).toMatch(/heaviest dumbbell/)
   })
 
+  it('holds at the last load available from plates without calling them dumbbells', () => {
+    const S = state([session('2026-10-01', SQUAT, 60, [8, 8])], { plates: { kg: { 20: 1, _ts: 1 } } })
+    expect(nextPrescription(S, cfg(SQUAT), null)).toMatchObject({
+      kind: 'hold', weight: 60, why: ['No heavier option is available.'],
+    })
+  })
+
   it('double progression raises to the next bell at the top of the range, holds at the last', () => {
     const at = w => state([session('2026-10-01', CURL, w, [12, 12], { reps: 12, repsMin: 8 })])
     const up = nextPrescription(at(18), cfg(CURL, { prog: 'double', reps: 12, repsMin: 8 }), null)

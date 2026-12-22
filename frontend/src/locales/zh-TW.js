@@ -1,4 +1,11 @@
 export default {
+  "{0} less assistance.": "輔助減少 {0}。",
+  "{0} more assistance.": "輔助增加 {0}。",
+  "Calculation": "計算",
+  "Easier": "較輕鬆",
+  "Rounded to {0}": "四捨五入後：{0}",
+  "The calculated weight is available exactly.": "可直接選用算出的重量。",
+  "{0} more assistance makes this set easier.": "輔助重量增加 {0}，這組會更輕鬆。",
   "Two posts": "雙掛桿",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "僅適用於允許兩側負重不同的連動掛桿。標準槓片，基礎重量為 0 公斤，總重量以 {0} 公斤為單位調整。",
   "Add a set at the same weight.": "用相同重量多做一組。",

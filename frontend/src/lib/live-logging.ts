@@ -10,7 +10,7 @@ import { confirmRampSource, keepLiveWeight, liveReramp, rerampWarmups, withRungW
 import { forecast } from './nuzzo.ts'
 import { exView, shownWeight, viewTarget } from './ex-unit.js'
 import { loadChoices, loadKindFor } from './plates.ts'
-import { withWarmupBlock } from './warmup-ramp.js'
+import { warmupModeOf, warmupSource, withWarmupBlock } from './warmup-ramp.js'
 import { isRungRow } from './warmup-snap.js'
 import { actual, canProgress, helps, massAt, meaningOf, ordinary, shapeOf, unweighted, validLoad } from './work-evidence.ts'
 import { hasCompletedWork, isSideSet, isWarmupRow, markWarmupEdited, setSideField, syncSideAggregate, toggleSide, WEIGHT_ORIGIN_MANUAL } from './workout-model.ts'
@@ -28,7 +28,7 @@ export function weightLocked(e: Entry, i: number) {
   return (count === 2 || isSideSet(e.sets[i])) && e.sets.slice(at, at + count).some(hasCompletedWork)
 }
 
-function hideSuggestions(S: State, e: Entry) {
+export function hideSuggestions(S: State, e: Entry) {
   return S.hideSuggestedReps === true && !!S.active && !S.active.editingWorkoutId && !S.active.backfill &&
     !e.deload && modeOf(shapeOf(e)) === 'reps'
 }
@@ -182,7 +182,9 @@ export function changeSet(S: State, e: Entry, i: number, field: string, v: numbe
       const floor = barFloor(S, e.id)
       const assisted = helps(meaningOf(e))
       // Own rungs can round together or reach the work load, then split on a later edit.
-      if (v != null && ((i === 0 && prev == null) || (e.target?.warmup === 'own' && !assisted))) {
+      // Carried blocks have no rung markers and retain yesterday's manual warm-ups.
+      const generated = i === 0 || warmupModeOf(cfg) != null || e.sets.slice(0, i).some(isRungRow)
+      if (v != null && ((i === 0 && prev == null) || (!assisted && generated && warmupSource(S, cfg).kind === 'own'))) {
         e.sets = withWarmupBlock(S, cfg, e.sets, { grid: loads.ramp, floor, unit: S.unit })
       } else e.sets = liveReramp(e.sets, loads.ramp, floor, assisted)
     }

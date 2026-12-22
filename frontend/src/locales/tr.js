@@ -1,5 +1,12 @@
 // Turkish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "{0} daha az destek.",
+  "{0} more assistance.": "{0} daha fazla destek.",
+  "Calculation": "Hesaplama",
+  "Easier": "Daha kolay",
+  "Rounded to {0}": "Yuvarlanmış değer: {0}",
+  "The calculated weight is available exactly.": "Hesaplanan ağırlık tam olarak seçilebilir.",
+  "{0} more assistance makes this set easier.": "Desteğin {0} artması bu seti kolaylaştırır.",
   "Two posts": "İki pim",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Yalnızca farklı yükleri destekleyen bağlantılı pimler için. Standart plakalar, 0 kg taban ağırlığı, toplam ağırlık adımı {0} kg.",
   "Add a set at the same weight.": "Aynı ağırlıkla bir set ekle.",

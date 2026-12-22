@@ -1,5 +1,12 @@
 // Polish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "Wspomaganie mniejsze o {0}.",
+  "{0} more assistance.": "Wspomaganie większe o {0}.",
+  "Calculation": "Obliczenie",
+  "Easier": "Lżej",
+  "Rounded to {0}": "Po zaokrągleniu: {0}",
+  "The calculated weight is available exactly.": "Obliczony ciężar jest dostępny bez zmiany na sprzęcie.",
+  "{0} more assistance makes this set easier.": "Wspomaganie większe o {0} ułatwia tę serię.",
   "Two posts": "Dwa trzpienie",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Tylko dla połączonych trzpieni, które można obciążać nierówno. Standardowe talerze, masa maszyny 0 kg, łączny ciężar co {0} kg.",
   "Add a set at the same weight.": "Dodaj serię z tym samym ciężarem.",

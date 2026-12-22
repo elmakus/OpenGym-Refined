@@ -1,5 +1,12 @@
 // Indonesian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "Bantuan berkurang {0}.",
+  "{0} more assistance.": "Bantuan bertambah {0}.",
+  "Calculation": "Perhitungan",
+  "Easier": "Lebih mudah",
+  "Rounded to {0}": "Dibulatkan menjadi {0}",
+  "The calculated weight is available exactly.": "Beban hasil perhitungan tersedia persis.",
+  "{0} more assistance makes this set easier.": "Tambahan bantuan sebesar {0} membuat set ini lebih mudah.",
   "Two posts": "Dua pasak",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Hanya untuk pasak terhubung yang boleh diberi beban berbeda. Pelat standar, beban dasar 0 kg, kenaikan total {0} kg.",
   "Add a set at the same weight.": "Tambah satu set dengan beban yang sama.",

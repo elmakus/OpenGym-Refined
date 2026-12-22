@@ -1,5 +1,12 @@
 // Thai UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "แรงช่วยลดลง {0}",
+  "{0} more assistance.": "แรงช่วยเพิ่มขึ้น {0}",
+  "Calculation": "การคำนวณ",
+  "Easier": "ง่ายขึ้น",
+  "Rounded to {0}": "หลังปัดเศษ: {0}",
+  "The calculated weight is available exactly.": "สามารถเลือกน้ำหนักได้ตรงตามที่คำนวณ",
+  "{0} more assistance makes this set easier.": "แรงช่วยที่เพิ่มขึ้น {0} ทำให้เซ็ตนี้ง่ายขึ้น",
   "Two posts": "สองแกน",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "เฉพาะแกนที่เชื่อมกันและใส่น้ำหนักไม่เท่ากันได้ ใช้แผ่นมาตรฐาน น้ำหนักตั้งต้น 0 กก. ปรับน้ำหนักรวมทีละ {0} กก.",
   "Add a set at the same weight.": "เพิ่มหนึ่งเซตโดยใช้น้ำหนักเดิม",

@@ -1,6 +1,13 @@
 // Danish UI strings. Keys are the English source strings (see lib/i18n.js).
 // Started by @jonasdkgit (#1039); the strings the app learnt since were filled in by the maintainer.
 export default {
+  "{0} less assistance.": "{0} mindre hjælp.",
+  "{0} more assistance.": "{0} mere hjælp.",
+  "Calculation": "Beregning",
+  "Easier": "Lettere",
+  "Rounded to {0}": "Afrundet til {0}",
+  "The calculated weight is available exactly.": "Den beregnede vægt kan vælges præcist.",
+  "{0} more assistance makes this set easier.": "{0} mere hjælp gør sættet lettere.",
   "Two posts": "To pinde",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "Kun til sammenkoblede pinde, der tillader ulige belastning. Standardskiver, grundvægt 0 kg, samlet trin på {0} kg.",
   "Add a set at the same weight.": "Tilføj et sæt med samme vægt.",

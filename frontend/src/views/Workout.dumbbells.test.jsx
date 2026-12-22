@@ -274,6 +274,43 @@ describe('Why this weight on live Android Cards', () => {
   const key = (el, key) => act(() => { el.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true, bubbles: true })) })
   const change = fn => act(() => useStore.getState().update(fn))
 
+  it.each([[15, 'up', 'Harder'], [6, 'down', 'Easier'], [10, 'same', 'Hold']])(
+    'shows the signed training direction after %i reps without exposing the range', (n, trend, label) => {
+      start([single], { hideSuggestedReps: true })
+      type(reps(0), String(n))
+      tick(0)
+      open(1)
+      expect(popup().querySelectorAll('.load-group h4')).toHaveLength(2)
+      expect(popup().querySelector('.load-trend.' + trend)?.textContent).toBe(label)
+      expect(popup().querySelector('.load-result')?.textContent).toContain(sets()[1].w + ' kg')
+      expect(popup().textContent).not.toContain('8–12')
+      if (n !== 10) expect(popup().querySelector('.load-change.' + trend)?.textContent).toMatch(/%.* kg × .* = .* kg/)
+      else expect(popup().querySelector('.load-change')).toBeNull()
+    })
+  it('keeps a historical +4% formula neutral and the actual lower resistance red when body mass changed', () => {
+    const why = { kind: 'adp', source: { set: 1, w: 30, r: 13, d: '2026-11-15' }, min: 8, max: 12,
+      change: .04, mass: 80, sessionMass: 70, rawEntered: 28, target: 28, choice: 'direction', selected: 25 }
+    const ex = entry('0017', [{ w: 25, loadReason: why }])
+    mount([{ ...ex, loadBasis: 'assistance' }], { workoutView: 'cards', hideSuggestedReps: true }, null, true)
+    open(0)
+    expect(popup().textContent).toMatch(/80 kg − 30 kg = 50 kg.*\+4%.*70 kg − 25 kg = 45 kg/)
+    expect(popup().querySelector('.load-trend.down')?.textContent).toBe('Easier')
+    expect(popup().querySelector('.load-change')).toBeNull()
+    expect(popup().textContent).not.toMatch(/makes this set harder|8–12/)
+  })
+  it('marks reduced assistance as harder without tagging a warm-up or manual decision as progress', () => {
+    const why = { kind: 'adp', source: { set: 1, w: 30, r: 13 }, min: 8, max: 12, change: .04,
+      mass: 80, rawEntered: 28, target: 28, choice: 'direction', selected: 25 }
+    const ex = entry('0017', [{ w: 25, loadReason: why }, { w: 20, weightOrigin: 'manual', loadReason: why },
+      { w: 40, warmup: true, loadReason: { kind: 'ramp', w: 25, pct: 50, inverse: true, target: 37.5, selected: 40 } }])
+    mount([{ ...ex, loadBasis: 'assistance' }], { workoutView: 'cards', hideSuggestedReps: true }, null, true)
+    open(0)
+    expect(popup().querySelector('.load-trend.up')?.textContent).toBe('Harder')
+    expect(popup().textContent).toContain('5 kg less assistance')
+    back()
+    for (const i of [1, 2]) { open(i); expect(popup().querySelector('.load-trend')).toBeNull(); back() }
+  })
+
   it('puts only the question above the existing actions and leaves the set fields unchanged', () => {
     start()
     expect(container.querySelector('.load-info, .load-card')).toBeNull()
@@ -500,8 +537,9 @@ describe('Why this weight on live Android Cards', () => {
     const check = () => {
       open(1)
       expect(popup().textContent).toMatch(/Set 1.*25 kg.*6 reps.*below range.*22\.5 kg/)
-      if (hideSuggestedReps) expect(popup().outerHTML).not.toMatch(/8–12|23 kg|8%|target|loadReason|data-(?!icon)/i)
-      else expect(popup().textContent).toMatch(/8–12.*-8%.*23 kg.*22\.5 kg/)
+      expect(popup().textContent).toMatch(/-8%.*23 kg.*22\.5 kg/)
+      if (hideSuggestedReps) expect(popup().outerHTML).not.toMatch(/8–12|8 reps|12 reps|loadReason|data-(?!icon)/i)
+      else expect(popup().textContent).toContain('8–12')
       back()
     }
     check()
@@ -577,7 +615,8 @@ describe('Why this weight on live Android Cards', () => {
         if (!hide) change(s => { s.hideSuggestedReps = false })
         open(1)
         expect(popup().textContent).toContain(w + ' kg total is the ' + limit + ' available.')
-        if (hide) expect(popup().outerHTML).not.toMatch(/8–12|108 kg|4\.8 kg|%|target|loadReason/i)
+        expect(popup().querySelector('.load-change')).toBeNull() // capped to the same pin
+        if (hide) expect(popup().outerHTML).not.toMatch(/8–12|8 reps|12 reps|loadReason/i)
         else expect(popup().textContent).toContain('8–12')
         back()
         expect(sets()[1].w).toBe(w)
@@ -1382,6 +1421,48 @@ describe('live Cards', () => {
     tick(0)
     expect(sets().map(s => [s.w, s.done])).toEqual([[25, true], [35, false], [50, false], [50, false]])
   })
+  it.each(['own', 'auto', 'inherited'])('keeps elapsed rest attached to completed work when a %s custom ramp expands and collapses', source => {
+    const warmupRamp = [{ wp: 50, r: 8 }, { wp: 75, r: 5 }]
+    const routine = { id: 'r', ex: [{ id: '2330', sets: 2, reps: 10, weight: 5, prog: 'linear', rest: 90,
+      ...(source === 'own' ? { warmup: 'own', warmupRows: warmupRamp } : source === 'auto' ? { warmup: 'auto' } : {}) }] }
+    const S = { ...clone(DEF), routines: [routine], workoutView: 'cards', warmupAuto: 'all', warmupRamp,
+      stackWeights: { '2330': { weights: [5, 10, 15, 20, 25, 30, 35, 40] } } }
+    mount(buildSessionEntries(S, routine), S, routine.id)
+    expect(sets().map(s => s.w)).toEqual([5, 5])
+    tick(0)
+    const timer = clone(useUI.getState().timer)
+    expect(timer).toMatchObject({ forSet: 0, forIdx: 0 })
+    const performed = clone(sets()[0])
+    type(weight(0), '40')
+    expect(sets().slice(0, 2).map(s => [s.w, s.wp, s.done])).toEqual([[20, 50, false], [30, 75, false]])
+    expect(sets()[2]).toMatchObject({ w: 40, done: true, r: performed.r, at: performed.at })
+    expect(useUI.getState().timer).toEqual({ ...timer, forSet: 2 })
+    const remapped = useUI.getState().timer
+    type(weight(2), '35')
+    expect(sets().map(s => s.wp)).toEqual([50, 75, undefined, undefined])
+    expect(useUI.getState().timer).toBe(remapped)
+    type(weight(2), '5')
+    expect(sets().map(s => s.w)).toEqual([5, 5])
+    expect(sets()[0]).toMatchObject({ w: 5, done: true, r: performed.r, at: performed.at })
+    expect(useUI.getState().timer).toEqual(timer)
+  })
+
+  it('leaves another exercise’s rest untouched when an inherited custom ramp expands', () => {
+    const routine = { id: 'r', ex: [
+      { id: BENCH, sets: 2, reps: 10, weight: 10, prog: 'linear', warmup: 'none', rest: 90 },
+      { id: '2330', sets: 2, reps: 10, weight: 5, prog: 'linear' },
+    ] }
+    const S = { ...clone(DEF), routines: [routine], workoutView: 'list', warmupAuto: 'all',
+      warmupRamp: [{ wp: 50, r: 8 }, { wp: 75, r: 5 }], stackWeights: { '2330': { weights: [5, 10, 15, 20, 25, 30, 35, 40] } } }
+    mount(buildSessionEntries(S, routine), S, routine.id)
+    tick(0)
+    const timer = useUI.getState().timer
+    expect(timer).toMatchObject({ forIdx: 0, forSet: 0, owner: { id: BENCH } })
+    type(weight(2), '40')
+    expect(useStore.getState().S.active.entries[1].sets.map(s => s.w)).toEqual([20, 30, 40, 40])
+    expect(useUI.getState().timer).toBe(timer)
+  })
+
   it('keeps a logged limb and its switch timer on the same Own rung through a work correction', async () => {
     await ownRamp([], [{ wp: 50, r: 8 }, { wp: 75, r: 5 }], true)
     type(weight(0), '4')

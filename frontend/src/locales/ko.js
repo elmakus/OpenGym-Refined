@@ -1,5 +1,12 @@
 // Korean UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "보조 중량이 {0} 줄었습니다.",
+  "{0} more assistance.": "보조 중량이 {0} 늘었습니다.",
+  "Calculation": "계산",
+  "Easier": "더 쉬움",
+  "Rounded to {0}": "반올림한 값: {0}",
+  "The calculated weight is available exactly.": "계산된 무게를 그대로 선택할 수 있습니다.",
+  "{0} more assistance makes this set easier.": "보조 중량이 {0} 늘어나 이 세트가 더 쉬워집니다.",
   "Two posts": "두 축",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "양쪽 무게가 달라도 되는 연결된 축에만 사용하세요. 표준 원판, 기본 무게 0kg, 총 무게는 {0}kg 단위.",
   "Add a set at the same weight.": "같은 무게로 한 세트를 추가하세요.",

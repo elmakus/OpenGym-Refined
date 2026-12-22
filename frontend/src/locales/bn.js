@@ -1,5 +1,12 @@
 // Bengali UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "{0} less assistance.": "{0} কম সহায়তা।",
+  "{0} more assistance.": "{0} বেশি সহায়তা।",
+  "Calculation": "হিসাব",
+  "Easier": "সহজতর",
+  "Rounded to {0}": "রাউন্ড করার পর: {0}",
+  "The calculated weight is available exactly.": "ঠিক এই গণনা করা ওজনটি পাওয়া যায়।",
+  "{0} more assistance makes this set easier.": "{0} বেশি সহায়তায় এই সেটটি সহজ হয়।",
   "Two posts": "দুটি পিন",
   "Only for linked posts that allow uneven loads. Standard plates, 0 kg base, {0} kg total steps.": "শুধু সংযুক্ত পিনে অসম ওজন দেওয়া গেলে। সাধারণ প্লেট, ভিত্তি ০ কেজি, মোট ওজনের ধাপ {0} কেজি।",
   "Add a set at the same weight.": "একই ওজনে একটি সেট যোগ করুন।",

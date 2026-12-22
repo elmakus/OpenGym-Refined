@@ -18,9 +18,9 @@ import { autoHoldsFor, forecastHolds, holdPlanSec, nextAutoHold, ownerSet, ownsT
 import { EXIDX, exOr, betterWeight, isAssisted } from '../lib/exercises.ts'
 import { bestsFor, lastRowFor, oddValues } from '../lib/typo-check.js'
 import { usesBar } from '../lib/bar.ts'
-import { changeSet, completion, hiddenRepPlan, hiddenReps, keepHeld, mayLog, repStepValue, toggleLogged, visibleSet, weightLocked } from '../lib/live-logging.ts'
+import { changeSet, completion, hiddenRepPlan, hiddenReps, hideSuggestions, keepHeld, mayLog, repStepValue, toggleLogged, visibleSet, weightLocked } from '../lib/live-logging.ts'
 import { rowAfterRamp } from '../lib/warmup-ramp.js'
-import { loadChoices, stepWeight, loadKindFor, baseWeightFor, inventoryFor, rowLoad, sameLoad, plateDelta, dropGrid } from '../lib/plates.ts'
+import { loadChoices, stepWeight, loadKindFor, baseWeightFor, inventoryFor, rowLoad, sharedPostWeight, sameLoad, plateDelta, dropGrid } from '../lib/plates.ts'
 import { plateText } from '../lib/plate-text.js'
 import { effectiveRoutines, effectiveRoutineIds, dayOverridden, lastEntryFor, bestWeightFor, bestWeightForEntry, freestyleConfig, pickedExerciseConfig, setsDoneActive, setUnitsTotal, supersetUnits, unitOf, setLabel, modeOf, isBw, isPerSide, repStep, EFFORT, effortOf, warmupEffortOn, stepEffort, capEffort, insertWarmupRow, barFloor, makeWarmupAt, canBeWarmup, makeWorkAt, removeRowAt, removeLastSet, setSpanAt, copyRowAt, copySpanAt, insertRowAt, pairAdjacent, unpairSuperset, cleanupSg, pinnedNoteFor, exNoteFor, setsRepsOf, entryPlan, sessionVolume } from '../lib/history.ts'
 import { cleanNum, fmtNum, fmtPlate, fmtVol, fmtWeight, exerciseNameText, fmtDate, fmtDaysAgo, todayISO, exCount, DAYN, capFirst } from '../lib/format.ts'
@@ -258,6 +258,12 @@ function WeightMenu({ menu, owner, cur, entry, row, hide, unit, heading, draft, 
     }
   }, [open, sheet])
   const label = t('Why this weight?')
+  const layout = {}
+  const lines = open ? loadExplanation(entry, row, hide, unit, layout) : []
+  const sourceEnd = layout.sources ?? 0
+  const resultStart = layout.resultStart ?? lines.length
+  const paragraphs = (items, offset) => items.map((line, i) =>
+    <p key={i} className={offset != null && offset + i === layout.formula ? 'load-change ' + layout.trend : undefined}>{line}</p>)
   return <>
     <button {...button} ref={trigger} onMouseDown={e => { if (document.activeElement?.matches('.setrow input')) e.preventDefault() }}
       onClick={() => {
@@ -273,7 +279,21 @@ function WeightMenu({ menu, owner, cur, entry, row, hide, unit, heading, draft, 
         <div className="fin-x"><button ref={close} type="button" className="iconbtn" aria-label={t('Close')} onClick={dismiss}><Icon name="xmark" /></button></div>
         <h3 id={id}>{nameIn(heading, label)}</h3>
         <div id={id + '-body'} aria-live="polite">
-          {loadExplanation(entry, row, hide, unit).map((text, i) => <p key={i}>{text}</p>)}
+          {sourceEnd > 0 && <div className="load-group">
+            <h4><Icon name="history" />{t('Sources')}</h4>{paragraphs(lines.slice(0, sourceEnd))}
+          </div>}
+          {resultStart > sourceEnd && <div className="load-group">
+            {layout.result && <h4><Icon name="calculator" />{t('Calculation')}</h4>}
+            {paragraphs(lines.slice(sourceEnd, resultStart), sourceEnd)}
+          </div>}
+          {(layout.result || lines.length > resultStart) && <div className="load-group">
+            {layout.result && <strong className="load-result"><Icon name="dumbbell" />{t('Recommended {0}.', layout.result)}</strong>}
+            {layout.result && layout.trend && <span className={'load-trend ' + layout.trend}>
+              <Icon name={layout.trend === 'same' ? 'minus' : layout.trend === 'up' ? 'arrowUp' : 'arrowDown'} />
+              {layout.trend === 'same' ? t('Hold') : layout.trend === 'up' ? t('Harder') : t('Easier')}
+            </span>}
+            {paragraphs(lines.slice(resultStart))}
+          </div>}
         </div>
       </section>
     </div>, document.body)}
@@ -291,6 +311,14 @@ function guardHiddenReps(el) {
   }
   el.addEventListener('touchstart', guard, { passive: false })
   return () => el.removeEventListener('touchstart', guard)
+}
+
+// Reveal the native Last/Best switch for this exercise only, without recording a preference.
+function BlindReference({ label, action, children }) {
+  const [revealed, reveal] = useState(false)
+  return revealed ? children : <button type="button" className="refline small dim" aria-label={action} onClick={() => reveal(true)}>
+    <span>{label}</span><Icon name="info" />
+  </button>
 }
 
 function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, listed, dense, editing, onToggle, onToggleSide, commitRow, onField, onAddSet, onRemoveSet, onAddWarmup, onAskCoach, onRemoveSetAt, onCopySetAt, onStartTimed, onPairPrev, onPairNext, onSetRowRef, onProgressionSettings, onRest, onNoProg, onSwap, onSwapBackup, onMoveUp, onMoveDown, canMoveUp, canMoveDown, onRemoveExercise, busy }) {
@@ -651,15 +679,20 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
   const loadSeq = loadKind === 'none' ? [] : (() => {
     const inv = inventoryFor(S)
     const out = []
-    const add = (key, w) => out.push({ key, load: rowLoad(loadKind, w, base, inv), empty: loadKind === 'balanced' && w === 0 })
+    const add = (key, w, reset = false) => out.push({ key, load: rowLoad(loadKind, w, base, inv), reset: reset || (loadKind === 'balanced' && w === 0) })
     entry.sets.forEach((s, i) => {
-      let w = s.w
+      let w = s.w, reset = false
       if (perSide && isSideSet(s)) {
-        const L = s.sides.L?.w || 0, R = s.sides.R?.w || 0
-        if (L && R && L !== R) return
-        w = L || R
+        const L = s.sides.L.w, R = s.sides.R.w
+        if (loadKind === 'balanced') {
+          w = sharedPostWeight(s.sides)
+          reset = w == null && L != null && R != null
+        } else {
+          if (L && R && L !== R) return
+          w = L || R
+        }
       }
-      add(String(i), w)
+      add(String(i), w, reset)
       dropsOf(s).forEach((d, di) => add(i + ':d' + di, d.w))
     })
     return out
@@ -680,7 +713,7 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
     const L = at >= 0 ? loadSeq[at].load : null
     if (!L) return null
     let p = at - 1
-    while (p >= 0 && !loadSeq[p].load && !loadSeq[p].empty) p--
+    while (p >= 0 && !loadSeq[p].load && !loadSeq[p].reset) p--
     const prev = p >= 0 ? loadSeq[p].load : null
     if (prev && sameLoad(prev, L)) return null
     // "+" between plates: "45 + 5 per side" reads as a sum, a dot did not (Boris, 2026-09-13).
@@ -696,7 +729,7 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
       : changes(prev.plates, L.plates)
     return <div className="plateline">
       <Icon name="plate" />
-      <span>{text}{L.missing > 0 && <> · <span className="short">{t('{0} short', fmtPlate(L.missing) + ' ' + S.unit)}</span></>}</span>
+      <span>{perSide && L.kind === 'balanced' && t('Two posts') + ' · '}{text}{L.missing > 0 && <> · <span className="short">{t('{0} short', fmtPlate(L.missing) + ' ' + S.unit)}</span></>}</span>
       {moves && <span className={L.kind === 'balanced' ? 'moves posts' : 'moves'}>{moves}</span>}
     </div>
   }
@@ -1131,7 +1164,10 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
     {/* Rows set for this one workout by a coach or planner (#972, lib/session-targets.js). */}
     {entry.sessionTarget && <div className="exnote" style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}><Icon name="calendar" style={{ fontSize: 'var(--fs-footnote)', flex: 'none', transform: 'translateY(1px)' }} />
       <span>{entry.sessionTarget.by ? t('Today’s rows come from {0}. Your routine stays as it is.', entry.sessionTarget.by) : t('Today’s rows were planned for this day. Your routine stays as it is.')}</span></div>}
-    {refLine}
+    {refLine && hideSuggestions(S, entry)
+      ? <BlindReference key={[S.active.id, entryIdx, entry.id, entry.rid].join('|')}
+          label={refLabel} action={inEx(nameIn(refLabel, t('Show the sets')))}>{refLine}</BlindReference>
+      : refLine}
     {guidance && !editing && <Guidance {...(onProgressionSettings && { type: 'button', 'aria-label': inEx(t('Open exercise settings')), onClick: onProgressionSettings })} className={'progline' + (plan.kind === 'deload' ? ' warn' : '')}>
       <Icon name={plan.kind === 'up' ? 'arrowUp' : plan.kind === 'deload' || plan.prog?.deload ? 'arrowDown' : plan.kind === 'programme' ? 'calendar' : 'lightbulb'} />
       <span>{!guidance.named && <><strong>{t(guidance.policyLabel)}</strong> · </>}{t(...guidance.why)}{guidance.prog?.rpe != null && <> · {t('aim for {0}', (r => `${r.k} ${fmtNum(r.v)}`)(rpeAs(guidance.prog.rpe, effortOf(S))))}</>}</span>
@@ -1784,7 +1820,8 @@ function ActiveWorkout() {
       const error = editable ? !Number.isFinite(v) && 'load' : loads.error(v)
       if (error) warn(error)
     }
-    if (accepted && field === 'w' && e.target?.warmup === 'own') {
+    // Weight corrections can resize a custom ramp inherited from Settings too.
+    if (accepted && field === 'w') {
       const { timer } = useUI.getState()
       if (timer?.forIdx === idx && timer.forSet != null && timer.owner?.id === e.id && ownsTimer(useStore.getState(), timer.owner)) {
         const next = rowAfterRamp(e.sets, currentEntry(idx)?.sets, timer.forSet)
