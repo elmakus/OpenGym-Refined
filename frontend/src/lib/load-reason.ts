@@ -262,7 +262,7 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
       if (r.rule === 'density' && r.rest != null) lines.push(join(t('Rest'), isoRun(r.rest + ' s')))
       if (r.factor && r.target != null) {
         lines.push(join(r.rule === 'epley' && t('Epley 1RM target'), signed((r.factor - 1) * 100),
-          r.rule === 'epley' && r.max != null && amount(r.max, undefined, unit)), t('Target {0}', raw))
+          !hidden && r.rule === 'epley' && r.max != null && amount(r.max, undefined, unit)), t('Target {0}', raw))
       } else if (limit && raw === selected) lines.push(adjustment(r.choice, selected))
       else if (r.choice === 'step' && r.rule !== 'double') lines.push(adjustment(r.choice, selected))
       else lines.push(raw !== selected ? t('Target {0}', raw) : t('Recommended {0}.', selected))

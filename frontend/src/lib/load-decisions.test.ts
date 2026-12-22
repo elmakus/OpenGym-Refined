@@ -851,7 +851,12 @@ it('explains the heavier Epley tiebreak only for equal errors and rep changes', 
   expect(row.w).toBe(35)
   expect(row.loadReason).toMatchObject({ rule: 'epley', max: 45, target: 33.75, choice: 'epley', selected: 35, tie: 32.5 })
   expect(loadExplanation(e, row, false).join(' ')).toMatch(/33\.75 kg.*35 kg total gives the closest strength estimate.*32\.5 kg total was equally close. The heavier option won/)
-  expect(loadExplanation({ ...e, deload: false }, row, true).join(' ')).not.toMatch(/10 reps|[0-9] reps was equally/)
+  const { deload, ...unmarked } = e
+  expect(deload).toBe(true)
+  expect(loadExplanation(e, row, true).join(' ')).toMatch(/Epley 1RM target.*-10%.*45 kg/)
+  const hidden = loadExplanation(unmarked, row, true).join(' ')
+  expect(hidden).not.toMatch(/45 kg|10 reps|[0-9] reps was equally/)
+  expect(hidden).toMatch(/-10%.*33\.75 kg.*35 kg/)
 })
 
 it('explains an Epley tie resolved by fewer rep changes before comparing weights', () => {
