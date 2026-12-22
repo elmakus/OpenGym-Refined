@@ -276,6 +276,19 @@ it('distinguishes assistance steps after Skip, calculated changes with mass and 
   expect(zero.e.openingReason).not.toHaveProperty('floorGoal')
 })
 
+it('does not invent a single starting weight for a median of weighted-bodyweight sets', () => {
+  const belt = { ...cfg, id: '0841' }
+  const latest = saved([done(30, 10)], belt, 1, 80), older = saved([done(10, 10)], belt, 2, 80)
+  const { e } = open({ ...belt, repsMin: 6, reps: 10 }, [older, latest], {}, 80)
+  const row = e.sets[0]!
+  expect(row).toMatchObject({ w: 25, loadReason: { kind: 'estimate', inputs: [{ w: 30 }, { w: 10 }], target: 25.04, selected: 25 } })
+  for (const hide of [false, true]) {
+    const text = loadExplanation(e, row, hide).join(' ')
+    expect(text).toMatch(/30 kg added.*10 kg added.*Median.*25\.04159.*25 kg added/)
+    expect(text).not.toContain('→')
+  }
+})
+
 it('shows a reduction range only when the estimate uses less assistance than every pin', () => {
   const prior = { ...assisted, repsMin: 8, reps: 12 }
   const { e } = open(assisted, [saved([done(35, 16)], prior, 2), saved([done(30, 15)], prior)])

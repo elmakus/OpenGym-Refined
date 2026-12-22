@@ -317,8 +317,8 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
   } else if (r.kind === 'adp' && entry.loadBasis === 'assistance' && previous != null && r.selected! > previous) {
     const difference = amount(r.selected! - previous, undefined, unit)
     lines.push(equipmentOnly ? t('{0} more assistance.', difference) : t('{0} more assistance makes this set easier.', difference))
-  } else if (historical && kind === 'weighted' && previous != null && r.selected !== previous) {
-    lines.push(isoRun(weight(previous) + ' → ' + selected))
+  } else if (r.kind === 'adp' && historical && kind === 'weighted' && r.selected !== r.source.w) {
+    lines.push(isoRun(weight(r.source.w) + ' → ' + selected))
   }
   return lines.filter(Boolean)
 }
