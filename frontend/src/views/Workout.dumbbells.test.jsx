@@ -1421,6 +1421,48 @@ describe('live Cards', () => {
     tick(0)
     expect(sets().map(s => [s.w, s.done])).toEqual([[25, true], [35, false], [50, false], [50, false]])
   })
+  it.each(['own', 'auto', 'inherited'])('keeps elapsed rest attached to completed work when a %s custom ramp expands and collapses', source => {
+    const warmupRamp = [{ wp: 50, r: 8 }, { wp: 75, r: 5 }]
+    const routine = { id: 'r', ex: [{ id: '2330', sets: 2, reps: 10, weight: 5, prog: 'linear', rest: 90,
+      ...(source === 'own' ? { warmup: 'own', warmupRows: warmupRamp } : source === 'auto' ? { warmup: 'auto' } : {}) }] }
+    const S = { ...clone(DEF), routines: [routine], workoutView: 'cards', warmupAuto: 'all', warmupRamp,
+      stackWeights: { '2330': { weights: [5, 10, 15, 20, 25, 30, 35, 40] } } }
+    mount(buildSessionEntries(S, routine), S, routine.id)
+    expect(sets().map(s => s.w)).toEqual([5, 5])
+    tick(0)
+    const timer = clone(useUI.getState().timer)
+    expect(timer).toMatchObject({ forSet: 0, forIdx: 0 })
+    const performed = clone(sets()[0])
+    type(weight(0), '40')
+    expect(sets().slice(0, 2).map(s => [s.w, s.wp, s.done])).toEqual([[20, 50, false], [30, 75, false]])
+    expect(sets()[2]).toMatchObject({ w: 40, done: true, r: performed.r, at: performed.at })
+    expect(useUI.getState().timer).toEqual({ ...timer, forSet: 2 })
+    const remapped = useUI.getState().timer
+    type(weight(2), '35')
+    expect(sets().map(s => s.wp)).toEqual([50, 75, undefined, undefined])
+    expect(useUI.getState().timer).toBe(remapped)
+    type(weight(2), '5')
+    expect(sets().map(s => s.w)).toEqual([5, 5])
+    expect(sets()[0]).toMatchObject({ w: 5, done: true, r: performed.r, at: performed.at })
+    expect(useUI.getState().timer).toEqual(timer)
+  })
+
+  it('leaves another exercise’s rest untouched when an inherited custom ramp expands', () => {
+    const routine = { id: 'r', ex: [
+      { id: BENCH, sets: 2, reps: 10, weight: 10, prog: 'linear', warmup: 'none', rest: 90 },
+      { id: '2330', sets: 2, reps: 10, weight: 5, prog: 'linear' },
+    ] }
+    const S = { ...clone(DEF), routines: [routine], workoutView: 'list', warmupAuto: 'all',
+      warmupRamp: [{ wp: 50, r: 8 }, { wp: 75, r: 5 }], stackWeights: { '2330': { weights: [5, 10, 15, 20, 25, 30, 35, 40] } } }
+    mount(buildSessionEntries(S, routine), S, routine.id)
+    tick(0)
+    const timer = useUI.getState().timer
+    expect(timer).toMatchObject({ forIdx: 0, forSet: 0, owner: { id: BENCH } })
+    type(weight(2), '40')
+    expect(useStore.getState().S.active.entries[1].sets.map(s => s.w)).toEqual([20, 30, 40, 40])
+    expect(useUI.getState().timer).toBe(timer)
+  })
+
   it('keeps a logged limb and its switch timer on the same Own rung through a work correction', async () => {
     await ownRamp([], [{ wp: 50, r: 8 }, { wp: 75, r: 5 }], true)
     type(weight(0), '4')

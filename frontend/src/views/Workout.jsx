@@ -1820,7 +1820,8 @@ function ActiveWorkout() {
       const error = editable ? !Number.isFinite(v) && 'load' : loads.error(v)
       if (error) warn(error)
     }
-    if (accepted && field === 'w' && e.target?.warmup === 'own') {
+    // Weight corrections can resize a custom ramp inherited from Settings too.
+    if (accepted && field === 'w') {
       const { timer } = useUI.getState()
       if (timer?.forIdx === idx && timer.forSet != null && timer.owner?.id === e.id && ownsTimer(useStore.getState(), timer.owner)) {
         const next = rowAfterRamp(e.sets, currentEntry(idx)?.sets, timer.forSet)
