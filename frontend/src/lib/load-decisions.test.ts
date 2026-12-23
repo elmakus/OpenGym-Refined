@@ -402,6 +402,35 @@ it.each([0, 45])('retains a work rest override of %i while applying the late mas
   expect(loadExplanation(restored, restored.sets[3]!, false).join(' ')).not.toContain('Body weight unavailable')
 })
 
+it.each([[69, 'down'], [71, 'up'], [null, undefined]] as const)(
+  'freezes the reason for an untouched assisted hold when the mass answer is %s', (mass, expected) => {
+    const prior = saved([done(30, 8)], assisted, 1, 70)
+    const { S, active, e } = open(assisted, [prior], {}, null)
+    active.mass = mass
+    active.massPrompt = 'answered'
+    refreshAfterMass(S, e)
+    const restored: Entry = JSON.parse(stateJson(S)).active.entries[0]
+    const row = restored.sets[0]!
+    const layout: NonNullable<Parameters<typeof loadExplanation>[4]> = {}
+    const text = loadExplanation(restored, row, true, 'kg', layout).join(' ')
+    expect(row.w).toBe(30)
+    expect(layout.trend).toBe(expected)
+    if (mass == null) expect(text).not.toContain('This workout')
+    else expect(text).toContain(`${mass} kg − 30 kg = ${mass - 30} kg`)
+  },
+)
+
+it.each(['manual', 'completed'] as const)('preserves the %s assisted first row on a late weigh-in', state => {
+  const { S, active, e } = open(assisted, [saved([done(30, 8)], assisted, 1, 70)], {}, null)
+  if (state === 'manual') expect(changeSet(S, e, 0, 'w', 25)).toBe(true)
+  else log(S, e, 0, 8)
+  const before = structuredClone(e.sets[0])
+  active.mass = 69
+  active.massPrompt = 'answered'
+  refreshAfterMass(S, e)
+  expect(e.sets[0]).toEqual(before)
+})
+
 it.each([50, 70])('keeps only genuine assisted alternatives after a late %i kg weigh-in', mass => {
   const prior = saved([done(55, 18)], assisted)
   const history = structuredClone(prior)
