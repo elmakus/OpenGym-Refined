@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { loadExplanation } from './load-reason.ts'
 import { loadChoices } from './plates.ts'
 import { nextPrescription, plannedOf, policyFor } from './progression.ts'
 import { buildSessionEntries } from './session-start.js'
@@ -181,4 +182,30 @@ it('refuses a live swap if the replacement cannot express the slot time target w
   expect(swap(scalar, front)).toBeNull()
   expect(swap({ ...front, secMax: 25 }, side)).toBeNull()
   expect(swap(front, { ...side, bodyweight: false })).toBeNull()
+})
+
+it.each([
+  [front, null, 'baseline', 0, 30], [front, [30, 30], 'full time', 1, 35],
+  [front, [60, 60], 'Heavier load', 1.25, 30], [side, [60, 60, 60, 60], 'Heavier load', 1.25, 30],
+  [side, [60, 60, 60, 25], 'Targets stay', 1, 30],
+])('freezes the actual timed load reason in editable rows (%j, %j)', (cfg, seconds, why, w, sec) => {
+  const S = seconds ? state(cfg, logged(cfg, 30, 1, seconds)) : state(cfg)
+  const [e] = buildSessionEntries(S, S.routines[0])
+  expect(e.sets[0]).toMatchObject({ sec, w })
+  expect(e.sets[0].loadReason?.kind).toBe('time-load')
+  const resumed = JSON.parse(JSON.stringify(e)), result = loadExplanation(resumed, resumed.sets[0], true).join(' ')
+  expect(result).toContain(why)
+  expect(result).toContain(w + ' kg')
+  expect(result).not.toMatch(/%|reps/i)
+  if (cfg.side) expect(e.sets.map(s => !!s.loadReason)).toEqual([true, false, true, false])
+})
+it('distinguishes all holds at the equipment cap from incomplete/mixed work', () => {
+  const e = logged(front, 60, 2.5, [60, 60])
+  for (const mixed of [false, true]) {
+    if (mixed) e.sets[1].w = 1
+    const S = state(front, e), [built] = buildSessionEntries(S, S.routines[0])
+    const text = loadExplanation(built, built.sets[0], true).join(' ')
+    expect(text).toContain(mixed ? 'Targets stay' : 'No heavier option is available')
+    if (mixed) expect(text).not.toMatch(/Every set|full time|heavier/i)
+  }
 })

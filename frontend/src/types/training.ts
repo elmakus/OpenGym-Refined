@@ -141,6 +141,7 @@ export type LoadReason = Readonly<LoadChoice & { selected: number | null } & (
       left?: LoadChoice & { selected: number }; right?: LoadChoice & { selected: number } }
   | ({ kind: 'fallback'; massMissing?: true } & Observation)
   | { kind: 'inherit'; set: number }
+  | { kind: 'time-load'; why: Why; sec: number; prior?: { d?: string; w: number; sec: number; met: boolean } }
   | { kind: 'lighter'; w: number; pct: number }
   | { kind: 'ramp'; w: number; pct?: number; from?: number; inverse?: boolean; loggedFrom?: number }
   | { kind: 'estimate'; inputs: Observation[]; midpoint: number; estimate: number }

@@ -150,6 +150,17 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
   }
 
   switch (r.kind) {
+    case 'time-load': {
+      if (!Array.isArray(r.why) || typeof r.why[0] !== 'string' || !Number.isSafeInteger(r.sec) || r.sec <= 0) return [...lines, unavailable]
+      const p = r.prior
+      if (p) {
+        if (!Number.isFinite(p.w) || p.w < 0 || !Number.isSafeInteger(p.sec) || p.sec <= 0) return [...lines, unavailable]
+        const hold = join(weight(p.w), t('{0}s hold', (p.met ? '≥ ' : '') + p.sec))
+        source(join(date(p.d), p.met ? hold : t('Target {0}', hold)))
+      }
+      lines.push(t(...r.why), t('Target {0}', join(selected, t('{0}s hold', r.sec))))
+      break
+    }
     case 'plan': source(t('Your plan specified {0}.', raw)); break
     case 'session': source(join(t('This workout'), t('Target {0}', raw))); break
     case 'confirmed': source(t('You previously confirmed {0}.', raw)); break
@@ -235,7 +246,15 @@ export function loadExplanation(entry: Entry, row: SetRow, hideSuggestedReps: bo
         if (r.target === r.selected && !limit) lines.push(t('The calculated weight is available exactly.'))
         else if (limit && raw === selected) lines.push(adjustment(r.choice, selected))
       } else if (r.choice === 'step' || limit) lines.push(adjustment(r.choice, selected))
-      else lines.push(raw === selected ? t('Keep the same load of {0}.', raw) : t('Target {0}', raw))
+      else {
+        const help = entry.loadBasis === 'assistance' && a.d != null
+        const prior = help ? effectiveLoad('assisted', a.w, frozenMass(r.mass)) : null
+        if (prior != null && r.sessionMass != null && r.mass !== r.sessionMass) {
+          const kg = (n: number) => amount(n, undefined, unit, precise)
+          lines.push(join(t('Resistance') + ': ' + isoRun(kg(r.mass!) + ' − ' + kg(a.w) + ' = ' + kg(prior))))
+        }
+        lines.push(raw !== selected ? t('Target {0}', raw) : help ? t('Recommended {0}.', raw) : t('Keep the same load of {0}.', raw))
+      }
       if (r.floorGoal && r.floorSets) {
         const check = r.floorCheck
         if (check && !hidden) lines.push(join(tn('{0} set', '{0} sets', check.sets) + ' × ' + reps(check.goal),

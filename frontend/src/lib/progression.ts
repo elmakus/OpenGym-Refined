@@ -476,12 +476,17 @@ export function validTimeLoad(cfg: ExerciseCfg): cfg is ExerciseCfg & { sec: num
     Number.isSafeInteger(inc) && inc > 0 && cleanWeights(cfg.timeLoadWeights, true).length > 0
 }
 
-function timeLoadPrescription(S: State, cfg: ExerciseCfg, routine: Routine | null | undefined, loads: ReturnType<typeof loadChoices>): Prescription {
+function timeLoadPrescription(S: State, cfg: ExerciseCfg, routine: Routine | null | undefined, loads: ReturnType<typeof loadChoices>, capture?: CaptureLoad): Prescription {
   const policy = 'time-load'
   if (!validTimeLoad(cfg)) return { policy, kind: 'off' }
   const low = cfg.sec, high = cfg.secMax
   // A missing target must not inherit the new slot's policy as historical evidence.
   const last = sessionsFor(S, cfg.id, { mode: 'time' }, routine?.id).filter(s => s.mode === 'time').at(-1)
+  const prescribe = (kind: 'first' | 'hold' | 'up', sec: number, weight: number, why: Why,
+    prior?: { w: number; sec: number; met: boolean }): Prescription => {
+    capture?.({ kind: 'time-load', selected: weight, sec, why, ...(prior ? { prior: { d: last?.d, ...prior } } : {}) })
+    return { policy, kind, sec, weight, why }
+  }
   // An unstamped hold or a different cycle cannot earn a promotion. A step edit
   // alone leaves the cycle intact: today's step is applied to the last goal.
   if (!last || (routine?.id && !lastAcrossRoutines(S) && last.rid !== routine.id) ||
@@ -489,22 +494,24 @@ function timeLoadPrescription(S: State, cfg: ExerciseCfg, routine: Routine | nul
       !canTimeLoad({ ...last.target, id: cfg.id }) || isPerSide(last.target) !== isPerSide(cfg) ||
       planChanged(last.planned, cfg) || last.target.secMax !== high ||
       !Number.isSafeInteger(last.goal) || last.goal < low || last.goal > high || !loads.valid(last.target.weight)) {
-    return { policy, kind: 'first', sec: low, weight: loads.valid(cfg.weight) ? cfg.weight : 0,
-      why: last ? ['Plan changed, so starting from your new target.'] : ['Nothing logged yet, so this session sets the baseline.'] }
+    return prescribe('first', low, loads.valid(cfg.weight) ? cfg.weight : 0,
+      last ? ['Plan changed, so starting from your new target.'] : ['Nothing logged yet, so this session sets the baseline.'])
   }
   const w = last.timeLoadWeight
   if (!last.ok || !loads.valid(w)) {
-    return { policy, kind: 'hold', sec: last.goal, weight: last.target.weight, why: ['Targets stay where you set them.'] }
+    return prescribe('hold', last.goal, last.target.weight, ['Targets stay where you set them.'],
+      { w: last.target.weight, sec: last.goal, met: false })
   }
   if (last.held?.every(sec => sec >= high)) {
     const next = loads.step(w, 1)
     if (loads.valid(next) && next > w) {
-      return { policy, kind: 'up', sec: low, weight: next, why: ['Heavier load. Start again at {0}s.', low] }
+      return prescribe('up', low, next, ['Heavier load. Start again at {0}s.', low], { w, sec: high, met: true })
     }
-    return { policy, kind: 'hold', sec: high, weight: w, why: ['No heavier option is available.'] }
+    return prescribe('hold', high, w, ['No heavier option is available.'], { w, sec: high, met: true })
   }
   const sec = Math.min(high, last.goal + (cfg.inc ?? DEFAULT_SEC_INCREMENT))
-  return { policy, kind: 'up', sec, weight: w, why: ['Held every set for the full time. Target goes up by {0}s.', sec - last.goal] }
+  return prescribe('up', sec, w, ['Held every set for the full time. Target goes up by {0}s.', sec - last.goal],
+    { w, sec: last.goal, met: true })
 }
 
 // --- triple progression (issue #179) ---------------------------------------------------------
@@ -652,7 +659,7 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
   const mode = modeOf(cfg)
   const policy = policyFor(cfg, routine, mode, profileRule(S))
   if (policy === 'adp') return adpPrescription(S, cfg, first, MAX_BW_SETS, supplied, capture)
-  if (policy === 'time-load') return timeLoadPrescription(S, cfg, routine, supplied ?? loadChoices(S, cfg))
+  if (policy === 'time-load') return timeLoadPrescription(S, cfg, routine, supplied ?? loadChoices(S, cfg), capture)
   // An exercise kept per gym (#988, lib/gym-split.js) progresses from this gym's (or brand's)
   // sessions only: 15 kg on one cable stack says nothing about the next weight on another.
   S = gymSplitView(S, cfg?.id)

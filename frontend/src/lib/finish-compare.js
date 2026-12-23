@@ -6,6 +6,7 @@ import { isWarmupRow, isFailureSet, isSideSet, dropsOf } from './workout-model.t
 import { buildPlannedEntry } from './session-start.js'
 import { canonicalExId } from './exercises.ts'
 import { actual, canProgress, compatible, helps, indexedWork, meaningOf, massAt, unweighted } from './work-evidence.ts'
+import { effectiveLoad } from './nuzzo.ts'
 import { adpHistory, adpResults } from './adp.ts'
 import { materialize } from './exercise-groups.ts'
 import { workoutAt, modeOf, burstRepsOf, entryRoutineId } from './history.ts'
@@ -89,12 +90,20 @@ function compareAdp(st, w, e, routine, cfg) {
   const today = performed(e)
   if (!today.length) return null
   const anchor = adpResults(st, e, w)?.anchor
-  const prior = adpHistory({ ...st, active: w }, e).find(p => compatible(p.entry, e))?.entry
-  const sign = helps(meaningOf(e)) ? -1 : 1
-  const last = prior ? performed(prior) : null
-  const lastId = prior && canonicalExId(prior.id) !== canonicalExId(e.id) ? prior.id : null
-  const prev = prior && actual(indexedWork(prior.sets)[0])
-  const trend = anchor && prev ? Math.sign(sign * (anchor.w - prev.w) || anchor.r - prev.r) : null
+  const prior = adpHistory({ ...st, active: w }, e).find(p => compatible(p.entry, e))
+  const last = prior ? performed(prior.entry) : null
+  const lastId = prior && canonicalExId(prior.entry.id) !== canonicalExId(e.id) ? prior.entry.id : null
+  const prev = prior && actual(indexedWork(prior.entry.sets)[0])
+  let trend = null
+  if (anchor && prev) {
+    const kind = meaningOf(e)
+    if (kind === 'assisted') {
+      // A smaller pin is not necessarily harder across weigh-ins. Only compare frozen masses.
+      const before = effectiveLoad(kind, prev.w, massAt({}, prior.workout))
+      const after = effectiveLoad(kind, anchor.w, massAt({}, w))
+      if (before != null && after != null) trend = Math.sign(Math.abs(after - before) > 1e-8 ? after - before : anchor.r - prev.r)
+    } else trend = Math.sign((helps(kind) ? -1 : 1) * (anchor.w - prev.w) || anchor.r - prev.r)
+  }
   return { id: e.id, today, last, lastId, trend, next: nextPlan(st, w, e, routine, cfg, anchor), adp: true }
 }
 

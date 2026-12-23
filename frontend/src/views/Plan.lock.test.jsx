@@ -349,3 +349,20 @@ it('shows the Time + load range in the locked routine without allowing edits', (
   expect(button('Save')).toBeUndefined()
   expect(button('Unlock editing')).toBeTruthy()
 })
+
+it.each([
+  ['0652', { reps: 8, repsMax: 12 }, /3 × 8–12/],
+  ['1241', { bodyweight: true, side: true, reps: 16, repsMax: 24 }, /3 × 16–24 · 8–12\/side/],
+  ['0025', { bodyweight: true, reps: 8, repsMax: 12 }, /3 × 8–12/],
+  ['0652', { bodyweight: false, reps: 12, repsMin: 8, repsMax: 20 }, /3 × 8–12/],
+  ['0652', { bodyweight: true, reps: 8 }, /3 × 8(?!–)/],
+])('locked Android Details show the stored range without changing it (%s, %j)', (id, bounds, expected) => {
+  const cfg = { id, mode: 'reps', sets: 3, ...bounds }
+  useStore.getState().update(s => { s.routines[0].ex = [cfg] })
+  const before = structuredClone(state().routines)
+  open(); click(find('[data-row-open]'))
+  const summary = find('.sheet .item .ss').textContent
+  expect(summary).toMatch(expected)
+  if (cfg.side) expect(summary).toMatch(/side/i)
+  expect(state().routines).toEqual(before)
+})

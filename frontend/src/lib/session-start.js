@@ -117,6 +117,9 @@ export function refreshAfterMass(S, e) {
   const touched = row => hasCompletedWork(row) || row.rechecked || row.edited || row.note || row.tag || row.media ||
     (isWarmupRow(row) && row.restSec != null) || row.weightOrigin || row.repOrigin || row.sides?.L?.repOrigin || row.sides?.R?.repOrigin
   const kind = planned?.resistance
+  // Replace, don't mutate: a completed row can still point to the opening decision.
+  if (kind === 'assisted' && S.active.mass != null && e.openingReason?.kind === 'adp')
+    e.openingReason = { ...e.openingReason, sessionMass: S.active.mass }
   if (S.active.mass == null || plan?.policy !== 'adp' || plan.kind !== 'first' ||
       !(kind === 'weighted' || (kind === 'assisted' && stackOf(S, e.id).length)) ||
       !canProgress(S.active, e) || sets.some(touched)) return refreshAdp(S, e)
