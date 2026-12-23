@@ -2,7 +2,7 @@
 // including after resume or Undo. UI drafts are never historical observations.
 import type { Entry, SetRow, State } from '../types/model.ts'
 import type { Side } from '../types/training.ts'
-import { refreshAdp } from './adp.ts'
+import { adpHistory, refreshAdp } from './adp.ts'
 import { barFloor } from './history/build-sets.ts'
 import { modeOf, repStep } from './history/modes.ts'
 import { cascadeWeight, setSpanAt } from './history/row-edit.ts'
@@ -12,7 +12,7 @@ import { exView, shownWeight, viewTarget } from './ex-unit.js'
 import { loadChoices, loadKindFor } from './plates.ts'
 import { warmupModeOf, warmupSource, withWarmupBlock } from './warmup-ramp.js'
 import { isRungRow } from './warmup-snap.js'
-import { actual, canProgress, helps, massAt, meaningOf, ordinary, shapeOf, unweighted, validLoad } from './work-evidence.ts'
+import { actual, canProgress, compatible, helps, indexedWork, massAt, meaningOf, ordinary, shapeOf, unweighted, validLoad, workFact } from './work-evidence.ts'
 import { hasCompletedWork, isSideSet, isWarmupRow, markWarmupEdited, setSideField, syncSideAggregate, toggleSide, WEIGHT_ORIGIN_MANUAL } from './workout-model.ts'
 
 export function mayLog(e: Entry, i: number, side?: Side) {
@@ -54,17 +54,44 @@ export function visibleSet(S: State, e: Entry, row: SetRow): SetRow | null {
   return { ...row, r: undefined, sides: { L: hideL ? { ...L, r: undefined } : L, R: hideR ? { ...R, r: undefined } : R } }
 }
 
-export function repStepValue(S: State, e: Entry, i: number, direction: number, side?: Side): [number, 'revealed' | 'manual'] {
+// Match entered loads (including assistance pins). Mass still governs legality and ADP.
+export function plateauReps(S: State, e: Entry, loads = loadChoices(S, shapeOf(e))) {
+  const goals = new Map<SetRow, number>()
+  if (!hideSuggestions(S, e) || !canProgress(S.active!, e) || e.planned?.policy !== 'adp') return goals
+  const work = e.sets.filter(ordinary)
+  const first = work[0]
+  const anchor = isSideSet(first) ? first.sides.L.w : first?.w
+  if (!loads.valid(anchor) || (isSideSet(first) && first.sides.R.w !== anchor)) return goals
+  let matches = 0
+  for (const { entry, mass } of adpHistory(S, e)) {
+    if (!compatible(entry, e)) continue
+    const rows = indexedWork(entry.sets)
+    if (workFact(entry, rows[0], mass)?.w !== anchor) break
+    matches++
+    for (const [i, row] of work.entries()) {
+      for (const side of isSideSet(row) ? ['L', 'R'] as const : [undefined]) {
+        const part = side ? row.sides![side]! : row
+        if (part.w !== anchor || !hiddenReps(S, e, row, part)) continue
+        const fact = workFact(entry, rows[i], mass, side)
+        if (fact?.w === anchor) goals.set(part, Math.max(goals.get(part) ?? 0, fact.r + 1))
+      }
+    }
+  }
+  if (matches < 2) goals.clear()
+  return goals
+}
+
+export function repStepValue(S: State, e: Entry, i: number, direction: number, side?: Side, goal?: number): [number, 'revealed' | 'manual'] {
   const row = e.sets[i]!, part = side ? row.sides![side]! : row
-  if (hiddenReps(S, e, row, part)) {
+  if (goal == null && hiddenReps(S, e, row, part)) {
     const ordinal = e.sets.filter(ordinary).indexOf(row)
     const estimate = ordinal >= 0 ? forecast(S, e, ordinal, part.w ?? null, side) : null
     return [estimate ?? part.r ?? 0, 'revealed']
   }
-  return [Math.max(0, (part.r || 0) + direction * (side ? 1 : repStep(e.target))), 'manual']
+  return [Math.max(0, (goal ?? (part.r || 0)) + direction * (side ? 1 : repStep(e.target))), 'manual']
 }
 
-type CheckResult = { error?: 'order' | 'reps' | 'load' | 'missing' | 'assistance' | 'duration'; copy?: number }
+type CheckResult = { error?: 'order' | 'reps' | 'load' | 'missing' | 'assistance' | 'duration'; copy?: number; goal?: number }
 
 export function keepHeld(row: SetRow, seconds: number, plan: number) {
   row.sec = seconds
@@ -72,7 +99,7 @@ export function keepHeld(row: SetRow, seconds: number, plan: number) {
   if (!row.done) row.planSec ??= plan
 }
 
-export function completion(S: State, e: Entry, i: number, side?: Side, playing?: 'play' | 'auto' | 'preview'): CheckResult {
+export function completion(S: State, e: Entry, i: number, side?: Side, playing?: 'play' | 'auto' | 'preview', goal?: number): CheckResult {
   const row = e?.sets?.[i]
   const part = side ? row?.sides?.[side] : row
   if ((S.active?.massPrompt === 'pending' && playing !== 'preview') || !row || !part || isSideSet(row) !== !!side) return { error: 'order' }
@@ -86,22 +113,26 @@ export function completion(S: State, e: Entry, i: number, side?: Side, playing?:
     if (error) return { error }
   }
   if (mode !== 'reps') return {}
-  if (hiddenReps(S, e, row, part)) {
+  const hidden = hiddenReps(S, e, row, part)
+  if (hidden && goal == null) {
     const source = actual(e.sets[i - 1], side)
     return source ? { copy: source.r } : { error: 'reps' }
   }
-  return Number.isInteger(part.r) && part.r! > 0 ? {} : { error: 'reps' }
+  const reps = hidden ? goal : part.r
+  if (!Number.isInteger(reps) || reps! <= 0) return { error: 'reps' }
+  return hidden ? { goal } : {}
 }
 
-export function toggleLogged(S: State, e: Entry, i: number, side?: Side) {
-  const { copy, error } = completion(S, e, i, side)
+export function toggleLogged(S: State, e: Entry, i: number, side?: Side, shown?: number) {
+  const { copy, goal, error } = completion(S, e, i, side, undefined, shown)
   if (error) return false
   const row = e.sets[i]!
   const part = side ? row.sides![side]! : row
-  if (copy != null) {
+  const reps = goal ?? copy
+  if (reps != null) {
     part.repOrigin = 'copied'
     part.repSeed = part.r
-    part.r = copy
+    part.r = reps
   } else if (part.done && part.repOrigin === 'copied') {
     part.r = part.repSeed
     delete part.repOrigin

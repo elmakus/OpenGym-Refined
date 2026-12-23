@@ -18,7 +18,7 @@ import { autoHoldsFor, forecastHolds, holdPlanSec, nextAutoHold, ownerSet, ownsT
 import { EXIDX, exOr, betterWeight, isAssisted } from '../lib/exercises.ts'
 import { bestsFor, lastRowFor, oddValues } from '../lib/typo-check.js'
 import { usesBar } from '../lib/bar.ts'
-import { changeSet, completion, hiddenRepPlan, hiddenReps, hideSuggestions, keepHeld, mayLog, repStepValue, toggleLogged, visibleSet, weightLocked } from '../lib/live-logging.ts'
+import { changeSet, completion, hiddenRepPlan, hiddenReps, hideSuggestions, keepHeld, mayLog, plateauReps, repStepValue, toggleLogged, visibleSet, weightLocked } from '../lib/live-logging.ts'
 import { rowAfterRamp } from '../lib/warmup-ramp.js'
 import { loadChoices, stepWeight, loadKindFor, baseWeightFor, inventoryFor, rowLoad, sharedPostWeight, sameLoad, plateDelta, dropGrid } from '../lib/plates.ts'
 import { plateText } from '../lib/plate-text.js'
@@ -577,6 +577,11 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
   // Resistance bands per set (lib/bands.js): band equipment, or switched on in the exercise's settings.
   const bandsHere = mode === 'reps' && usesBands(S, entry.id, entry.target)
   const loads = loadChoices(S, cfg)
+  const goals = androidCards ? plateauReps(S, entry, loads) : null
+  const repInput = (row, side) => {
+    const part = side ? row.sides[side] : row
+    if (goals && hiddenReps(S, entry, row, part)) return { w: part.w, goal: goals.get(part) }
+  }
   const loadStep = loads.inc
   // A selected pin or an actual load held by ADP can fall between native steps.
   const exactLoad = loads.list != null || entry.planned?.policy === 'adp'
@@ -632,7 +637,8 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
   // with no ceiling, as they always did.
   const bump = (i, col, dir, side) => {
     if (locked(i, side, col.f)) return
-    i = commitRow(i)?.i
+    const shown = col.f === 'r' && repInput(entry.sets[i], side)
+    i = commitRow(i, side, shown)?.i
     if (i == null) return
     const st = exView(useStore.getState().S, entry.id)
     const current = st.active?.entries?.[entryIdx]
@@ -641,7 +647,7 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
     const cur = valueOf(col, side ? row.sides?.[side] : row)
     if (col.f === 'w') return onField(i, 'w', stepLoad(cur, col.step, dir), side)
     if (col.f === 'r') {
-      const [reps, origin] = repStepValue(st, current, i, dir, side)
+      const [reps, origin] = repStepValue(st, current, i, dir, side, shown?.goal)
       return onField(i, 'r', reps, side, origin)
     }
     const next = Math.max(0, Math.round(((viewOf(col, cur) || 0) + dir * col.step) * 100) / 100)
@@ -659,7 +665,7 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
       {wc.steppers && <button disabled={disabled} aria-label={inSet(s, i, nameIn(col.hd, t('Decrease')), side)} onClick={() => bump(i, col, -1, side)}><Icon name="minus" /></button>}
       <span className="val"><NumberField decimal={col.dec} nullable={col.opt || weight} disabled={disabled}
         strict={weight} commitOnBlur={weight || (col.f === 'r' && part.done && !pastLog(S.active))}
-        value={hide ? '' : value ?? ''} aria-label={inSet(s, i, col.hd, side)}
+        value={hide ? goals?.get(part) ?? '' : value ?? ''} aria-label={inSet(s, i, col.hd, side)}
         onChange={v => onField(i, col.f, col.store ? col.store(v) : v, side)} /></span>
       {wc.steppers && <button disabled={disabled} aria-label={inSet(s, i, nameIn(col.hd, t('Increase')), side)} onClick={() => bump(i, col, 1, side)}><Icon name="plus" /></button>}
     </div>
@@ -1017,7 +1023,7 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
       {cell(s, i, col1, 'w', side)}
       {col2 && cell(s, i, col2, 'r', side)}
       {col3 && sideEffortCell(s, sd, i, side, col3)}
-      <Check disabled={locked(i, side)} checked={sd.done} label={doneSay(s, i, side)} onChange={() => onToggleSide(i, side)} />
+      <Check disabled={locked(i, side)} checked={sd.done} label={doneSay(s, i, side)} onChange={() => onToggleSide(i, side, undefined, repInput(s, side))} />
     </div>
   }
   // A side's own drop-set/rest-pause sub-rows (issue #60): the intensifier is logged per limb, so
@@ -1077,7 +1083,7 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
           set off itself. The checkbox stays for anyone who timed it on their own watch. */}
       {timed && !editing && <button className="setgo" aria-label={inSet(s, i, t('Start set'))} disabled={locked(i) || s.done || !!working}
         onClick={() => onStartTimed(i)}><Icon name="play" /></button>}
-      <Check disabled={locked(i)} checked={s.done} tour="tick" label={doneSay(s, i)} onChange={() => onToggle(i)} />
+      <Check disabled={locked(i)} checked={s.done} tour="tick" label={doneSay(s, i)} onChange={() => onToggle(i, undefined, repInput(s))} />
     </div>
   )
   // Swipe on sets (v1.3.11, Settings → Workout): a set row swiped toward the start of the line is
@@ -1181,6 +1187,9 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
       // A blur before mouseup can insert warmups and move the button away from the tap.
       if (document.activeElement?.matches('.setrow .w input') &&
           event.target.closest('[role=checkbox], .setrow .stp button')) event.preventDefault()
+      // Let commitRow settle a correction before ADP changes the target under the tap.
+      if (androidCards && entry.planned?.policy === 'adp' && hideSuggestions(S, entry) &&
+          document.activeElement?.matches('.setrow .r input') && event.target.closest('[role=checkbox], .setrow .r button')) event.preventDefault()
     }}>
       {/* the header carries the same eff3/timed sizing as the rows, or the labels drift off their
           columns; over L/R rows it also has to skip the side badge that sits in front of the weight cell */}
@@ -2033,9 +2042,9 @@ function ActiveWorkout() {
       onCopySetAt: i => copyActiveSet(idx, i),
     }),
     busy: working,
-    onToggle: (i, onFocusProgress) => toggle(idx, i, undefined, { onFocusProgress, checkTypo: true }),
-    onToggleSide: (i, side, onFocusProgress) => toggle(idx, i, side, { onFocusProgress, checkTypo: true }),
-    commitRow: i => commitRow(idx, i),
+    onToggle: (i, onFocusProgress, shown) => toggle(idx, i, undefined, { onFocusProgress, checkTypo: true, shown }),
+    onToggleSide: (i, side, onFocusProgress, shown) => toggle(idx, i, side, { onFocusProgress, checkTypo: true, shown }),
+    commitRow: (i, side, shown) => commitRow(idx, i, side, shown),
     onField: (i, f, v, side, origin) => setField(idx, i, f, v, side, origin),
     onMutateSet: (i, fn) => mutEntry(idx, entry => { entry.sets[i] = fn(entry.sets[i]) }),
     // Only with the Coach set up and agreed to, live (not a past workout), and something left to do.
@@ -2494,7 +2503,7 @@ function ActiveWorkout() {
     // Spoken cues (Settings → Timer alerts → Voice): the style's line for a record, or a clip.
     cues.record()
   }
-  const commitRow = (idx, i) => {
+  const commitRow = (idx, i, side, shown) => {
     const before = currentEntry(idx)?.sets
     if (before == null) return
     // Ticking a set ends the typing in that row: drop the keyboard before the rest timer, the
@@ -2508,25 +2517,35 @@ function ActiveWorkout() {
     if (!e || (blocked?.idx === idx && blocked.i === setSpanAt(e.sets, i)[0])) return
     if (!editable) i = rowAfterRamp(before, e.sets, i)
     if (i < 0) return
+    // A pending edit can hide a goal or expose one that wasn't on screen at the tap.
+    const fresh = useStore.getState().S
+    if (shown && S !== fresh) {
+      const part = side ? e.sets[i]?.sides?.[side] : e.sets[i]
+      if (shown.goal != null && part?.w !== shown.w) {
+        if (part && part.w == null) warn('missing')
+        return
+      }
+      if (plateauReps(fresh, e).get(part) !== shown.goal) return
+    }
     return { e, i }
   }
-  const toggle = (idx, index, side, { quiet = false, onFocusProgress, at, checkTypo = false } = {}) => {
-    const row = commitRow(idx, index)
+  const toggle = (idx, index, side, { quiet = false, onFocusProgress, at, checkTypo = false, shown } = {}) => {
+    const row = commitRow(idx, index, side, shown)
     if (!row) return
     const { e, i } = row
     const ui = useUI.getState()
     if (ui.work?.owner?.idx === idx && ui.work.owner.i === i) return ui.finishWorkEarly(at || Date.now())
-    const { error, copy } = completion(useStore.getState().S, e, i, side)
+    const { error, copy, goal } = completion(useStore.getState().S, e, i, side, undefined, shown?.goal)
     if (error) { warn(error); return false }
     const m = modeAt(idx)
-    if (checkTypo && !editing && m === 'reps' && confirmTypo(idx, i, side, onFocusProgress, copy)) return
+    if (checkTypo && !editing && m === 'reps' && confirmTypo(idx, i, side, onFocusProgress, copy, shown)) return
     const cardioEntry = m === 'cardio'
     let exJustDone = false, checked = false, flow
     const accepted = update(s => {
       const e = s.active.entries[idx]
       // A per-side tick flips just that side; the row's own `done` (both sides) is then
       // recomputed by toggleSide, so every completion check below still reads a single boolean.
-      if (!toggleLogged(s, e, i, side)) return false
+      if (!toggleLogged(s, e, i, side, goal)) return false
       checked = e.sets[i].done
       flow = recordCompletion(s, idx, i, side, at || Date.now())
       // A finished row has no use for a plan set aside by a hold that did not finish.
@@ -2595,14 +2614,14 @@ function ActiveWorkout() {
   // lib/typo-check.js) asks first: what you tick becomes last time, the next target and maybe a
   // PR. Fix it leaves the set unticked to correct; Log as typed ticks it. Only a tick by hand in
   // a live session: never an untick, a hold's timer, the watch, or a saved workout being edited.
-  const confirmTypo = (idx, i, side, onFocusProgress, copy) => {
+  const confirmTypo = (idx, i, side, onFocusProgress, copy, shown) => {
     // Held against the exercise's own numbers, in its own unit (#657).
     const st = exView(useStore.getState().S, A.entries[idx].id)
     const e = st.active.entries[idx]
     const row = side ? e.sets[i].sides[side] : e.sets[i]
     if (row.done || (copy != null && row.weightOrigin !== 'manual')) return false
     const last = lastEntryFor(st, e.id, e.rid)
-    const odd = oddValues(row, bestsFor(st.workouts, e.id), {
+    const odd = oddValues(shown?.goal != null ? { ...row, r: shown.goal } : row, bestsFor(st.workouts, e.id), {
       unit: st.unit, assisted: isAssisted(e.id), last: lastRowFor(last?.sets, e.sets, i, side),
     }).filter(({ f }) => copy == null || f === 'w')
     if (!odd.length) return false
@@ -2615,7 +2634,7 @@ function ActiveWorkout() {
       message: odd.map(say).join(' '),
       confirmText: t('Fix it'),
       cancelText: t('Log as typed'),
-      onCancel: () => toggle(idx, i, side, { onFocusProgress }),
+      onCancel: () => toggle(idx, i, side, { onFocusProgress, shown }),
     })
     return true
   }

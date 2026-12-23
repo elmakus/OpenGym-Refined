@@ -15,8 +15,10 @@ import { useUI } from '../store/useUI.js'
 import { finishWorkoutNow } from '../sheets.jsx'
 import { overlayTakesBack } from '../lib/back.js'
 import { buildCompletedWorkout, savedIntervals } from '../lib/finish-workout.ts'
-import { outboundState } from '../lib/state-json.js'
+import { outboundState, stateJson } from '../lib/state-json.js'
 import { buildSessionEntries } from '../lib/session-start.js'
+import { restNextLine } from '../lib/rest-next.js'
+import { restStartText } from '../lib/spoken-cues.js'
 import { defaultConfig } from '../lib/history.ts'
 import { goLighter } from '../lib/daily-form.js'
 import { finishCompare } from '../lib/finish-compare.js'
@@ -25,7 +27,7 @@ import { _setLangState, _setDetails } from '../lib/i18n-core.ts'
 import pl from '../locales/pl.js'
 import { EXIDX, registerCustom } from '../lib/exercises.ts'
 
-vi.mock('../lib/sound.js', () => ({ prepareAudio: vi.fn(), beep: vi.fn(), chime: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn(), unlock: vi.fn(), restOver: vi.fn() }))
+vi.mock('../lib/sound.js', () => ({ prepareAudio: vi.fn(), beep: vi.fn(), chime: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn(), unlock: vi.fn(), restOver: vi.fn(), queueTones: () => () => {} }))
 vi.mock('../lib/api.js', () => ({ api: vi.fn(() => Promise.resolve({})) }))
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -747,6 +749,289 @@ describe('Why this weight on live Android Cards', () => {
   it('does not add a disclosure to standalone List', () => {
     start([single], { workoutView: 'list' })
     expect(actions(0)).not.toContain('Why this weight?')
+  })
+})
+
+describe('plateau targets on live Android Cards', () => {
+  beforeEach(() => vi.stubGlobal('Capacitor', { getPlatform: () => 'android' }))
+  afterEach(() => vi.unstubAllGlobals())
+  const press = { id: '2330', sets: 3, repsMin: 8, reps: 15, prog: 'adp', inc: 2.5 }
+  const start = (history = [[15, 13, 11], [14, 14, 10]], config = {}, patch = {}) => {
+    const routine = { id: 'r', ex: [{ ...press, ...config }] }
+    const S = { ...clone(DEF), unit: 'kg', workoutView: 'cards', hideSuggestedReps: true, routines: [routine],
+      stackWeights: { '2330': { weights: [45, 50] } }, ...patch }
+    S.workouts = history.map((counts, i) => {
+      const entries = buildSessionEntries(S, routine)
+      entries[0].sets = counts.map(r => typeof r === 'number' ? { w: 50, r, done: true } : r)
+      const start = Date.now() - (history.length - i) * 86400000
+      const d = new Date(start).toISOString().slice(0, 10)
+      return buildCompletedWorkout({ id: String(i), d, start, exposureStart: start, routineId: routine.id, entries }, { end: start + 60000 })
+    })
+    const entries = buildSessionEntries(S, routine)
+    const before = clone(entries)
+    mount(entries, S, routine.id, true)
+    return before
+  }
+  const values = () => rows().map((_, i) => reps(i).value)
+  const choose = text => act(() => [...container.querySelectorAll('button')].find(b => b.textContent === text).click())
+  const resume = () => {
+    const saved = stateJson(useStore.getState().S)
+    act(() => root.render(null))
+    useStore.setState({ S: JSON.parse(saved) })
+    act(() => root.render(<MemoryRouter><Workout /><RestTimer /><Modals /></MemoryRouter>))
+    expect(stateJson(useStore.getState().S)).toBe(saved)
+  }
+
+  it('shows editable targets in the numeric inputs without accepting or revealing anything on focus or blur', () => {
+    const before = start()
+    expect(values()).toEqual(['16', '15', '12'])
+    expect(reps(0).getAttribute('aria-label')).toBe('Set 1: Reps')
+    expect(rows().map((_, i) => reps(i).disabled)).toEqual([false, true, true])
+    expect(rows().map(el => el.querySelector('[role=checkbox]').getAttribute('aria-checked'))).toEqual(['false', 'false', 'false'])
+    expect(container.querySelector('.planline').textContent).toBe('Plan: 3 sets')
+    act(() => { reps(0).focus(); reps(0).blur() })
+    tick(1)
+    expect(useUI.getState().timer).toBeNull()
+    expect(clone(useStore.getState().S.active.entries)).toEqual(before)
+    resume()
+    expect(values()).toEqual(['16', '15', '12'])
+    expect(outboundState(useStore.getState().S).active.entries[0].sets.map(s => s.r)).toEqual([14, 14, 14])
+  })
+
+  it('retains a zero draft across recovery and accepts an above-range correction in Polish', () => {
+    try {
+      _setLangState('pl', pl)
+      start()
+      expect(reps(0).getAttribute('aria-label')).toBe('Seria 1: Powt.')
+      expect(rows()[0].querySelector('[role=checkbox]').getAttribute('aria-label')).toBe('Seria 1 zrobiona')
+      type(reps(0), '0')
+      resume()
+      tick(0)
+      expect(useUI.getState().toastMsg).toBe('Wpisz liczbę powtórzeń większą od zera.')
+      expect(reps(0).value).toBe('0')
+      expect(sets()[0].done).toBe(false)
+      type(reps(0), '20')
+      tick(0)
+      expect(sets()[0]).toMatchObject({ r: 20, repOrigin: 'manual', done: true })
+    } finally { _setLangState('en', {}) }
+  })
+
+  it.each([[0, 15], [1, 17]])('steps directly from the visible target and protects the resulting draft (button %i)', (button, r) => {
+    start()
+    act(() => rows()[0].querySelectorAll('.r button')[button].click())
+    expect(sets()[0]).toMatchObject({ r, repOrigin: 'manual', done: false })
+    type(weight(0), '45')
+    expect(values()).toEqual([String(r), '', ''])
+  })
+
+  it('logs the displayed goal ahead of previous reps, restoring only untouched suggestions on Undo', () => {
+    start()
+    const seed = sets()[0].r
+    tick(0)
+    resume()
+    expect(sets()[0]).toMatchObject({ r: 16, done: true })
+    tick(0)
+    expect(sets()[0]).toMatchObject({ r: seed, done: false })
+    expect(reps(0).value).toBe('16')
+    tick(0)
+    type(reps(0), '13')
+    tick(0)
+    expect(sets()[0]).toMatchObject({ r: 13, repOrigin: 'manual', done: false })
+    tick(0)
+    tick(1)
+    expect(sets()[1]).toMatchObject({ r: 15, done: true })
+    expect(values()).toEqual(['13', '15', '12'])
+  })
+
+  it.each([13, 16])('keeps partial Finish and the next prescription factual after logging %i', r => {
+    start(undefined, {}, { wc: { steppers: false }, restSec: 60 })
+    expect(rows()[0].querySelector('.r button')).toBeNull()
+    if (r !== 16) type(reps(0), String(r))
+    tick(0)
+    expect(values()).toEqual([String(r), '15', '12'])
+    const { S } = useStore.getState()
+    expect(useUI.getState().timer.total).toBe(60)
+    expect(restNextLine(S, 0)).toMatch(/, 50 kg$/)
+    expect(restStartText(S, 0)).toBe('Set 2, 50 kilos')
+    const saved = buildCompletedWorkout(S.active)
+    const after = { ...S, active: null, workouts: [...S.workouts, saved] }
+    const [first, ...open] = saved.entries[0].sets
+    expect(first).not.toHaveProperty('repSeed')
+    expect(first).not.toHaveProperty('repOrigin')
+    expect(open.map(s => [s.done, s.r])).toEqual(r === 16 ? [[false, 15], [false, 15]] : [[false, 13], [false, 13]])
+    const [summary] = finishCompare(after, saved)
+    expect(summary.today).toEqual([{ w: 50, r }])
+    expect(summary.last.map(s => s.r)).toEqual([14, 14, 10])
+    const [next] = buildSessionEntries({ ...after, active: { start: saved.completedAt + 1 } }, S.routines[0])
+    expect(summary.next).toMatchObject({ w: next.sets[0].w, r: next.sets[0].r, sets: next.sets.length })
+  })
+
+  it('leaves the earned assistance-floor plan and the existing mass question intact', () => {
+    const floor = r => ({ w: 5, r, done: true, floor: 5 })
+    const [entry] = start([[10, 8, 8, 6].map(floor), [9, 9, 8, 7].map(floor)],
+      { id: '0017', sets: 4, repsMin: 6, reps: 10 }, { stackWeights: { '0017': { weights: [5, 10] } } })
+    expect(entry.target).toMatchObject({ weight: 5, sets: 4, reps: 8 })
+    expect(values()).toEqual(['11', '10', '9', '8'])
+    tick(0)
+    resume()
+    expect(useStore.getState().S.active.massPrompt).toBe('pending')
+    tick(1)
+    expect(sets()[0]).toMatchObject({ w: 5, r: 11, floor: 5, done: true })
+    expect(sets()[1]).toMatchObject({ w: 5, r: 8, done: false })
+  })
+
+  it('accepts either side independently, keeps weights paired and copies only a still-hidden side', () => {
+    const pair = (l, r) => ({ w: 50, r: l + (r ?? 8), done: r != null, sides: {
+      L: { w: 50, r: l, done: true }, R: { w: 50, r: r ?? 8, done: r != null },
+    } })
+    start([[pair(12, 10)], [pair(11, 13), pair(9)]], { side: true, repsMin: 16, reps: 30, sets: 2 })
+    expect(values()).toEqual(['13', '14', '10', ''])
+    type(weight(1), '45')
+    expect(values()).toEqual(['', '', '', ''])
+    type(weight(0), '50')
+    tick(1)
+    resume()
+    expect(sets()[0].sides.R).toMatchObject({ r: 14, done: true })
+    const { S } = useStore.getState()
+    expect(finishCompare(S, buildCompletedWorkout(S.active))[0].today).toEqual([{ w: 50, r: 14, side: 'R' }])
+    expect(weight(0).disabled && weight(1).disabled && reps(2).disabled).toBe(true)
+    expect(reps(0).value).toBe('13')
+    type(reps(0), '11')
+    tick(1)
+    expect(values()).toEqual(['11', '14', '10', ''])
+    tick(0)
+    tick(1)
+    expect(reps(2).disabled).toBe(false)
+    tick(3)
+    expect(sets()[1].sides.R).toMatchObject({ r: 14, done: true })
+    tick(2)
+    expect(sets()[1]).toMatchObject({ r: 24, done: true, sides: { L: { r: 10 } } })
+  })
+
+  it('refuses a stale tick when blur changes the load, allowing a fresh tick to copy the previous actual', () => {
+    start()
+    tick(0)
+    enter(weight(1), '45')
+    expect(reps(1).value).toBe('15')
+    tick(1)
+    expect(sets()[1]).toMatchObject({ w: 45, done: false })
+    expect(reps(1).value).toBe('')
+    tick(1)
+    expect(sets()[1]).toMatchObject({ w: 45, done: true, r: 16 })
+    tick(1)
+    enter(weight(1), '50')
+    tick(1)
+    expect(sets()[1].done).toBe(false)
+    expect(reps(1).value).toBe('15')
+  })
+
+  it('settles a pending rep correction without turning a tap on the next target into a blank copy', () => {
+    start([[11, 10], [10, 9]], { reps: 12 }, { stackWeights: {} })
+    tick(0)
+    enter(reps(0), '14')
+    expect(reps(1).value).toBe('11')
+    const button = rows()[1].querySelector('[role=checkbox]')
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    act(() => { if (button.dispatchEvent(down)) reps(0).blur() })
+    act(() => button.click())
+    expect(sets()[0]).toMatchObject({ r: 14, done: true })
+    expect(sets()[1]).toMatchObject({ w: 55, done: false })
+    expect(reps(1).value).toBe('')
+  })
+
+  it('follows live ADP increases and regressions without losing a revealed draft on correction or resume', () => {
+    start([[11, 10, 9], [10, 9, 8]], { reps: 12 }, { stackWeights: {}, restSec: 60 })
+    expect(values()).toEqual(['12', '11', '10'])
+    type(reps(0), '14')
+    tick(0)
+    resume()
+    expect(sets().map(s => s.w)).toEqual([50, 55, 55])
+    expect(values()).toEqual(['14', '', ''])
+    act(() => rows()[1].querySelector('.r button').click())
+    expect(sets()[1].repOrigin).toBe('revealed')
+    const revealed = reps(1).value
+    type(reps(0), '6')
+    expect(sets().map(s => s.w)).toEqual([50, 45, 45])
+    expect(values()).toEqual(['6', revealed, ''])
+    type(reps(0), '10')
+    resume()
+    expect(sets().map(s => s.w)).toEqual([50, 50, 50])
+    expect(values()).toEqual(['10', revealed, '10'])
+  })
+
+  it('remaps work across a collapsing and returning ramp without stepping or accepting a stale suggestion', () => {
+    start(undefined, { warmup: 'own', warmupRows: [{ wp: 50, r: 5 }] },
+      { stackWeights: { '2330': { weights: [10, 25, 50] } } })
+    expect(values()).toEqual(['5', '16', '15', '12'])
+    enter(weight(1), '10')
+    act(() => rows()[1].querySelector('.r button').click())
+    expect(values()).toEqual(['', '', ''])
+    enter(weight(0), '50')
+    tick(0)
+    expect(values()).toEqual(['5', '16', '15', '12'])
+    enter(weight(1), '40')
+    tick(1)
+    expect(useUI.getState().toastMsg).toBe('Enter an available weight.')
+    expect(sets().some(s => s.done)).toBe(false)
+    expect(sets()[1].w).toBe(50)
+    enter(weight(1), '')
+    tick(1)
+    expect(useUI.getState().toastMsg).toBe('Enter a valid weight')
+    expect(sets().find(s => !s.warmup)).toMatchObject({ w: null, done: false })
+  })
+
+  it('checks the prospective target for typos and logs it only after explicit confirmation', () => {
+    start([[10, 4], [9, { w: 45, r: 20, done: true }]])
+    tick(0)
+    expect(reps(1).value).toBe('5')
+    tick(1)
+    expect(container.textContent).toContain('Reps: 5 is under a third of last time’s 20.')
+    choose('Fix it')
+    expect(sets()[1]).toMatchObject({ r: 11, done: false })
+    tick(1)
+    choose('Log as typed')
+    expect(sets()[1]).toMatchObject({ r: 5, done: true })
+  })
+
+  it('rechecks the workout, owner and still-displayed target on a delayed confirmation', () => {
+    start([[10, 4], [9, { w: 45, r: 20, done: true }]])
+    tick(0)
+    tick(1)
+    const confirm = useUI.getState().sheets.at(-1).render(() => {}).props.onCancel
+    const { S } = useStore.getState()
+    for (const change of [
+      s => { s.active.id = 'new' },
+      s => { s.active.entries[0].id = '0025' },
+      s => { s.active.entries[0].sets[1].w = 45 },
+      s => { s.workouts[0].entries[0].sets[1].r = 8 },
+    ]) {
+      const next = clone(S)
+      change(next)
+      act(() => useStore.setState({ S: next }))
+      act(() => confirm())
+      expect(sets()[1].done).toBe(false)
+    }
+    act(() => useStore.setState({ S, user: { id: 'other-owner' } }))
+    act(() => confirm())
+    expect(sets()[1].done).toBe(false)
+    act(() => useStore.setState({ user: null }))
+  })
+
+  it('keeps Hold each rep on its own count and reserves goal acceptance for the Cards checkbox', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    try {
+      start(undefined, { repHold: 2 })
+      act(() => container.querySelector('.tempo-tag').click())
+      expect(container.querySelector('.tempo-stage').textContent).toContain('14 reps')
+      type(container.querySelector('#modal-root .cfgrow input'), '2')
+      choose('Start')
+      act(() => vi.advanceTimersByTime(15000))
+      choose('Tick the set')
+      expect(sets()[0]).toMatchObject({ r: 14, done: false })
+      expect(useUI.getState().toastMsg).toBe('Enter a positive rep count.')
+      tick(0)
+      expect(sets()[0]).toMatchObject({ r: 16, done: true })
+    } finally { vi.useRealTimers() }
   })
 })
 
