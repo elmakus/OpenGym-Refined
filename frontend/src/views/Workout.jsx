@@ -268,7 +268,7 @@ function WeightMenu({ menu, owner, cur, entry, row, hide, unit, heading, draft, 
     <button {...button} ref={trigger} onMouseDown={e => { if (document.activeElement?.matches('.setrow input')) e.preventDefault() }}
       onClick={() => {
         const field = document.activeElement
-        if (field?.matches('.setrow input')) draft.current = { field, button: trigger.current }
+        if (field?.matches('.setrow input')) draft.current = { field, button: trigger.current, owner, workout: useStore.getState().S.active?.id }
         menu({ icon: 'info', label, onClick: () => {
           if (trigger.current && owner === useStore.getState().ownerSession()) show({ owner, cur })
         } })
@@ -1538,19 +1538,45 @@ function ActiveWorkout() {
     circuitAutoOpened.add(live.id)
     if (!useCircuit.getState().run) useCircuit.getState().openAt(us[0][0])
   }, [A.id])
+  // A focused number is still a draft. Settle it on the departing card, not on a reused row
+  // after the marker moves. The Why sheet may be holding its native blur until focus returns.
+  const moveToEntry = targetFor => {
+    const store = useStore.getState()
+    const from = store.S.active
+    if (!from) return
+    const to = targetFor(from)
+    if (to == null || to === from.cur || !from.entries?.[to]) return
+    const session = store.ownerSession()
+    const held = menuDraft.current
+    const field = held?.field || document.activeElement
+    if (platformNow() === 'android' && !pastLog(from) && field?.isConnected &&
+        field.matches('.workout-swipe-card .setrow input.num') && (!held || (held.owner === session && held.workout === from.id)) &&
+        !unitOf(supersetUnits(from.entries), from.cur).includes(to)) {
+      if (held) {
+        menuDraft.current = null
+        field.focus({ preventScroll: true })
+      }
+      field.blur()
+    }
+    // Blur applies normal logging/validation synchronously and can rebuild the rows. Re-read the
+    // target instead of publishing a navigation computed against the old workout.
+    const live = useStore.getState().S.active
+    if (store.ownerSession() !== session || live?.cur !== from.cur || !sameOccurrence(live, from, from.cur)) return
+    const target = targetFor(live)
+    if (target != null && target !== live.cur && live.entries[target]) update(s => { s.active.cur = target })
+  }
   // Cards and Focus: when the rest after a timed exercise's last set runs out, the next exercise
   // comes up on its own (#532, lib/supersetFlow.js advanceAfterTimedRest), and after any exercise
   // unless Settings → Workout → "Next exercise when the rest ends" is off (#1017, on by default #1149). Once per rest.
   useEffect(() => {
     const readyRest = useUI.getState().timer
     if (readyRestEnds === undefined || !readyRest?.ready || listMode || editing) return
-    const live = useStore.getState().S.active
-    if (!live) return
-    // #1017: with "Next exercise when the rest ends" on (the default since #1149), weighted work moves on too.
-    const every = useStore.getState().S.autoNextExercise !== false
-    const timed = idx => every || modeOf({ ...(live.entries[idx]?.target || {}), id: live.entries[idx]?.id }) === 'time'
-    const to = advanceAfterTimedRest(live.entries, supersetUnits(live.entries), readyRest.forIdx, live.cur, timed)
-    if (to != null) update(s => { if (s.active && s.active.cur === live.cur) s.active.cur = to })
+    moveToEntry(live => {
+      // With "Next exercise when the rest ends" on (the default since #1149), weighted work moves on too.
+      const every = useStore.getState().S.autoNextExercise !== false
+      const timed = idx => every || modeOf({ ...(live.entries[idx]?.target || {}), id: live.entries[idx]?.id }) === 'time'
+      return advanceAfterTimedRest(live.entries, supersetUnits(live.entries), readyRest.forIdx, live.cur, timed)
+    })
   }, [readyRestEnds])
   // A finished unit you tapped open again to look at or fix (Discord: "minimize completed exercises
   // so I view only what I have yet to do"). This screen's own memory: a reload folds it back.
@@ -2026,21 +2052,14 @@ function ActiveWorkout() {
     const next = nextUnfinishedUnit(s.active.entries, supersetUnits(s.active.entries), s.active.cur)
     if (next) s.active.cur = next[0]
   })
-  const navigateUnit = direction => {
-    const targetFor = active => {
-      if (!active || !Array.isArray(active.entries) || !Number.isInteger(active.cur)) return null
-      if (active.cur < 0 || active.cur >= active.entries.length) return null
-      const freshUnits = supersetUnits(active.entries)
-      const freshUnitIdx = freshUnits.findIndex(candidate => candidate.includes(active.cur))
-      // Cards and Focus may jump over finished exercises (Settings, "Skip completed exercises").
-      return freshUnitIdx < 0 ? null : freshUnits[stepUnitIndex(active.entries, freshUnits, freshUnitIdx, direction, skipDone)]?.[0] ?? null
-    }
-    if (targetFor(useStore.getState().S.active) == null) return
-    update(s => {
-      const target = targetFor(s.active)
-      if (target != null) s.active.cur = target
-    })
-  }
+  const navigateUnit = direction => moveToEntry(active => {
+    if (!Array.isArray(active.entries) || !Number.isInteger(active.cur)) return null
+    if (active.cur < 0 || active.cur >= active.entries.length) return null
+    const freshUnits = supersetUnits(active.entries)
+    const freshUnitIdx = freshUnits.findIndex(candidate => candidate.includes(active.cur))
+    // Cards and Focus may jump over finished exercises (Settings, "Skip completed exercises").
+    return freshUnitIdx < 0 ? null : freshUnits[stepUnitIndex(active.entries, freshUnits, freshUnitIdx, direction, skipDone)]?.[0] ?? null
+  })
   // List mode shows every unit at once, so the "current" exercise is chosen by tapping
   // "Set current" on its header instead of Prev/Next. The bottom Move/Swap/Remove actions
   // keep operating on it, and completing sets still advances it on its own.
@@ -2437,7 +2456,7 @@ function ActiveWorkout() {
       const next = nextAutoHold(live, timedAt)
       return next && { ...next, label: exerciseNameText(exOr(next.id)) }
     },
-    focus: owner => { if (!owner.current) update(s => { if (s.active && s.active.entries?.[owner.idx]?.id === owner.id) s.active.cur = owner.idx }) },
+    focus: owner => { if (!owner.current) moveToEntry(active => active.entries?.[owner.idx]?.id === owner.id ? owner.idx : null) },
     startHold: (owner, startedAt) => autoStartRef.current?.(owner, startedAt),
     otherSide: (tm, startedAt) => otherSideRef.current?.(tm, startedAt),
     forecast: owner => forecastHolds(useStore.getState().S, owner, { isTimed: timedAt, switchSec: SWITCH_SIDES_SEC }),
@@ -2707,7 +2726,7 @@ function ActiveWorkout() {
       if (late > 1 && rest && rest !== restBefore && !rest.ready && !rest.paused) useUI.getState().addRest(-late)
     },
     // Next exercise and Skip rest: what this screen's own Next and the rest bar's Skip do.
-    next: idx => update(s => { if (s.active && !s.active.editingWorkoutId && s.active.entries?.[idx]) s.active.cur = idx }),
+    next: idx => moveToEntry(active => !active.editingWorkoutId ? idx : null),
     restSkip: () => (useUI.getState().skipRest || useUI.getState().stopRest)(),
     // Stop auto on the Lock Screen: the chain ends, as with the bar's own button.
     autoStop: () => useUI.getState().stopAuto?.(),
@@ -2762,7 +2781,7 @@ function ActiveWorkout() {
       return
     }
     if (chip.unit.includes(cur)) return
-    update(s => { if (s.active) s.active.cur = chip.unit[0] })
+    moveToEntry(active => sameOccurrence(active, A, chip.unit[0]) ? chip.unit[0] : null)
   }
   // What the session hits so far (#670). It rides at the end of the chip row, which is taller
   // than it and scrolls sideways anyway, so it costs no height; the header bar has no width to
