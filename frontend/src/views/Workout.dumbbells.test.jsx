@@ -782,6 +782,60 @@ describe('plateau targets on live Android Cards', () => {
     expect(stateJson(useStore.getState().S)).toBe(saved)
   }
 
+  // A keyboard, paste or IME can replace the selection with exactly the text already displayed.
+  // Dispatch the post-edit input without manufacturing a different value for React's change tracker.
+  const replaceWithSame = (input, inputType) => act(() => {
+    input.focus()
+    input.select()
+    const event = { bubbles: true, data: input.value, inputType }
+    input.dispatchEvent(new InputEvent('beforeinput', event))
+    input.dispatchEvent(new InputEvent('input', event))
+    input.blur()
+  })
+
+  it('logs the explicitly retyped plateau target after a load change instead of copying the previous actual', () => {
+    start([[10, 8], [9, 7]], { sets: 2, reps: 12 }, { stackWeights: {} })
+    type(reps(0), '10')
+    tick(0)
+    expect(values()).toEqual(['10', '9'])
+    replaceWithSame(reps(1), 'insertText')
+    type(weight(1), '45')
+    expect(reps(1).value).toBe('9')
+    resume()
+    tick(1)
+    tick(1) // Undo must restore the manual 9, not an automatic seed or blank.
+    expect(sets()[1]).toMatchObject({ w: 45, r: 9, done: false, repOrigin: 'manual' })
+    tick(1)
+    expect(buildCompletedWorkout(useStore.getState().S.active).entries[0].sets[1]).toMatchObject({ w: 45, r: 9, done: true })
+  })
+
+  it('keeps a whole-value paste when an earlier correction changes the next resistance through ADP', () => {
+    start([[11, 10, 9], [10, 9, 8]], { reps: 12 }, { stackWeights: {} })
+    type(reps(0), '10')
+    tick(0)
+    expect(values()).toEqual(['10', '11', '10'])
+    replaceWithSame(reps(1), 'insertFromPaste')
+    type(reps(0), '6')
+    expect(sets()[1].w).toBe(45)
+    expect(reps(1).value).toBe('11')
+    tick(1)
+    expect(sets()[1]).toMatchObject({ w: 45, r: 11, done: true })
+  })
+
+  it('keeps a same-value IME edit on one limb without accepting the untouched other limb', () => {
+    const pair = (l, r) => ({ w: 50, r: l + r, done: true, sides: {
+      L: { w: 50, r: l, done: true }, R: { w: 50, r, done: true },
+    } })
+    start([[pair(15, 10)], [pair(14, 13)]], { side: true, repsMin: 16, reps: 30, sets: 1 })
+    expect(values()).toEqual(['16', '14'])
+    replaceWithSame(reps(0), 'insertCompositionText')
+    type(weight(1), '45')
+    expect(values()).toEqual(['16', ''])
+    tick(0)
+    expect(sets()[0].sides.L).toMatchObject({ w: 45, r: 16, done: true })
+    expect(sets()[0].sides.R.done).toBe(false)
+  })
+
   it('shows editable targets in the numeric inputs without accepting or revealing anything on focus or blur', () => {
     const before = start()
     expect(values()).toEqual(['16', '15', '12'])

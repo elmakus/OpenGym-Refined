@@ -38,7 +38,7 @@ export const numWidthCh = s => Math.max(1, [...s].reduce((n, c) => n + (c === '.
 // logged 0 is a set taken to failure). Those clear back to null instead of snapping to 0.
 // `fit` sizes the field to the digits on screen instead of filling its cell — for the big
 // weight read-out, where the unit sits right beside the number.
-export function NumberField({ value, onChange, commitOnBlur = false, strict = false, decimal = true, nullable = false, fit = false, step, className = '', onPaste, onKeyDown, ...rest }) {
+export function NumberField({ value, onChange, commitOnBlur = false, commitUnchangedInput = false, strict = false, decimal = true, nullable = false, fit = false, step, className = '', onPaste, onKeyDown, ...rest }) {
   // Re-render on a language switch even under a memoised parent: the separator shown is the language's.
   useLang()
   const [draft, setDraft] = useState(null)
@@ -124,7 +124,10 @@ export function NumberField({ value, onChange, commitOnBlur = false, strict = fa
       // its mark would wait for the next keystroke and read that one as a paste. A key press clears it;
       // the key of a real paste comes before the paste itself.
       onKeyDown={e => { pasted.current = false; onKeyDown?.(e) }}
-      onChange={commit}
+      // Retyping a displayed suggestion is an edit even if the text is identical. React's
+      // onChange filters it out; opt in to the native input event, using the same parser once.
+      onInput={commitUnchangedInput ? commit : undefined}
+      onChange={commitUnchangedInput ? undefined : commit}
       onBlur={() => {
         if (pending.current !== undefined) onChange(pending.current)
         pending.current = undefined

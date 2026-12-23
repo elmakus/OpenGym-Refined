@@ -658,6 +658,7 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
     const disabled = locked(i, side, col.f)
     const part = side ? s.sides[side] : s
     const hide = col.f === 'r' && hiddenReps(S, entry, s, part)
+    const goal = hide ? goals?.get(part) : undefined
     const weight = col.f === 'w'
     const value = weight && exactLoad && part.w != null ? String(part.w) : viewOf(col, valueOf(col, part))
     return <div ref={hide && androidCards ? guardHiddenReps : undefined}
@@ -665,7 +666,7 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
       {wc.steppers && <button disabled={disabled} aria-label={inSet(s, i, nameIn(col.hd, t('Decrease')), side)} onClick={() => bump(i, col, -1, side)}><Icon name="minus" /></button>}
       <span className="val"><NumberField decimal={col.dec} nullable={col.opt || weight} disabled={disabled}
         strict={weight} commitOnBlur={weight || (col.f === 'r' && part.done && !pastLog(S.active))}
-        value={hide ? goals?.get(part) ?? '' : value ?? ''} aria-label={inSet(s, i, col.hd, side)}
+        commitUnchangedInput={goal !== undefined} value={hide ? goal ?? '' : value ?? ''} aria-label={inSet(s, i, col.hd, side)}
         onChange={v => onField(i, col.f, col.store ? col.store(v) : v, side)} /></span>
       {wc.steppers && <button disabled={disabled} aria-label={inSet(s, i, nameIn(col.hd, t('Increase')), side)} onClick={() => bump(i, col, 1, side)}><Icon name="plus" /></button>}
     </div>
