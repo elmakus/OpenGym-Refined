@@ -237,13 +237,39 @@ it('rechecks whether the unit is finished after the normal weight commit adds a 
   expect(current().entries[1].sets[0].w).toBe(30)
 })
 
-it('also commits on A when the next card is selected by its automatic hold count-in', () => {
+function completeSetBeforeTimedHold(mass) {
   mount([entry('0585', [row()]), { id: '0463', target: { mode: 'time', sec: 30, autoHold: true },
-    sets: [{ sec: 30, w: 0, done: false }] }], { autoHolds: true })
+    sets: [{ sec: 30, w: 0, done: false }] }], { autoHolds: true, timedSetOvertime: false }, mass)
   tick()
-  type(input('w'), '32.5')
+}
+
+it.each([['focused', 'Resume', 70], ['parked in Why', 'Go now', 50]])(
+  'commits the %s correction without starting the next hold until %s', (draft, action, mass) => {
+    completeSetBeforeTimedHold(mass)
+    type(input('w'), '32.5')
+    if (draft === 'parked in Why') why()
+    wait(90000)
+    expect(current().cur).toBe(1)
+    expect(facts('w')).toEqual([32.5, 0])
+    wait(35000) // Long enough for an unwanted count-in AND hold to finish.
+    expect(facts('done')).toEqual([true, false])
+    expect(useUI.getState().countIn).toMatchObject({ owner: { idx: 1 }, waiting: true, paused: true })
+    nav(action)
+    if (action === 'Resume') {
+      expect(useUI.getState().work).toBeNull()
+      wait(3000)
+    }
+    expect(useUI.getState().work).toMatchObject({ owner: { idx: 1 }, total: 30 })
+    wait(30000)
+    expect(facts('done')).toEqual([true, true])
+  })
+
+it('starts the next hold on time when nothing was being edited', () => {
+  completeSetBeforeTimedHold()
   wait(90000)
-  expect(current().cur).toBe(1)
-  expect(facts('w')).toEqual([32.5, 0])
   expect(useUI.getState().countIn?.owner.idx).toBe(1)
+  wait(3000)
+  expect(useUI.getState().work).toMatchObject({ owner: { idx: 1 }, total: 30 })
+  wait(30000)
+  expect(facts('done')).toEqual([true, true])
 })

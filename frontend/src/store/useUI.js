@@ -739,10 +739,11 @@ export const useUI = create((set, get) => ({
     owner = ownHold(owner)
     if (!validHold(owner, 'preview')) return
     stopCountInTicking()
+    const wasWaiting = autoMustWait() // Moving to the hold's card can blur the field being edited.
     try { autoHooks?.focus?.(owner) } catch { /* the marker just stays */ }
     const endsAt = from + COUNT_IN_SEC * 1000
     // Typing in a sheet, or any sheet on top: held at 3 until it closes (autoResumeWhenFree).
-    if (useStore.getState().S.active?.massPrompt === 'pending' || (autoMustWait() && endsAt > Date.now())) {
+    if (useStore.getState().S.active?.massPrompt === 'pending' || ((wasWaiting || autoMustWait()) && endsAt > Date.now())) {
       set({ countIn: { owner, total: COUNT_IN_SEC, left: COUNT_IN_SEC, endsAt, paused: true, waiting: true }, autoSay: '' })
       if (MOBILE) disarmRestAlert()
       return
