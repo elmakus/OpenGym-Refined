@@ -52,6 +52,28 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it.each([[64, 'Down on last time'], [65, 'Same as last time'], [70, 'Up on last time'], [null, null]])(
+  'Finish shows the actual assistance pins and a trend only from frozen resistance (%s kg)', async (mass, label) => {
+    const cfg = { id: '0017', mode: 'reps', sets: 1, repsMin: 8, reps: 12, prog: 'adp' }
+    const routine = { id: 'r1', name: 'Pull', ex: [cfg] }
+    const start = Date.now() - 86400000
+    const entries = buildSessionEntries({ ...clone(DEF), routines: [routine] }, routine)
+    Object.assign(entries[0].sets[0], { w: 30, r: 8, done: true })
+    const last = buildCompletedWorkout({ id: 'prior', d: '2026-11-09', start, exposureStart: start, mass: 70, routineId: routine.id, entries }, { end: start + 1000 })
+    install([], { routines: [routine], workouts: [last] })
+    useStore.getState().update(s => {
+      s.active.exposureStart = s.active.start
+      s.active.mass = mass
+      s.active.entries = buildSessionEntries(s, routine)
+      Object.assign(s.active.entries[0].sets[0], { w: 25, r: 8, done: true })
+    })
+    act(() => finishWorkoutNow())
+    const box = block(await topSheet())
+    expect(box.textContent).toContain('Today: 25 kg × 8')
+    expect(box.textContent).toContain('Last time: 30 kg × 8')
+    expect(box.querySelector('.item .row [aria-label]')?.getAttribute('aria-label') ?? null).toBe(label)
+  })
+
 describe('timed holds in the finish summary', () => {
   it('writes a hold line like a rep line', () => {
     expect(holdsLine([{ sec: 45, w: 0 }, { sec: 45, w: 0 }, { sec: 45, w: 0 }], 'kg')).toBe('0:45, 0:45, 0:45')

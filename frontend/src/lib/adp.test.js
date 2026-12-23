@@ -547,3 +547,31 @@ it('does not retroactively earn growth when the old pin becomes the floor', () =
   train(S, atFloor(4, 10).map(s => ({ ...s, floor: 0 })))
   expect(open(S, help).target).toMatchObject({ sets: 4, reps: 6, weight: 5 })
 })
+
+// Compare what was lifted, not what was pinned, across two frozen exposures.
+it.each([
+  ['0017', 70, 64, 8, -1], ['0017', 70, 65, 8, 0], ['0017', 70, 70, 8, 1],
+  ['0015', 50, 45, 9, 1], ['0015', 50, 45, 7, -1], ['0015', 50, null, 8, null],
+  ['0017', null, 64, 8, null], ['0017', null, null, 8, null],
+])('Finish compares frozen mass minus pin for %s, %s → %s, %i reps', (id, from, to, r, trend) => {
+  const ex = { ...help, id }, old = prior(work([row(30, 8)], ex), 1000, from)
+  const now = { ...prior(work([row(25, r)], ex), 0, to), exposureStart: start - 20 }
+  expect(finishCompare(state([old, now]), now)[0]).toMatchObject({
+    today: [{ w: 25, r }], last: [{ w: 30, r: 8 }], trend,
+  })
+})
+
+it('freezes both masses on an assisted hold without changing the prescription or inventing 0%', () => {
+  const S = state([prior(work([row(30, 8)], help), 1000, 70)])
+  S.active.mass = 69
+  const e = open(S, help)
+  expect(e.sets[0].w).toBe(30)
+  const saved = JSON.parse(JSON.stringify(e)), row0 = saved.sets[0], layout = {}
+  S.active.mass = 80
+  expect(row0.loadReason).toMatchObject({ kind: 'adp', mass: 70, sessionMass: 69, selected: 30 })
+  expect(row0.loadReason).not.toHaveProperty('change')
+  const text = loadExplanation(saved, row0, true, 'kg', layout).join(' ')
+  expect(layout.trend).toBe('down')
+  expect(text).toMatch(/70 kg − 30 kg = 40 kg.*69 kg − 30 kg = 39 kg/)
+  expect(text).not.toMatch(/%|Keep the same load/)
+})

@@ -19,6 +19,7 @@ export function adpResults(S: State, e: Entry, workout: Workout, loads = loadCho
   const mass = massAt(S, workout), kind = meaningOf(e)
   // For explanation only. Read the current exposure's frozen fields, never its weight log.
   const sessionMass = decisions && kind !== 'external' && S.active && workout !== S.active ? massAt({}, S.active) : null
+  const holdMass = decisions && kind === 'assisted' && workout !== S.active ? massAt({}, workout) : null
   const anchor = workFact(e, rows[0], mass)
   if (!anchor) return null
   const sign = helps(kind) ? -1 : 1
@@ -34,7 +35,8 @@ export function adpResults(S: State, e: Entry, workout: Workout, loads = loadCho
       selected,
       reason: decisions ? {
         kind: 'adp' as const, source: observation(row!, i + 1, w, r, workout === S.active ? undefined : workout.d ?? ''),
-        min, max, selected, ...pick, ...facts,
+        min, max, selected, ...pick,
+        ...(holdMass != null ? { mass: holdMass } : {}), ...(sessionMass != null && kind === 'assisted' ? { sessionMass } : {}), ...facts,
       } : undefined,
     })
     const correction = (deviation: number) => {

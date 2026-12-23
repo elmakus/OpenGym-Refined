@@ -287,6 +287,51 @@ describe('Why this weight on live Android Cards', () => {
       if (n !== 10) expect(popup().querySelector('.load-change.' + trend)?.textContent).toMatch(/%.* kg × .* = .* kg/)
       else expect(popup().querySelector('.load-change')).toBeNull()
     })
+  it.each([['0463', false], ['0715', true]])('opens a timed loading decision once per set on Android Cards (%s)', (id, side) => {
+    const cfg = { id, mode: 'time', sets: 2, sec: 30, secMax: 60, inc: 5, prog: 'time-load', timeLoadWeights: [0, 1, 1.25], side }
+    start([cfg], { hideSuggestedReps: true })
+    open(0)
+    expect(popup().textContent).toMatch(/baseline/)
+    expect(popup().textContent).toContain('0 kg')
+    back()
+    if (side) {
+      expect(actions(1)).not.toContain('Why this weight?')
+      act(() => useUI.getState().closeAll())
+    }
+    open(side ? 2 : 1)
+    expect(popup().textContent).not.toMatch(/\d+ reps/)
+  })
+  it('keeps the earned plank load, manual edit and inherited pair distinct on reopen', () => {
+    const cfg = { id: '0715', mode: 'time', sets: 2, sec: 30, secMax: 60, inc: 5, prog: 'time-load', timeLoadWeights: [0, 1, 1.25, 2], side: true }
+    const last = { id: 'last', d: '2026-09-01', entries: [{
+      id: cfg.id, rid: 'press', planned: { ...cfg, policy: cfg.prog }, target: { ...cfg, sec: 60, weight: 1 },
+      sets: ['L', 'R', 'L', 'R'].map(side => ({ side, w: 1, sec: 60, done: true })),
+    }] }
+    start([cfg], { hideSuggestedReps: true, workouts: [last] })
+    open(0)
+    expect(popup().textContent).toMatch(/1 kg.*60s.*Heavier load.*30s.*1\.25 kg/)
+    back()
+    type(rows()[0].querySelector('.r input'), '2')
+    expect(sets().map(s => s.w)).toEqual([2, 2, 2, 2])
+    // A normal local-store round trip must not recompute from today's plan or history.
+    change(s => { s.workouts = []; s.active = clone(s.active) })
+    open(0)
+    expect(popup().textContent).toMatch(/2 kg.*manually.*original suggestion was 1\.25 kg/)
+    back()
+    open(2)
+    expect(popup().textContent).toMatch(/Copied the manual entry from set 1.*2 kg/)
+    expect(popup().textContent).not.toMatch(/1\.25 kg|%|reps/i)
+    back()
+    // Older app versions carried a generic Last reason which could disagree with the timed prescription.
+    change(s => { s.active.entries[0].sets[0].loadReason = { kind: 'last', w: 1, selected: 1 } })
+    expect(actions(0)).not.toContain('Why this weight?')
+  })
+  it.each(['time', 'invalid'])('does not offer timed weight explanations for %s', kind => {
+    const cfg = kind === 'time' ? timed : { ...timed, prog: 'time-load', timeLoadWeights: [] }
+    start([cfg])
+    expect(actions(0)).not.toContain('Why this weight?')
+  })
+
   it('keeps a historical +4% formula neutral and the actual lower resistance red when body mass changed', () => {
     const why = { kind: 'adp', source: { set: 1, w: 30, r: 13, d: '2026-11-15' }, min: 8, max: 12,
       change: .04, mass: 80, sessionMass: 70, rawEntered: 28, target: 28, choice: 'direction', selected: 25 }

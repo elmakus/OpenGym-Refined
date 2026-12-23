@@ -11,7 +11,7 @@ import { activeProfile, exAvailable } from '../lib/equipment.js'
 import { uid, exerciseNameText } from '../lib/format.ts'
 import { t, exerciseNameFor, exerciseNameClass } from '../lib/i18n.js'
 import { nameIn, said } from '../lib/a11y-name.js'
-import { supersetUnits, moveRoutineEntry, cleanupSg, exLine, pickedExerciseConfig, fmtSec } from '../lib/history.ts'
+import { supersetUnits, moveRoutineEntry, cleanupSg, exLine, isBw, modeOf, pickedExerciseConfig, fmtSec } from '../lib/history.ts'
 import { Thumb } from '../components/Media.jsx'
 import { glyphPicker, exercisePicker, exConfigSheet, ExerciseRestFields, confirmSheet, supersetSheet, printPlanSheet } from '../sheets.jsx'
 import { supersetMeta, setSupersetMeta } from '../lib/superset-meta.js'
@@ -644,8 +644,8 @@ export default function RoutineEdit() {
       {(current.group ? groupMembers(slot, slotBounds(S, r, slot)) : [current]).map((m, i) => {
         const ex = exOr(m.id)
         const policy = policyFor(m, r, null, profileRule(S))
-        // Bodyweight stages encode the shared range as reps/repsMax; exLine reads repsMin/reps.
-        const target = current.group && m.repsMax > m.reps ? { ...m, repsMin: m.reps, reps: m.repsMax } : m
+        // Bodyweight slots encode the range as reps/repsMax; exLine reads repsMin/reps.
+        const target = (current.group || (modeOf(m) === 'reps' && isBw(m))) && m.repsMax > m.reps ? { ...m, repsMin: m.reps, reps: m.repsMax } : m
         return <div key={m.id} className="item">
           <Thumb ex={ex} />
           <div className="grow">

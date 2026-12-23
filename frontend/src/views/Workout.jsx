@@ -869,7 +869,9 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
     const props = { type: 'button', className: 'n', 'aria-label': inEx(trendSay(i, failSay(s, title))),
       'aria-describedby': optsId, title: t('More'), children: <>{setNumOf(s, i)}{failMark(s)}{tagMark(s)}{trendMark(i)}</> }
     const menu = action => openSetMenu(s, i, action)
-    if (!whyOwner || !androidCards || timed || cardio || bandsHere || isDropSet(s) || isRestPauseSet(s) || S.active.massPrompt === 'pending')
+    const whyTimed = entry.planned?.policy === 'time-load' && entry.target?.prog === 'time-load' &&
+      !isWarmupRow(s) && s.side !== 'R' && (s.loadReason?.kind === 'time-load' || s.loadReason?.kind === 'inherit')
+    if (!whyOwner || !androidCards || (timed && !whyTimed) || cardio || bandsHere || isDropSet(s) || isRestPauseSet(s) || S.active.massPrompt === 'pending')
       return <button {...props} disabled={locked(i)} onClick={() => menu()} />
     return <WeightMenu {...props} key={[S.active.id, entryIdx, entry.id, entry.rid, entry.sg, entry.swapFrom, s.wp, s.wb].join('|')}
       owner={whyOwner} cur={S.active.cur} menu={menu} heading={inEx(title)} draft={menuDraft} entry={entry} row={s} unit={S.unit} hide={S.hideSuggestedReps} />
