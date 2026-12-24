@@ -12,6 +12,7 @@ import { useStore } from '../store/useStore.js'
 import { askLayout, shouldAskLayout } from '../components/LayoutPick.jsx'
 import { workoutControls } from '../lib/workout-controls.js'
 import { canSwap, pastLog, sameOccurrence } from '../lib/active-exercise-swap.js'
+import { compatibleLast } from '../lib/adp.ts'
 import { PLAN_MAX_SETS, repBounds } from '../lib/work-evidence.ts'
 import { useUI, validateSession } from '../store/useUI.js'
 import { autoHoldsFor, forecastHolds, holdPlanSec, nextAutoHold, ownerSet, ownsTimer } from '../lib/auto-holds.js'
@@ -449,9 +450,11 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
   // The routine's own last session of this exercise (or any, for a routine that has none), the
   // same one the rows and the progression line were built from (#216).
   const last = lastEntryFor(H, entry.id, entry.rid)
+  const compatibleCard = androidCards && S.lastFrom === 'compatible' && entry.planned?.policy === 'adp'
+  const cardLast = compatibleCard ? compatibleLast(H, entry) : last
   // Each finished set against the same set last time (#907, lib/set-trend.js): a small arrow on
   // the set's number, said in words to a screen reader. Settings → Workout can switch it off.
-  const trends = setTrendOn(S) ? setTrendsFor(entry, last, { formula: formulaOf(S), unit: S.unit, bands: bandsOf(S) }) : null
+  const trends = setTrendOn(S) ? setTrendsFor(entry, cardLast, { formula: formulaOf(S), unit: S.unit, bands: bandsOf(S), workOrdinals: compatibleCard }) : null
   const trendMark = i => {
     const tr = trends?.[i]
     return tr ? <span className={'settrend ' + (tr.dir > 0 ? 'up' : tr.dir < 0 ? 'down' : 'same')} aria-hidden="true">{trendGlyph(tr)}</span> : null
@@ -529,7 +532,9 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
   // the number to beat. Tapping the line switches between the two, and the choice is the
   // profile's (S.logRef), so every exercise and the next session follow it.
   const refBest = S.logRef === 'best'
-  const ref = refBest ? bestSetFor(H, entry.id, mode, meaning) : last
+  const bestRef = refBest || (compatibleCard && !cardLast) ? bestSetFor(H, entry.id, mode, meaning) : null
+  const ref = refBest ? bestRef : cardLast
+  const bestOnly = !refBest && !cardLast && !!bestRef
   // An exercise logged before only in another mode (reps then, a hold today) has a last time but
   // no best set to hold today's rows against. The line stays and says so: gone, it took the
   // switch back to "Last time" with it, reachable then only from Settings or another card.
@@ -539,12 +544,12 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
   const refLabel = refBest ? t('Best set') : t('Last time')
   const refAgo = ref ? fmtDaysAgo(ref.d, S.active.d || todayISO()) : ''
   const refSets = ref ? (refBest ? [ref.set] : ref.sets).map(s => setLabel(entry.id, s, ref.target, speedUnitOf(S))) : []
-  const refText = ref ? `${refLabel} (${refAgo}, ${fmtDate(ref.d, true, true)}): ` + refSets.join(', ') : refBest && last ? t('Best set: nothing logged this way yet') : null
   const refAction = refBest ? t('Show last time instead') : t('Show your best set instead')
+  const refText = ref ? `${refLabel} (${refAgo}, ${fmtDate(ref.d, true, true)}): ` + refSets.join(', ') : bestOnly ? refAction : refBest && last ? t('Best set: nothing logged this way yet') : null
   // The button's text is the reference, which says nothing about what a tap does; its name
   // carries both, the reference first as it reads on screen, then the switch.
   const refLine = refText ? <button type="button" className="refline small dim"
-    title={refAction} aria-label={`${refText}. ${refAction}`}
+    title={refAction} aria-label={bestOnly ? refAction : `${refText}. ${refAction}`}
     onClick={() => update(s => { s.logRef = refBest ? 'last' : 'best' })}>
     {/* Each set on its own left-to-right island. In Arabic the first one followed the label's
         direction and read 8×60, while those after a Latin "RIR" read 60×8. A set that carries
@@ -1173,7 +1178,7 @@ function ExerciseBlock({ entryIdx, androidCards, whyOwner, menuDraft, compact, l
     {/* Rows set for this one workout by a coach or planner (#972, lib/session-targets.js). */}
     {entry.sessionTarget && <div className="exnote" style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}><Icon name="calendar" style={{ fontSize: 'var(--fs-footnote)', flex: 'none', transform: 'translateY(1px)' }} />
       <span>{entry.sessionTarget.by ? t('Today’s rows come from {0}. Your routine stays as it is.', entry.sessionTarget.by) : t('Today’s rows were planned for this day. Your routine stays as it is.')}</span></div>}
-    {refLine && hideSuggestions(S, entry)
+    {refLine && !bestOnly && hideSuggestions(S, entry)
       ? <BlindReference key={[S.active.id, entryIdx, entry.id, entry.rid].join('|')}
           label={refLabel} action={inEx(nameIn(refLabel, t('Show the sets')))}>{refLine}</BlindReference>
       : refLine}
