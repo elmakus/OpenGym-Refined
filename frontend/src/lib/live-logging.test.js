@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest'
-import { changeSet, mayLog, weightLocked, hiddenReps, completion, toggleLogged, repStepValue } from './live-logging.ts'
+import { changeSet, mayLog, weightLocked, hiddenReps, completion, toggleLogged, repStepValue, plateauReps } from './live-logging.ts'
 import { buildSessionEntries } from './session-start.js'
 import { rowAfterRamp } from './warmup-ramp.js'
 import { insertWarmupRow } from './history/warmups.ts'
 import { withStack } from './dumbbells.ts'
 import { reRoundOpenSets } from './gym-inventory.ts'
 import { loadChoices } from './plates.ts'
-import { makeSideSet } from './workout-model.ts'
+import { makeSideSet, syncSideAggregate } from './workout-model.ts'
 import { copyRowAt } from './history/row-edit.ts'
 import { canSwap } from './active-exercise-swap.js'
 import { buildCompletedWorkout } from './finish-workout.ts'
@@ -278,6 +278,192 @@ it('keeps a timed hold unweighted until a legal optional load is chosen', () => 
   reRoundOpenSets(s)
   expect(s.active.entries[0].sets.map(r => r.w)).toEqual([0, 10, 10, 8, 8])
   expect(completion(s, s.active.entries[0], 1).error).toBe('load')
+})
+
+const press = { id: '2330', sets: 3, repsMin: 8, reps: 15, prog: 'adp' }
+const exposure = (end, reps, w = 50, cfg = press) => {
+  const [e] = buildSessionEntries(state(), { id: 'r', ex: [cfg] })
+  e.sets = reps.map(r => typeof r === 'number' ? { w, r, done: true } : r)
+  const start = end - 100
+  return buildCompletedWorkout({ id: String(end), start, exposureStart: start, entries: [e] }, { end })
+}
+const targets = (S, e) => {
+  const goals = plateauReps(S, e)
+  return e.sets.map(s => goals.get(s))
+}
+
+it('suggests one more than each ordinary set’s best after two compatible exposures, without changing the prescription or facts', () => {
+  const S = { ...state(), stackWeights: withStack({}, press.id, [45, 50]) }
+  S.workouts = [exposure(1000, [15, 13, 11]), exposure(2000, [14, 14, 10])]
+  S.active.entries = buildSessionEntries(S, { id: 'r', ex: [press] })
+  const [e] = S.active.entries
+  const before = structuredClone(S)
+  expect(targets(S, e)).toEqual([16, 15, 12])
+  expect(S).toEqual(before)
+  S.active.start += 60 * 86400000
+  S.workouts.push(exposure(3000, [12, 11, 9]))
+  expect(targets(S, e)).toEqual([16, 15, 12])
+  S.workouts.push(exposure(4000, [12, 16, 9]))
+  expect(targets(S, e)).toEqual([16, 17, 12])
+})
+
+it('requires two prior consecutive matching anchors, stopping at a change in either direction', () => {
+  const S = state()
+  const [e] = buildSessionEntries(S, { ex: [press] })
+  S.active.entries = [e]
+  changeSet(S, e, 0, 'w', 50)
+  const goal = () => plateauReps(S, e).get(e.sets[0])
+  expect(goal()).toBeUndefined()
+  S.workouts.push(exposure(1000, [20, 14, 13, 12, 11], 50, { ...press, sets: 5 }))
+  expect(goal()).toBeUndefined()
+  S.workouts.unshift(exposure(3000, [10]), exposure(2000, [9], 52.5))
+  expect(goal()).toBeUndefined()
+  S.workouts.push(exposure(4000, [11]))
+  expect(goal()).toBe(12)
+  for (const w of [47.5, 50.01, 52.5]) {
+    expect(changeSet(S, e, 0, 'w', w)).toBe(true)
+    expect(goal()).toBeUndefined()
+  }
+})
+
+it('follows compatible work across routines and set counts, ignoring ineligible sessions and the current exposure', () => {
+  const S = state()
+  S.active.exposureStart = 9000
+  const old = exposure(1000, [12, 11], 50, { ...press, sets: 2 })
+  old.routineId = 'other'
+  old.entries[0].brand = 'old'
+  const [e] = buildSessionEntries(S, { id: 'r', ex: [press] })
+  changeSet(S, e, 0, 'w', 50)
+  const different = exposure(3000, [25], 60)
+  const previous = different.entries[0]
+  S.workouts = [old, exposure(5000, [10]), { ...exposure(6000, [22]), id: S.active.id },
+    exposure(9000, [23]), exposure(9500, [24])]
+  for (const patch of [{ first: false }, { repsMin: 9 }, { policy: 'double' }]) {
+    previous.planned = { ...e.planned, ...patch }
+    expect(plateauReps({ ...S, workouts: [...S.workouts, different] }, e).get(e.sets[0])).toBe(13)
+  }
+  previous.planned = e.planned
+  for (const patch of [{ noProg: true }, { deload: true }, { override: true }, { sessionTarget: true }, { id: '0025' }]) {
+    const excluded = { ...different, entries: [{ ...previous, ...patch }] }
+    expect(plateauReps({ ...S, workouts: [...S.workouts, excluded] }, e).get(e.sets[0])).toBe(13)
+  }
+  expect(targets(S, e)).toEqual([13, 12, undefined])
+})
+
+it('uses the native dumbbell conversion across a merge, excluding loads with no declared meaning', () => {
+  const cfg = { ...press, id: '0289', dbLoad: 'each' }
+  const older = exposure(1000, [12], 40, { ...cfg, dbLoad: 'total' })
+  older.entries[0].id = 'old'
+  const S = { ...state(), exMerged: { old: { into: cfg.id } }, workouts: [
+    older, exposure(2000, [20], 20, { ...cfg, dbLoad: 'as' }), exposure(3000, [10], 20, cfg),
+  ] }
+  const [e] = buildSessionEntries(S, { ex: [cfg] })
+  expect(e.sets[0].w).toBe(20)
+  expect(targets(S, e)[0]).toBe(13)
+  expect(older.entries[0].sets[0].w).toBe(40)
+})
+
+it('uses only matching actuals at the original work ordinal through mixed loads, holes and partial Finish', () => {
+  const S = state()
+  const [e] = buildSessionEntries(S, { ex: [{ ...press, sets: 4 }] })
+  changeSet(S, e, 0, 'w', 50)
+  const a = exposure(1000, [12, 10, 9]), b = exposure(2000, [11, 14, 8])
+  const second = b.entries[0].sets[1]
+  second.w = 52.5
+  S.workouts = [a, b, exposure(3000, [row(50, 20), 21])]
+  expect(targets(S, e)).toEqual([13, 11, 10, undefined])
+  e.sets[1].w = 52.5
+  expect(targets(S, e)[1]).toBeUndefined()
+  e.sets[1].w = 50
+  a.entries[0].sets.splice(1, 1)
+  e.sets.unshift({ ...row(50, 5), warmup: true })
+  b.entries[0].sets.unshift({ w: 50, r: 30, done: true, warmup: true })
+  for (const patch of [{ done: false }, { workIndex: undefined }, { r: 0 }, { r: -1 }, { r: 8.5 }, { w: null }, { w: -1 }]) {
+    Object.assign(second, { done: true, workIndex: 1, w: 50, r: 17 }, patch)
+    expect(targets(S, e)).toEqual([undefined, 13, undefined, 10, undefined])
+  }
+})
+
+it('only offers goals for untouched hidden work eligible for progression', () => {
+  const S = state()
+  S.workouts = [exposure(1000, [11, 10, 9]), exposure(2000, [10, 9, 8])]
+  const [e] = buildSessionEntries(S, { ex: [press] })
+  expect(plateauReps(S, e).size).toBe(3)
+  expect(plateauReps({ ...S, hideSuggestedReps: false }, e).size).toBe(0)
+  for (const patch of [{ noProg: true }, { deload: true }, { sessionTarget: true }, { override: true }])
+    expect(plateauReps(S, { ...e, ...patch }).size).toBe(0)
+  Object.assign(e.sets[0], { done: true, r: 10 })
+  Object.assign(e.sets[1], { repOrigin: 'manual', r: 0 })
+  Object.assign(e.sets[2], { repOrigin: 'revealed', r: 9 })
+  expect(plateauReps(S, e).size).toBe(0)
+})
+
+it('matches the entered assistance pin across changed or unknown masses, subject to native legality', () => {
+  const cfg = { ...press, id: '0017' }
+  const S = { ...state(), stackWeights: withStack({}, cfg.id, Array.from({ length: 20 }, (_, i) => 5 * (i + 1))) }
+  S.workouts = [{ ...exposure(500, [21], 25, cfg), mass: 65 },
+    { ...exposure(1000, [12], 30, cfg), mass: 70 }, exposure(2000, [10], 30, cfg)]
+  const [e] = buildSessionEntries(S, { ex: [cfg] })
+  const goal = () => plateauReps(S, e).get(e.sets[0])
+  for (const mass of [70, 75, 69, null]) {
+    S.active.mass = mass
+    expect(goal()).toBe(13)
+  }
+  S.active.mass = 65
+  for (const w of [25, 35]) {
+    expect(changeSet(S, e, 0, 'w', w)).toBe(true)
+    expect(goal()).toBeUndefined()
+  }
+  changeSet(S, e, 0, 'w', 30)
+  S.active.mass = 30
+  expect(goal()).toBeUndefined()
+  expect(completion(S, e, 0).error).toBe('assistance')
+})
+
+it('keeps an earned fifth floor set hidden until it has its own actual', () => {
+  const cfg = { ...press, id: '0017', sets: 4, repsMin: 6, reps: 10 }
+  const S = { ...state(), stackWeights: withStack({}, cfg.id, [5, 10]) }
+  for (let r = 6; r <= 10; r++) {
+    const rows = Array.from({ length: 4 }, () => ({ w: 5, r, done: true, floor: 5 }))
+    S.workouts.push(exposure(r * 500, rows, 5, cfg))
+  }
+  const [e] = buildSessionEntries(S, { ex: [cfg] })
+  expect(e.target).toMatchObject({ sets: 5, reps: 6 })
+  expect(targets(S, e)).toEqual([11, 11, 11, 11, undefined])
+})
+
+it.each(['0017', '0841'])('distinguishes legal zero from a missing or changed pin or added load (%s)', id => {
+  const cfg = { ...press, id }
+  const S = state()
+  if (id === '0017') S.stackWeights = withStack({}, id, [0, 5, 10])
+  else S.plates = { kg: { 5: 2 } }
+  S.workouts = [{ ...exposure(1000, [12], 0, cfg), mass: 70 }, exposure(2000, [11], 0, cfg)]
+  S.active.mass = 80
+  const [e] = buildSessionEntries(S, { ex: [cfg] })
+  expect(plateauReps(S, e).get(e.sets[0])).toBe(13)
+  for (const w of [5, null]) {
+    expect(changeSet(S, e, 0, 'w', w)).toBe(true)
+    expect(plateauReps(S, e).size).toBe(0)
+  }
+})
+
+it('uses a complete equal first pair for continuity but individual limb facts for each target', () => {
+  const cfg = { ...press, side: true, repsMin: 16, reps: 30 }
+  const pair = (l, r) => syncSideAggregate({ sides: {
+    L: { w: 50, r: l, done: true }, R: { w: 50, r: r ?? 8, done: r != null },
+  } })
+  const S = state()
+  const a = exposure(1000, [pair(12, 10), pair(9, 8)], 50, cfg)
+  const b = exposure(2000, [pair(11, 13), pair(10), pair(7)], 50, cfg)
+  S.workouts = [a, b]
+  const [e] = buildSessionEntries(S, { ex: [cfg] })
+  const goals = plateauReps(S, e)
+  expect(e.sets.map(({ sides }) => [goals.get(sides.L), goals.get(sides.R)])).toEqual([[13, 14], [11, 9], [8, undefined]])
+  e.sets[0].sides.R.w = 45
+  expect(plateauReps(S, e).size).toBe(0)
+  e.sets[0].sides.R.w = 50
+  b.entries[0].sets[0].sides.R.w = 45
+  expect(plateauReps(S, e).size).toBe(0)
 })
 
 it('hides suggestions, rejects the first blank and zero, copies only the last actual and restores its seed on Undo', () => {
