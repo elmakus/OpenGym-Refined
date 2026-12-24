@@ -27,6 +27,7 @@ import { isWarmupRow, isSideSet, hasCompletedWork } from './workout-model.ts'
 import { lastEntryFor, modeOf, workoutAt, entryRoutineId } from './history.ts'
 import { isAssisted } from './exercises.ts'
 import { entryAs, entryDbLoad } from './dumbbells.ts'
+import { indexedWork, ordinary } from './work-evidence.ts'
 import { estimate1RM } from './onerm.ts'
 import { t, tn } from './i18n-core.ts'
 import { fmtNum } from './format.ts'
@@ -86,13 +87,15 @@ export function setTrend(cur, prev, { mode = 'reps', assisted = false, formula }
  * done work sets of last time, in order), as an array aligned with `entry.sets`; null where a
  * row has none (a warm-up, a set not done, a set with no counterpart).
  */
-export function setTrendsFor(entry, last, { formula, mode, assisted, unit = 'kg', bands = knownBands() } = {}) {
+export function setTrendsFor(entry, last, { formula, mode, assisted, unit = 'kg', bands = knownBands(), workOrdinals = false } = {}) {
   const rows = Array.isArray(entry?.sets) ? entry.sets : []
   // Dumbbells logged as the total of both bells last time and per bell today (or the other way
   // round) are compared in today's meaning (#1657), the way records and progression read them
   // (historyAs): 2 × 12 kg each is not less than 20 kg in total.
-  const then = last?.sets && entry?.id ? entryAs({ ...last, id: entry.id }, entryDbLoad(entry)) : last
-  const prev = Array.isArray(then?.sets) ? then.sets.filter(s => s && !isWarmupRow(s)) : []
+  // The compatible card has already converted the prior entry. Match its stamped work slots,
+  // not its compressed list of completed rows (a skipped middle set must remain a hole).
+  const then = !workOrdinals && last?.sets && entry?.id ? entryAs({ ...last, id: entry.id }, entryDbLoad(entry)) : last
+  const prev = !Array.isArray(then?.sets) ? [] : workOrdinals ? indexedWork(then.sets) : then.sets.filter(s => s && !isWarmupRow(s))
   if (!prev.length) return rows.map(() => null)
   const cfg = { ...(entry.target || {}), id: entry.id }
   const m = mode || modeOf(cfg)
@@ -104,7 +107,7 @@ export function setTrendsFor(entry, last, { formula, mode, assisted, unit = 'kg'
   const bandHelp = assisted ?? bandsHelp(entry)
   let n = -1
   return rows.map(s => {
-    if (!s || isWarmupRow(s)) return null
+    if (!s || (workOrdinals ? !ordinary(s) : isWarmupRow(s))) return null
     n++
     if (!doneOf(s) || !hasCompletedWork(s)) return null
     const [a, b] = withBands(s, prev[n], unit, bands)

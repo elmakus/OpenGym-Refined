@@ -3705,6 +3705,96 @@ describe('the reference line: last time or best set', () => {
   const history = [session('2026-08-10', 'B', 80, 5), session('2026-08-24', 'A', 60, 10), session('2026-08-26', 'A', 55, 8)]
   const line = () => container.querySelector('.refline')
 
+  describe('Android Cards compatible reference', () => {
+    const id = '0595'
+    const target = { id, mode: 'reps', sets: 2, repsMin: 10, reps: 15, inc: 2.5, prog: 'adp' }
+    const planned = { sets: 2, repsMin: 10, reps: 15, policy: 'adp', first: false, resistance: 'external' }
+    const row = (w, workIndex) => ({ w, r: 15, done: true, workIndex })
+    const saved = (day, rid, w, stamp = {}) => ({
+      d: '2026-12-' + day, end: Date.parse('2026-12-' + day + 'T09:00:00Z'), routineIds: [rid],
+      entries: [{ id, rid, target, planned: { ...planned, ...stamp }, sets: [row(w, 0), row(w, 1)] }],
+    })
+    const workouts = [saved(10, 'thu', 30), saved(22, 'tue', 37.5)]
+    const entry = { id, rid: 'thu', target, planned, sets: [{ w: 35, r: 15, done: true }, { w: 40, r: 15 }] }
+    const active = { d: '2026-12-24', start: Date.parse('2026-12-24T08:00:00Z') }
+    const show = (history, patch = {}, current = entry) => mount([current], 0, {
+      workoutView: 'cards', lastFrom: 'compatible', active, workouts: history, ...patch,
+    })
+    beforeEach(() => vi.stubGlobal('Capacitor', { getPlatform: () => 'android' }))
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('shows Tuesday on Thursday and compares the same sets, without changing ADP Next', async () => {
+      const routine = { id: 'thu', ex: [{ id: '0025', sets: 1, reps: 8 }, target] }
+      const st = workout([], 0, { active, workouts, routines: [routine], lastFrom: 'compatible' })
+      const opened = buildCombinedEntries(st, ['thu']).entries[1]
+      expect(opened.planned).toMatchObject(planned)
+      expect(opened.sets.filter(s => !isWarmupRow(s)).map(s => s.w)).toEqual([40, 40])
+      await show(workouts, {}, opened)
+      expect(line().textContent).toBe('Last time (2 days ago): 37.5×15, 37.5×15')
+      // A lighter actual set trends down only against Tuesday, not the stale Thursday.
+      Object.assign(mocks.S.active.entries[0].sets[0], { w: 35, r: 15, done: true })
+      await rerender()
+      expect(container.querySelector('.settrend').textContent).toBe('↓')
+      expect(mocks.S.workouts).toEqual(workouts)
+    })
+
+    it('hides the compatible reference until revealed and still toggles to an independent Best', async () => {
+      const prior = [...workouts, saved(23, 'other', 55, { first: true })]
+      const snapshot = structuredClone(prior)
+      await show(prior, { hideSuggestedReps: true })
+      expect(line().textContent).toBe('Last time')
+      expect(line().getAttribute('aria-label')).not.toMatch(/\d/)
+      await click(line())
+      expect(line().textContent).toContain('37.5×15, 37.5×15')
+      await click(line()); await rerender()
+      expect(line().textContent).toContain('55×15')
+      await click(line()); await rerender()
+      expect(line().textContent).toContain('37.5×15')
+      expect(mocks.S.workouts).toEqual(snapshot)
+    })
+
+    it('omits incompatible Last facts and trends without trapping the user away from Best', async () => {
+      await show([saved(23, 'thu', 55, { repsMin: 8 })])
+      expect(line().textContent).toBe('Show your best set instead')
+      expect(container.querySelector('.settrend')).toBeNull()
+      await click(line()); await rerender()
+      expect(line().textContent).toContain('55×15')
+      await click(line()); await rerender()
+      expect(line().textContent).not.toContain('55×15')
+    })
+
+    it('shows both recorded limbs from the compatible session, not a copied weaker side', async () => {
+      const current = { ...entry, target: { ...target, side: true }, planned: { ...planned, repsMin: 20, reps: 30 } }
+      const prior = saved(22, 'tue', 37.5)
+      const sides = { L: row(37.5, 0), R: { ...row(37.5, 0), r: 13 } }
+      prior.entries[0] = { ...current, rid: 'tue', sets: [{ ...row(37.5, 0), r: 28, sides }] }
+      const stale = saved(10, 'thu', 30)
+      await show([stale, prior], {}, current)
+      expect(line().textContent).toContain('L 37.5×15 · R 37.5×13')
+    })
+
+    it('matches trends by ordinary work ordinal even when last time skipped the middle set', async () => {
+      const prior = saved(22, 'tue', 37.5)
+      prior.entries[0].sets = [row(37.5, 0), row(45, 2)]
+      await show([prior], {}, { ...entry, sets: [row(40, 0), row(40, 1), row(40, 2)] })
+      expect([...container.querySelectorAll('.setrow')].map(e => e.querySelector('.settrend')?.textContent)).toEqual(['↑', undefined, '↓'])
+      expect(line().textContent).toContain('37.5×15, 45×15')
+    })
+
+    it.each([
+      ['routine', 'cards', 'adp', 'android', '30×15'],
+      ['any', 'cards', 'adp', 'android', '55×15'],
+      ['compatible', 'cards', 'linear', 'android', '30×15'],
+      ['compatible', 'list', 'adp', 'android', '30×15'],
+      ['compatible', 'cards', 'adp', 'web', '30×15'],
+    ])('retains the native reference on %s/%s/%s/%s', async (lastFrom, workoutView, policy, platform, expected) => {
+      vi.stubGlobal('Capacitor', { getPlatform: () => platform })
+      await show([...workouts, saved(23, 'other', 55, { first: true })], { lastFrom, workoutView },
+        { ...entry, planned: { ...planned, policy } })
+      expect(line().textContent).toContain(expected)
+    })
+  })
+
   it.each([
     ['cards', 'last', 'Last time', '35×15, 35×15'],
     ['list', 'best', 'Best set', '45×8'],

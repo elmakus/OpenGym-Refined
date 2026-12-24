@@ -1,5 +1,7 @@
 // The ADP policy for nextPrescription. Live adjustment and replay both read the
 // performed rows so that a correction or Undo can withdraw a previous increase.
+import type { LastEntry } from '../types/history.ts'
+import { entryRoutineId } from './history/lookups.ts'
 import type { Entry, SetRow, State, Workout } from '../types/model.ts'
 import type { CaptureLoad, ExerciseCfg, LoadChoice, LoadReason, Observation, Prescription, Why } from '../types/training.ts'
 import { actual, allRequired, canProgress, compatible, enteringGroupStage, helps, indexedWork, massAt, meaningOf, observation, ordinary, originalBounds, priorWork, resistanceOf, shapeOf, validLoad, workFact } from './work-evidence.ts'
@@ -120,6 +122,20 @@ export function adpHistory(S: State, e: Entry) {
   const before = S.active?.exposureStart ?? S.active?.start ?? Date.now()
   return priorWork(S, e, before).filter(({ entry, workout, mass }) =>
     canProgress(workout, entry) && workFact(entry, indexedWork(entry.sets)[0], mass))
+}
+
+/** Factual work from the same prior exposure as ADP, already in today's load meaning. */
+export function compatibleLast(S: State, e: Entry): LastEntry | null {
+  if (e.planned?.policy !== 'adp') return null
+  const prior = adpHistory(S, e).find(p => compatible(p.entry, e))
+  if (!prior) return null
+  const { entry, workout, mass } = prior
+  // The anchor is an equal-load pair. Later completed sides keep their own actuals.
+  const sets = entry.sets.filter(row => isSideSet(row)
+    ? workFact(entry, row, mass, 'L') && workFact(entry, row, mass, 'R')
+    : workFact(entry, row, mass))
+  const rid = entryRoutineId(workout, entry)
+  return { d: workout.d, sets, target: entry.target ?? null, ...(entry.planned ? { planned: entry.planned } : {}), ...(rid ? { rid } : {}) }
 }
 
 export function floorCapHint(sets: number, goal: number, cfg?: ExerciseCfg | null): Why {
